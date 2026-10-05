@@ -154,7 +154,7 @@ class UserManagementTest extends TestCase
         return array_merge([
             'tipo_identificacion' => 'cedula',
             'nombres_completos' => 'Usuario Nuevo',
-            'cedula' => '0922222222',
+            'cedula' => '0922222229',
             'email' => 'nuevo@example.com',
             'numero_celular' => '0992222222',
         ], $overrides);

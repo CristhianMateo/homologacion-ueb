@@ -5,6 +5,8 @@ namespace Tests\Feature\Student;
 use App\Models\Carrera;
 use App\Models\DocumentoRequeridoProceso;
 use App\Models\User;
+use App\Services\StudentSolicitudService;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class SolicitudWorkflowTest extends StudentWorkflowTestCase
 {
@@ -19,10 +21,11 @@ class SolicitudWorkflowTest extends StudentWorkflowTestCase
             'tramite_proceso_id' => $context['process']->id, 'carrera_id' => $otherCareer->id, 'nombre_documento' => 'Ajeno',
         ]);
 
-        $response = $this->postJson('/api/v1/student/solicitudes', [
+        $created = app(StudentSolicitudService::class)->create($context['student'], [
             ...$this->payload($context), 'estudiante_id' => $context['coordinator']->id,
             'coordinador_id' => $context['student']->id, 'carrera_id' => $otherCareer->id, 'estado' => 'listo',
-        ])->assertCreated()->assertJsonPath('data.estado_actual', 'pendiente')
+        ], $context['coordinator']);
+        $response = $this->getJson('/api/v1/student/solicitudes/'.$created->id)->assertOk()->assertJsonPath('data.estado_actual', 'en_revision')
             ->assertJsonCount(2, 'data.documentos')->assertJsonPath('data.carrera.id', $context['career']->id)
             ->assertJsonMissingPath('data.documentos.0.requisito.ruta_ejemplo');
 
@@ -36,9 +39,15 @@ class SolicitudWorkflowTest extends StudentWorkflowTestCase
     {
         $context = $this->scenario();
         $this->draft($context);
+        try {
+            app(StudentSolicitudService::class)->create($context['student'], $this->payload($context), $context['coordinator']);
+            $this->fail('No debe crearse una segunda solicitud activa.');
+        } catch (HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
 
         $this->postJson('/api/v1/student/solicitudes', $this->payload($context))
-            ->assertStatus(409)->assertJsonPath('success', false);
+            ->assertForbidden()->assertJsonPath('success', false);
 
         $this->assertDatabaseCount('solicitudes', 1);
         $this->assertDatabaseCount('solicitud_documentos', 1);
@@ -51,7 +60,7 @@ class SolicitudWorkflowTest extends StudentWorkflowTestCase
         $other->assignRole('Estudiante');
         $this->asUser($other);
 
-        $this->postJson('/api/v1/student/solicitudes', $this->payload($context))->assertNotFound();
+        $this->postJson('/api/v1/student/solicitudes', $this->payload($context))->assertForbidden();
 
         $this->assertDatabaseCount('solicitudes', 0);
     }
@@ -60,40 +69,41 @@ class SolicitudWorkflowTest extends StudentWorkflowTestCase
     {
         $context = $this->scenario();
         $context['coordinator']->update(['cuenta_activa' => false]);
-        $this->postJson('/api/v1/student/solicitudes', $this->payload($context))->assertStatus(409);
+        $this->assertCoordinatorCreationConflict($context);
+        $this->postJson('/api/v1/student/solicitudes', $this->payload($context))->assertForbidden();
         $context['coordinator']->update(['cuenta_activa' => true]);
         $context['requirement']->delete();
+        $this->assertCoordinatorCreationConflict($context);
 
-        $this->postJson('/api/v1/student/solicitudes', $this->payload($context))->assertStatus(409);
+        $this->postJson('/api/v1/student/solicitudes', $this->payload($context))->assertForbidden();
 
         $this->assertDatabaseCount('solicitudes', 0);
         $this->assertDatabaseCount('historial_estados_solicitud', 0);
     }
 
-    public function test_creation_validates_required_fields_and_unknown_process(): void
+    public function test_student_creation_is_forbidden_even_with_empty_payload_or_unknown_process(): void
     {
         $context = $this->scenario();
 
-        $this->postJson('/api/v1/student/solicitudes', [])->assertUnprocessable()
-            ->assertJsonValidationErrors(['coordinador_carrera_id', 'tramite_proceso_id', 'procedencia_estudios']);
+        $this->postJson('/api/v1/student/solicitudes', [])->assertForbidden();
         $this->postJson('/api/v1/student/solicitudes', [...$this->payload($context), 'tramite_proceso_id' => 999999])
-            ->assertUnprocessable()->assertJsonValidationErrors('tramite_proceso_id');
+            ->assertForbidden();
 
         $this->assertDatabaseCount('solicitudes', 0);
     }
 
-    public function test_only_pending_metadata_is_editable_and_career_cannot_change(): void
+    public function test_student_cannot_edit_metadata_career_or_coordinator_even_before_review(): void
     {
         $context = $this->scenario();
         $solicitud = $this->draft($context);
 
         $this->patchJson("/api/v1/student/solicitudes/{$solicitud->id}", [
             'procedencia_estudios' => 'Corregida', 'carrera_id' => 99999, 'coordinador_id' => null,
-        ])->assertOk()->assertJsonPath('data.procedencia_estudios', 'Corregida');
+        ])->assertForbidden();
         $this->assertSame($context['career']->id, $solicitud->fresh()->carrera_id);
         $this->state($solicitud, 'en_revision');
-        $this->patchJson("/api/v1/student/solicitudes/{$solicitud->id}", ['procedencia_estudios' => 'No permitido'])->assertStatus(409);
-        $this->assertSame('Corregida', $solicitud->fresh()->procedencia_estudios);
+        $this->patchJson("/api/v1/student/solicitudes/{$solicitud->id}", ['procedencia_estudios' => 'No permitido'])->assertForbidden();
+        $this->assertSame('Universidad de origen', $solicitud->fresh()->procedencia_estudios);
     }
 
     public function test_student_submission_endpoint_is_retired_regardless_of_background_or_files(): void
@@ -102,11 +112,11 @@ class SolicitudWorkflowTest extends StudentWorkflowTestCase
         $solicitud = $this->draft($context);
 
         $this->postJson("/api/v1/student/solicitudes/{$solicitud->id}/enviar")
-            ->assertStatus(410);
+            ->assertForbidden();
         $this->upload($solicitud);
         $context['student']->antecedentesAcademicos()->delete();
         $this->postJson("/api/v1/student/solicitudes/{$solicitud->id}/enviar")
-            ->assertStatus(410);
+            ->assertForbidden();
 
         $this->assertDatabaseCount('historial_estados_solicitud', 1);
     }
@@ -121,7 +131,7 @@ class SolicitudWorkflowTest extends StudentWorkflowTestCase
         $this->patchJson($url, ['estado' => 'presentado'])->assertOk();
         $this->patchJson($url, ['estado' => 'presentado'])->assertOk();
         $this->assertSame('en_revision', $solicitud->refresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
-        $this->assertDatabaseCount('historial_estados_solicitud', 2);
+        $this->assertDatabaseCount('historial_estados_solicitud', 1);
         $this->assertDatabaseCount('historial_documentos', 1);
     }
 
@@ -175,7 +185,7 @@ class SolicitudWorkflowTest extends StudentWorkflowTestCase
         $this->upload($solicitud);
         $context['coordinator']->update(['cuenta_activa' => false]);
 
-        $this->postJson("/api/v1/student/solicitudes/{$solicitud->id}/enviar")->assertStatus(410);
+        $this->postJson("/api/v1/student/solicitudes/{$solicitud->id}/enviar")->assertForbidden();
 
         $this->assertDatabaseCount('historial_estados_solicitud', 1);
     }
@@ -195,5 +205,15 @@ class SolicitudWorkflowTest extends StudentWorkflowTestCase
         $this->getJson('/api/v1/admin/solicitudes?carrera='.$context['career']->id)
             ->assertOk()->assertJsonPath('data.0.id', $solicitud->id)
             ->assertJsonPath('data.0.carrera.id', $context['career']->id);
+    }
+
+    private function assertCoordinatorCreationConflict(array $context): void
+    {
+        try {
+            app(StudentSolicitudService::class)->create($context['student'], $this->payload($context), $context['coordinator']);
+            $this->fail('El coordinador no debe poder crear la solicitud sin cumplir las condiciones.');
+        } catch (HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
     }
 }

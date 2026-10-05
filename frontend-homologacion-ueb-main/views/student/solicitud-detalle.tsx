@@ -1,6 +1,5 @@
 'use client'
 
-import { useState } from 'react'
 import { Download, Check } from 'lucide-react'
 import { api, download } from '@/lib/api'
 import { conclusionLabels, docEstadoLabels, formatDate } from '@/lib/format'
@@ -30,7 +29,7 @@ type Detalle = {
   puede_enviar: boolean
   documentos?: Documento[]
   historial_estados?: { id: number; estado: string; observacion: string | null; created_at: string }[]
-  resultado?: { conclusion_general: string; total_creditos_reconocidos: number } | null
+  resultado?: { conclusion_general: string; total_creditos_reconocidos: number; informe_download_url?: string | null } | null
   resolucion?: { numero_resolucion: string; fecha_aprobacion: string; download_url: string } | null
   created_at: string
 }
@@ -39,7 +38,6 @@ type Detalle = {
 export function StudentSolicitudDetalle({ id }: { id: number }) {
   const detail = useAsync(() => api<{ data: Detalle }>(`/student/solicitudes/${id}`).then((r) => r.data), [id])
   const action = useAction()
-  const [procedencia, setProcedencia] = useState<string | null>(null)
 
   if (detail.loading && !detail.data) return <Loading />
   if (!detail.data) return <><PageHeader title={`Solicitud #${id}`} back="solicitudes" /><Alert error={detail.error} onRetry={detail.reload} /></>
@@ -48,11 +46,6 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
   const required = docs.filter(d=>d.obligatorio)
   const validated = required.filter(d=>d.estado==='aprobado' && d.validez).length
   const progress = required.length ? Math.floor(100*validated/required.length) : 0
-
-  async function guardarProcedencia() {
-    const ok = await action.run(() => api(`/student/solicitudes/${id}`, { method: 'PATCH', body: { procedencia_estudios: procedencia } }), 'Procedencia actualizada.')
-    if (ok) { setProcedencia(null); detail.reload() }
-  }
 
   return (
     <>
@@ -67,14 +60,13 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
           <KeyValue items={[
             ['Carrera de destino', s.carrera?.nombre],
             ['Coordinador', s.coordinador?.nombres_completos],
-            ['Procedencia', procedencia === null ? <>{s.procedencia_estudios} {(s.puede_editar_procedencia ?? s.puede_editar) && <button className="link-button" onClick={() => setProcedencia(s.procedencia_estudios)}>Editar</button>}</> : (
-              <span className="inline-edit"><input value={procedencia} maxLength={255} onChange={(e) => setProcedencia(e.target.value)} /><button className="btn btn-primary" onClick={guardarProcedencia} disabled={action.busy}>Guardar</button><button className="btn btn-ghost" onClick={() => setProcedencia(null)}>Cancelar</button></span>
-            )],
+            ['Procedencia', s.procedencia_estudios],
             ['Creada', formatDate(s.created_at, true)],
           ]} />
         </Panel>
         <Panel title="Resultado">
           {s.resultado ? <KeyValue items={[['Conclusión', conclusionLabels[s.resultado.conclusion_general] ?? s.resultado.conclusion_general], ['Créditos reconocidos', s.resultado.total_creditos_reconocidos]]} /> : <Empty>El análisis académico aún no tiene resultado.</Empty>}
+          {s.resultado?.informe_download_url && <button className="btn btn-outline" onClick={() => action.run(() => download(s.resultado!.informe_download_url!, `informe-academico-${s.id}.pdf`))}><Download size={15} /> Descargar informe académico</button>}
           {s.resolucion && (
             <div className="resolution-box">
               <p>Resolución <strong>{s.resolucion.numero_resolucion}</strong> del {formatDate(s.resolucion.fecha_aprobacion)}</p>

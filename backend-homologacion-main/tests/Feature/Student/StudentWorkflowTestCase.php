@@ -66,7 +66,7 @@ abstract class StudentWorkflowTestCase extends TestCase
     /** @param array<string, mixed> $context */
     protected function draft(array $context): Solicitud
     {
-        return app(StudentSolicitudService::class)->create($context['student'], $this->payload($context));
+        return app(StudentSolicitudService::class)->create($context['student'], $this->payload($context), $context['coordinator']);
     }
 
     protected function state(Solicitud $solicitud, string $state): void

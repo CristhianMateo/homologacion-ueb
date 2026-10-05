@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Models\AntecedenteAcademico;
 use App\Models\Carrera;
 use App\Models\CoordinadorCarrera;
+use App\Models\DocumentoRequeridoProceso;
 use App\Models\Role;
+use App\Models\TramiteProceso;
 use App\Models\User;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 
 class CoordinatorStudentService
 {
-    public function __construct(private CoordinatorAccessService $access, private UserService $users) {}
+    public function __construct(private CoordinatorAccessService $access, private UserService $users, private StudentSolicitudService $solicitudes) {}
 
     /** @param array<string,mixed> $data */
     public function save(User $coordinator, array $data, ?int $id = null): User
@@ -54,7 +56,7 @@ class CoordinatorStudentService
                         || $background->tipo_institucion !== $academicData['tipo_institucion']
                         || $background->procedencia !== $provenance));
                 if ($changed) {
-                    abort_if($student->solicitudesComoEstudiante()->whereHas('ultimoHistorialEstado.estadoSolicitud', fn ($q) => $q->whereNotIn('nombre', ['listo', 'rechazado']))->exists(), 409, 'No puede cambiar la procedencia, institución o carreras mientras existe una solicitud activa.');
+                    abort_if($student->solicitudesComoEstudiante()->whereHas('ultimoHistorialEstado.estadoSolicitud', fn ($q) => $q->whereNotIn('nombre', ['listo', 'rechazado', 'terminado']))->exists(), 409, 'No puede cambiar la procedencia, institución o carreras mientras existe una solicitud activa.');
                 }
                 $student->update($attributes);
                 foreach ($current as $old) {
@@ -63,6 +65,14 @@ class CoordinatorStudentService
                     }
                 }
             } else {
+                // Compatibilidad: si se omite el trámite, se utiliza el primero con requisitos configurados.
+                $processId = $data['tramite_proceso_id'] ?? TramiteProceso::query()->whereHas('documentosRequeridos', fn ($query) => $query
+                    ->where('activo', true)->where('obligatorio', true)
+                    ->where(fn ($scope) => $scope->whereNull('carrera_id')->orWhere('carrera_id', $assignment->carrera_id)))->orderBy('id')->value('id');
+                abort_unless($processId && DocumentoRequeridoProceso::query()->where('tramite_proceso_id', $processId)
+                    ->where('activo', true)->where('obligatorio', true)
+                    ->where(fn ($query) => $query->whereNull('carrera_id')->orWhere('carrera_id', $assignment->carrera_id))->exists(),
+                    409, 'Configure al menos un requisito obligatorio para esta carrera y trámite antes de registrar al estudiante.');
                 $attributes['rol_id'] = Role::where('nombre', 'estudiante')->firstOrFail()->id;
                 $student = $this->users->create($attributes, $coordinator);
             }
@@ -72,6 +82,10 @@ class CoordinatorStudentService
                 $background->update($academicData);
             } else {
                 $student->antecedentesAcademicos()->create($academicData);
+            }
+
+            if (! $id) {
+                $this->solicitudes->create($student, ['coordinador_carrera_id' => $assignment->id, 'tramite_proceso_id' => $processId], $coordinator);
             }
 
             return $student->load(['antecedentesAcademicos', 'carrerasComoEstudiante.coordinadorCarrera.carrera', 'carrerasComoEstudiante.coordinadorCarrera.coordinador', 'carrerasComoEstudiante.modalidad']);
@@ -93,7 +107,7 @@ class CoordinatorStudentService
             $student = $this->editable($coordinator, $id);
             $student = User::query()->lockForUpdate()->findOrFail($student->id);
             if (! $active) {
-                abort_if($student->solicitudesComoEstudiante()->whereHas('ultimoHistorialEstado.estadoSolicitud', fn ($q) => $q->whereNotIn('nombre', ['listo', 'rechazado']))->exists(), 409, 'El estudiante tiene solicitudes activas. Debe resolverlas antes de desactivar su cuenta.');
+                abort_if($student->solicitudesComoEstudiante()->whereHas('ultimoHistorialEstado.estadoSolicitud', fn ($q) => $q->whereNotIn('nombre', ['listo', 'rechazado', 'terminado']))->exists(), 409, 'El estudiante tiene solicitudes activas. Debe resolverlas antes de desactivar su cuenta.');
                 $student->tokens()->delete();
             }
             $student->update(['cuenta_activa' => $active]);

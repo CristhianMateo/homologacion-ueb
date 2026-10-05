@@ -14,9 +14,11 @@ Las peticiones JSON usan `Accept: application/json`, `Content-Type: application/
 
 1. Administrador: Usuarios → asignar carreras al coordinador; Catálogos académicos → facultades, carreras, modalidades y requisitos.
 2. Coordinador: Estudiantes → crear/editar y asignar destino. Sus cuentas nuevas usan su identificación como contraseña inicial y deben cambiarla.
-3. Estudiante: completar antecedentes, crear solicitud y entregar documentos presencialmente. Consultar checklist y observaciones.
+3. Estudiante: cambiar su contraseña inicial, consultar la solicitud creada por su coordinador y entregar documentos presencialmente. La solicitud es de solo lectura.
 4. Coordinador: Solicitudes → registrar entrega, validar u observar; recibir correcciones. La revisión avanza automáticamente.
-5. Con documentación completa: mallas, comparaciones, resultado, informe técnico, Consejo y resolución. El estudiante descarga la resolución final.
+5. Con documentación completa: seleccionar mallas, comparar automáticamente y generar el informe académico. El estado pasa a Revisado y después a Terminado; el estudiante descarga su informe. Los expedientes antiguos en Consejo conservan su resolución.
+
+Consulte [flujo académico automático](flujo-academico-automatico.md) para umbrales, estados, migración y pruebas. El administrador ya no tiene menú ni vista de Solicitudes.
 
 La demostración incluye un expediente con dos de seis documentos validados y una observación. Las tres cuentas están indicadas en el README raíz. Los correos de desarrollo se registran localmente; para entrega real debe configurarse SMTP.
 
@@ -26,14 +28,14 @@ La documentación se entrega físicamente. **Solo el coordinador valida el check
 
 ### Identificación y estudiantes
 
-Seleccionar `tipo_identificacion` (`cedula` o `pasaporte`) antes de ingresar `cedula` (se conserva este nombre de campo por compatibilidad). Cédula: exactamente 10 dígitos. Pasaporte: 5–20 letras mayúsculas o números, sin espacios. Es validación de formato, no una consulta al Registro Civil. Ambos identificadores son únicos. El filtro `tipo_identificacion` se admite en usuarios administrativos y estudiantes del coordinador; `search` busca nombre, identificación o correo.
+Seleccionar `tipo_identificacion` (`cedula` o `pasaporte`) antes de ingresar `cedula` (se conserva este nombre de campo por compatibilidad). Cédula: 10 dígitos, provincia 01–24 o 30, tercer dígito 0–5 y verificador módulo 10. Pasaporte: 5–20 letras mayúsculas o números, sin espacios. Es validación de formato, no una consulta al Registro Civil. Ambos identificadores son únicos. El filtro `tipo_identificacion` se admite en usuarios administrativos y estudiantes del coordinador; `search` busca nombre, identificación o correo.
 
 Rutas relativas a `/api/v1`:
 
 | Método y ruta | Comportamiento |
 | --- | --- |
 | `GET /coordinator/students` | Listar y filtrar estudiantes dentro del alcance del coordinador. |
-| `POST /coordinator/students` | Crear exclusivamente una cuenta de estudiante con identificación como contraseña inicial, exigir cambio y asignar destino. |
+| `POST /coordinator/students` | Crear la cuenta de estudiante y su solicitud asociada al coordinador, con identificación como contraseña inicial y cambio obligatorio. |
 | `GET /coordinator/students/{id}` | Consultar estudiante y asignaciones visibles. |
 | `PUT /coordinator/students/{id}` | Editar datos y destino de un estudiante actualmente asignado. |
 | `DELETE /coordinator/students/{id}` | Desactivar conservando el historial; 409 si tiene solicitudes activas. |
@@ -113,14 +115,14 @@ Rutas relativas a `/api/v1`:
 
 Crear/editar envía `carrera_id`, `tramite_proceso_id`, `nombre` (hasta 150 caracteres), `descripcion` (opcional, hasta 2000), `obligatorio` y `activa`. Los requisitos institucionales (`carrera_id=null`) siguen bajo control administrativo. Se rechazan nombres repetidos para la misma carrera y trámite, incluyendo requisitos institucionales activos, sin distinguir mayúsculas ni espacios exteriores. Un requisito usado no puede eliminarse ni trasladarse a otra carrera o trámite; puede desactivarse para nuevas solicitudes.
 
-`GET /student/catalogo` incluye `requisitos` activos de las carreras asignadas y los generales. El formulario muestra una vista previa según la carrera y trámite elegidos y requiere al menos un documento obligatorio. La creación conserva nombre, indicaciones y obligatoriedad en el checklist del expediente; editar la configuración no altera solicitudes existentes.
+`GET /student/catalogo` conserva requisitos activos de las carreras asignadas y generales. La solicitud y su checklist se generan al registrar al estudiante desde coordinación; el estudiante consulta y descarga el PDF de ejemplo desde su checklist.
 
-Si el coordinador ya clasificó el antecedente de origen, la institución se toma automáticamente de ese registro al crear una solicitud y no se pide repetirla. El servidor también impide modificarla desde una solicitud pendiente y devuelve `puede_editar_procedencia=false`. Los clientes anteriores conservan la edición manual cuando el origen no está clasificado. No hace falta una migración adicional: esta función reutiliza `documentos_requeridos_proceso` y las copias de requisitos existentes.
+La institución de origen se obtiene del antecedente al registrar al estudiante. El estudiante no puede editar la procedencia de la solicitud, sea un expediente nuevo o histórico; `puede_editar_procedencia` siempre es falso.
 
-Prueba manual: entrar como coordinador, configurar un documento obligatorio para cada trámite de una carrera propia, entrar como estudiante y comprobar la vista previa y el checklist. Después, editar o desactivar el requisito y verificar que la solicitud anterior conserva sus instrucciones; una nueva consulta del catálogo debe mostrar la configuración vigente. Intentar editar una carrera ajena o un requisito institucional debe ser rechazado.
+Prueba manual: entrar como coordinador, configurar un documento obligatorio para cada trámite de una carrera propia, registrar un estudiante con ese trámite y entrar con su cuenta para comprobar el checklist. Después, editar o desactivar el requisito y verificar que la solicitud anterior conserva sus instrucciones; una nueva consulta del catálogo debe mostrar la configuración vigente. Intentar editar una carrera ajena o un requisito institucional debe ser rechazado.
 
 El coordinador puede adjuntar un PDF de ejemplo opcional de hasta 2 MB al crear o editar un requisito. Se envía como archivo multipart en `ejemplo`; para actualizar con archivo se utiliza `POST /coordinator/requirements/{id}` con `_method=PUT`. La edición sin archivo conserva el actual. `eliminar_ejemplo=true` lo retira; no puede combinarse con una subida. Se valida el contenido PDF, la extensión y el tamaño. Los archivos se guardan en el disco privado local usando el campo existente `ruta_ejemplo`, sin migración ni enlace público de almacenamiento.
 
 Cada requisito incluye `ejemplo_download_url` (o null); los documentos del checklist del estudiante también lo incluyen dentro de `requisito`. `GET /coordinator/requirements/{id}/example` permite descargar ejemplos de carreras propias e institucionales activos. `GET /student/requirements/{id}/example` permite ejemplos de requisitos activos de sus carreras o institucionales y de requisitos ya presentes en sus expedientes. Requieren Bearer, cuenta activa, cambio de contraseña completado y el rol de la ruta. Recursos ajenos o sin archivo devuelven 404. Reemplazar o retirar el PDF actualiza la referencia disponible también para expedientes existentes, sin modificar sus documentos presentados, nombres ni instrucciones. La sustitución borra el archivo anterior después de guardar; si falla la escritura, el anterior se conserva y la subida nueva se elimina.
 
-Prueba manual del PDF: crear un requisito con un PDF de menos de 2 MB, guardar y descargarlo desde la lista del coordinador. Entrar como estudiante de esa carrera, elegir el trámite y descargarlo desde la vista previa; crear una solicitud y comprobar el botón «PDF de ejemplo» en su checklist. Editar el requisito sin nuevo archivo conserva el PDF; adjuntar otro lo reemplaza y marcar ?Retirar el PDF al guardar? lo elimina. Comprobar el rechazo de archivos no PDF, mayores de 2 MB y solicitudes de otra carrera. El límite coincide con el PHP local actual (`upload_max_filesize=2M`).
+Prueba manual del PDF: crear un requisito con un PDF de menos de 2 MB, guardar y descargarlo desde la lista del coordinador. Registrar un estudiante con ese trámite, ingresar con su cuenta y comprobar el botón «PDF de ejemplo» en su checklist. Editar el requisito sin nuevo archivo conserva el PDF; adjuntar otro lo reemplaza y marcar ?Retirar el PDF al guardar? lo elimina. Comprobar el rechazo de archivos no PDF, mayores de 2 MB y solicitudes de otra carrera. El límite coincide con el PHP local actual (`upload_max_filesize=2M`).

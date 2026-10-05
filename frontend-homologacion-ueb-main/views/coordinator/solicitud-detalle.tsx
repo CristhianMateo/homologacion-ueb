@@ -1,12 +1,12 @@
 'use client'
 
 import { FormEvent, useState } from 'react'
-import { Check, Download, FileText, Trash2, X } from 'lucide-react'
+import { Check, Download, FileText, X } from 'lucide-react'
 import { api, ApiError, download, Paginated, upload } from '@/lib/api'
 import { conclusionLabels, docEstadoLabels, estadoLabel, formatDate } from '@/lib/format'
 import { href } from '@/lib/router'
 import { Alert, Empty, Field, fieldError, KeyValue, Loading, PageHeader, Panel, StatusPill, Timeline, useAction, useAsync } from '@/components/app/ui'
-import { Asignatura, getCoordinatorCatalogo, Malla } from './catalogo'
+import { Malla } from './catalogo'
 
 type Detalle = {
   id: number
@@ -16,7 +16,7 @@ type Detalle = {
   tramite?: { tipo_tramite: { nombre: string }; tipo_proceso: { nombre: string } }
   estado_actual?: { id: number; nombre: string } | null
   historial_estados?: { id: number; estado: { nombre: string }; observacion: string | null; etapa_origen: string | null; usuario_responsable: { nombres_completos: string } | null; created_at: string }[]
-  resultado?: { conclusion_general: string; total_creditos_reconocidos: number; informe_tecnico_disponible: boolean; informe_generado_at: string | null } | null
+  resultado?: { conclusion_general: string; total_creditos_reconocidos: number; total_creditos_destino?: number | null; porcentaje_cobertura?: number | null; informe_tecnico_disponible: boolean; informe_generado_at: string | null } | null
   resolucion?: { numero_resolucion: string; fecha_aprobacion: string; download_url: string } | null
   created_at: string
 }
@@ -92,125 +92,59 @@ function Documentos({ solicitudId, estado, onChanged }: { solicitudId: number; e
 
 // ---------------------------------------------------------------------------
 
-async function loadSubjects(query: Record<string, string | number>): Promise<(Asignatura & { malla: string })[]> {
-  const first = await api<Paginated<Malla>>('/coordinator/curricula', { query: { ...query, include_subjects: 1, per_page: 100 } })
-  const pages = await Promise.all(Array.from({ length: first.meta.last_page - 1 }, (_, i) =>
-    api<Paginated<Malla>>('/coordinator/curricula', { query: { ...query, include_subjects: 1, per_page: 100, page: i + 2 } })))
-  return [first, ...pages].flatMap((page) => page.data.flatMap((m) =>
-    (m.asignaturas ?? []).map((a) => ({ ...a, malla: m.nombre }))))
+async function loadCurricula(query: Record<string, string | number>) {
+  const first = await api<Paginated<Malla>>('/coordinator/curricula', { query: { ...query, per_page: 100 } })
+  const pages = await Promise.all(Array.from({ length: first.meta.last_page - 1 }, (_, i) => api<Paginated<Malla>>('/coordinator/curricula', { query: { ...query, per_page: 100, page: i + 2 } })))
+  return [first, ...pages].flatMap(page => page.data)
 }
 
 function Analisis({ s, onChanged }: { s: Detalle; onChanged: () => void }) {
   const estado = s.estado_actual?.nombre ?? ''
-  const enProceso = estado === 'en_proceso'
-  const comps = useAsync(() => api<{ data: Comparacion[] }>(`/coordinator/solicitudes/${s.id}/comparisons`).then((r) => r.data), [s.id])
-  const subjects = useAsync(async () => {
-    if (!enProceso || !s.estudiante || !s.carrera) return { origen: [], destino: [] }
+  const editable = estado === 'en_proceso'
+  const comps = useAsync(() => api<{ data: Comparacion[] }>(`/coordinator/solicitudes/${s.id}/comparisons`).then(r => r.data), [s.id, estado])
+  const curricula = useAsync(async () => {
+    if (!editable || !s.estudiante || !s.carrera) return { origen: [], destino: [] }
     const [origen, destino] = await Promise.all([
-      loadSubjects({ tipo: 'origen', estudiante: s.estudiante.id }),
-      loadSubjects({ tipo: 'institucional', carrera: s.carrera.id, activa: 1 }),
+      loadCurricula({ tipo: 'origen', estudiante: s.estudiante.id, activa: 1 }),
+      loadCurricula({ tipo: 'institucional', carrera: s.carrera.id, activa: 1 }),
     ])
     return { origen, destino }
-  }, [s.id, enProceso])
+  }, [s.id, editable])
   const action = useAction()
-  const [form, setForm] = useState({ asignatura_origen_id: '', asignatura_destino_id: '', porcentaje_coincidencia: '', observacion: '' })
-  const [result, setResult] = useState({ conclusion_general: 'total', total_creditos_reconocidos: '' })
-
-  async function addComparison(event: FormEvent) {
+  const [form, setForm] = useState({ malla_origen_id: '', malla_destino_id: '', observacion: '' })
+  async function compare(event: FormEvent) {
     event.preventDefault()
-    const ok = await action.run(() => api(`/coordinator/solicitudes/${s.id}/comparisons`, { method: 'POST', body: {
-      asignatura_origen_id: Number(form.asignatura_origen_id), asignatura_destino_id: Number(form.asignatura_destino_id),
-      porcentaje_coincidencia: Number(form.porcentaje_coincidencia), observacion: form.observacion || null,
-    } }), 'Comparación registrada.')
-    if (ok) { setForm({ asignatura_origen_id: '', asignatura_destino_id: '', porcentaje_coincidencia: '', observacion: '' }); comps.reload() }
+    const ok = await action.run(() => api(`/coordinator/solicitudes/${s.id}/compare-curricula`, { method: 'POST', body: { malla_origen_id: Number(form.malla_origen_id), malla_destino_id: Number(form.malla_destino_id), observacion: form.observacion || null } }), 'Comparación completada. Resultado y créditos calculados automáticamente.')
+    if (ok) { void comps.reload(); onChanged() }
   }
-
-  async function removeComparison(id: number) {
-    const ok = await action.run(() => api(`/coordinator/comparisons/${id}`, { method: 'DELETE' }), 'Comparación eliminada.')
-    if (ok) comps.reload()
-  }
-
-  async function saveResult(event: FormEvent) {
-    event.preventDefault()
-    const ok = await action.run(() => api(`/coordinator/solicitudes/${s.id}/result`, { method: 'POST', body: { conclusion_general: result.conclusion_general, total_creditos_reconocidos: Number(result.total_creditos_reconocidos) } }), 'Resultado registrado.')
-    if (ok) onChanged()
-  }
-
   async function generateReport() {
-    const ok = await action.run(() => api(`/coordinator/solicitudes/${s.id}/technical-report`, { method: 'POST' }), 'Informe técnico generado.')
+    const ok = await action.run(() => api(`/coordinator/solicitudes/${s.id}/technical-report`, { method: 'POST' }), 'Informe académico generado. Solicitud terminada.')
     if (ok) onChanged()
   }
-
-  const origen = subjects.data?.origen ?? []
-  const destino = subjects.data?.destino ?? []
-  const showSection = enProceso || (comps.data?.length ?? 0) > 0 || s.resultado
-
-  if (!showSection) return null
-
-  return (
-    <Panel title="Análisis académico">
-      <Alert error={comps.error ?? subjects.error ?? action.error} message={action.message} />
-      {comps.data?.length ? (
-        <div className="table-wrap"><table className="data-table">
-          <thead><tr><th>Asignatura de origen</th><th>Asignatura UEB</th><th>Créditos</th><th>Coincidencia</th><th>Observación</th>{enProceso && <th />}</tr></thead>
-          <tbody>{comps.data.map((c) => (
-            <tr key={c.id}>
-              <td><strong>{c.asignatura_origen?.codigo}</strong> {c.asignatura_origen?.nombre}</td>
-              <td><strong>{c.asignatura_destino?.codigo}</strong> {c.asignatura_destino?.nombre}</td>
-              <td>{c.asignatura_origen?.creditos} → {c.asignatura_destino?.creditos}</td>
-              <td>{Number(c.porcentaje_coincidencia)}%</td><td>{c.observacion ?? '—'}</td>
-              {enProceso && <td><button className="btn btn-ghost" onClick={() => removeComparison(c.id)} aria-label="Eliminar comparación"><Trash2 size={14} /></button></td>}
-            </tr>
-          ))}</tbody>
-        </table></div>
-      ) : <Empty>No hay comparaciones registradas.</Empty>}
-
-      {enProceso && !s.resultado && (
-        subjects.loading || (subjects.refreshing && !origen.length && !destino.length) ? <Loading text="Cargando mallas..." /> : (origen.length === 0 || destino.length === 0) ? (
-          <div className="api-info">
-            Para comparar necesitas {origen.length === 0 && <>una <strong>malla de origen</strong> del estudiante con asignaturas</>}{origen.length === 0 && destino.length === 0 && ' y '}{destino.length === 0 && <>una <strong>malla institucional activa</strong> de {s.carrera?.nombre} con asignaturas</>}. <a href={href('mallas')}>Ir a Mallas curriculares</a>
-          </div>
-        ) : (
-          <form className="form-grid" onSubmit={addComparison}>
-            <Field label="Asignatura de origen" error={fieldError(action.error, 'asignatura_origen_id')}>
-              <select required value={form.asignatura_origen_id} onChange={(e) => setForm({ ...form, asignatura_origen_id: e.target.value })}><option value="">Selecciona…</option>{origen.map((a) => <option key={a.id} value={a.id}>{a.codigo_asignatura} · {a.nombre_asignatura} ({a.numero_creditos} cr.)</option>)}</select>
-            </Field>
-            <Field label="Asignatura UEB" error={fieldError(action.error, 'asignatura_destino_id')}>
-              <select required value={form.asignatura_destino_id} onChange={(e) => setForm({ ...form, asignatura_destino_id: e.target.value })}><option value="">Selecciona…</option>{destino.map((a) => <option key={a.id} value={a.id}>{a.codigo_asignatura} · {a.nombre_asignatura} ({a.numero_creditos} cr.)</option>)}</select>
-            </Field>
-            <Field label="Coincidencia (%)" error={fieldError(action.error, 'porcentaje_coincidencia')}><input required type="number" min={0} max={100} step="0.01" value={form.porcentaje_coincidencia} onChange={(e) => setForm({ ...form, porcentaje_coincidencia: e.target.value })} /></Field>
-            <Field label="Observación (opcional)"><input maxLength={2000} value={form.observacion} onChange={(e) => setForm({ ...form, observacion: e.target.value })} /></Field>
-            <div className="form-actions"><button className="btn btn-outline" disabled={action.busy}>Agregar comparación</button></div>
-          </form>
-        )
-      )}
-
-      {enProceso && !s.resultado && (comps.data?.length ?? 0) > 0 && (
-        <form className="form-grid result-form" onSubmit={saveResult}>
-          <Field label="Conclusión general" error={fieldError(action.error, 'conclusion_general')}>
-            <select value={result.conclusion_general} onChange={(e) => setResult({ ...result, conclusion_general: e.target.value })}>{Object.entries(conclusionLabels).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-          </Field>
-          <Field label="Créditos reconocidos" error={fieldError(action.error, 'total_creditos_reconocidos')}><input required type="number" min={0} value={result.total_creditos_reconocidos} onChange={(e) => setResult({ ...result, total_creditos_reconocidos: e.target.value })} /></Field>
-          <div className="form-actions"><button className="btn btn-primary" disabled={action.busy}>Registrar resultado</button></div>
-          <p className="muted form-note">Total o parcial cambia la solicitud a Aprobado; Rechazada la cambia a Rechazado.</p>
-        </form>
-      )}
-
-      {s.resultado && (
-        <div className="result-summary">
-          <KeyValue items={[
-            ['Conclusión', conclusionLabels[s.resultado.conclusion_general] ?? s.resultado.conclusion_general],
-            ['Créditos reconocidos', s.resultado.total_creditos_reconocidos],
-            ['Informe técnico', s.resultado.informe_tecnico_disponible ? `Generado ${formatDate(s.resultado.informe_generado_at, true)}` : 'No generado'],
-          ]} />
-          <div className="page-actions">
-            {estado === 'aprobado' && !s.resultado.informe_tecnico_disponible && <button className="btn btn-primary" disabled={action.busy} onClick={generateReport}><FileText size={15} /> Generar informe técnico</button>}
-            {s.resultado.informe_tecnico_disponible && <button className="btn btn-outline" onClick={() => action.run(() => download(`/coordinator/solicitudes/${s.id}/technical-report`, `informe-tecnico-${s.id}.pdf`))}><Download size={15} /> Descargar informe</button>}
-          </div>
-        </div>
-      )}
-    </Panel>
-  )
+  const origen = curricula.data?.origen ?? []
+  const destino = curricula.data?.destino ?? []
+  if (!editable && !s.resultado && !comps.data?.length) return null
+  return <Panel title="Análisis académico y comparación de mallas">
+    <Alert error={comps.error ?? curricula.error ?? action.error} message={action.message} />
+    {editable && (curricula.loading ? <Loading text="Cargando mallas..." /> : !origen.length || !destino.length ? <div className="api-info">Registra una malla de origen del estudiante y una malla institucional activa de la carrera de destino, con sus asignaturas. <a href={href('mallas')}>Ir a Mallas curriculares</a></div> : <form className="form-grid" onSubmit={compare}>
+      <Field label="Malla de origen del estudiante" error={fieldError(action.error, 'malla_origen_id')}><select required value={form.malla_origen_id} onChange={e => setForm({ ...form, malla_origen_id: e.target.value })}><option value="">Selecciona la malla</option>{origen.map(m => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></Field>
+      <Field label="Malla de destino UEB" error={fieldError(action.error, 'malla_destino_id')}><select required value={form.malla_destino_id} onChange={e => setForm({ ...form, malla_destino_id: e.target.value })}><option value="">Selecciona la malla</option>{destino.map(m => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></Field>
+      <Field label="Observación académica (opcional)"><textarea maxLength={2000} value={form.observacion} onChange={e => setForm({ ...form, observacion: e.target.value })} /></Field>
+      <p className="muted form-note">Se comparan los nombres de las asignaturas y se suman los créditos de destino de las equivalencias. Cada asignatura se reconoce una sola vez. Revisa las mallas antes de confirmar: la comparación completa la etapa académica.</p>
+      <div className="form-actions"><button className="btn btn-primary" disabled={action.busy || !form.malla_origen_id || !form.malla_destino_id}>Comparar mallas automáticamente</button></div>
+    </form>)}
+    {comps.data?.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>Asignatura de origen</th><th>Asignatura UEB</th><th>Créditos origen / destino</th><th>Coincidencia</th></tr></thead><tbody>{comps.data.map(c => <tr key={c.id}><td>{c.asignatura_origen?.codigo} · {c.asignatura_origen?.nombre}</td><td>{c.asignatura_destino?.codigo} · {c.asignatura_destino?.nombre}</td><td>{c.asignatura_origen?.creditos} / {c.asignatura_destino?.creditos}</td><td>{Number(c.porcentaje_coincidencia)}%</td></tr>)}</tbody></table></div> : s.resultado && <Empty>No se encontraron asignaturas equivalentes.</Empty>}
+    {s.resultado && <div className="result-summary"><KeyValue items={[
+      ['Resultado', conclusionLabels[s.resultado.conclusion_general] ?? s.resultado.conclusion_general],
+      ['Créditos reconocidos', s.resultado.total_creditos_reconocidos],
+      ['Créditos de destino', s.resultado.total_creditos_destino],
+      ['Cobertura de destino', s.resultado.porcentaje_cobertura != null ? s.resultado.porcentaje_cobertura + '%' : 'Sin registro'],
+      ['Informe', s.resultado.informe_tecnico_disponible ? 'Disponible' : 'Pendiente de generación'],
+    ]} /><div className="page-actions">
+      {['revisado', 'aprobado'].includes(estado) && !s.resultado.informe_tecnico_disponible && <button className="btn btn-primary" disabled={action.busy} onClick={generateReport}><FileText size={15} /> Generar informe académico</button>}
+      {s.resultado.informe_tecnico_disponible && <button className="btn btn-outline" disabled={action.busy} onClick={() => action.run(() => download(`/coordinator/solicitudes/${s.id}/technical-report`, `informe-academico-${s.id}.pdf`))}><Download size={15} /> Descargar informe</button>}
+    </div></div>}
+  </Panel>
 }
 
 // ---------------------------------------------------------------------------
@@ -241,41 +175,6 @@ export function ResolucionForm({ endpoint, onDone }: { endpoint: string; onDone:
   )
 }
 
-function CambioEstado({ s, onDone }: { s: Detalle; onDone: () => void }) {
-  const catalogo = useAsync(() => getCoordinatorCatalogo(), [])
-  const action = useAction()
-  const [estado, setEstado] = useState('')
-  const [observacion, setObservacion] = useState('')
-  const actual = s.estado_actual?.nombre ?? ''
-
-  // en_proceso avanza al registrar el resultado; en_consejo → listo al registrar la resolución.
-  const opciones = (catalogo.data?.transiciones[actual] ?? []).filter((t) => {
-    if (actual === 'en_proceso') return false
-    if (t === 'listo') return false
-    if (actual === 'en_revision' && t === 'observado') return false // ocurre al observar un documento
-    return true
-  })
-
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    const ok = await action.run(() => api(`/coordinator/solicitudes/${s.id}/state`, { method: 'POST', body: { estado, observacion: observacion || null } }), `Estado cambiado a ${estadoLabel(estado)}.`)
-    if (ok) { setEstado(''); setObservacion(''); onDone() }
-  }
-
-  if (!opciones.length) return null
-
-  return (
-    <Panel title="Avanzar la solicitud">
-      <Alert error={action.error} message={action.message} />
-      <form className="form-grid" onSubmit={submit}>
-        <Field label="Nuevo estado"><select required value={estado} onChange={(e) => setEstado(e.target.value)}><option value="">Selecciona…</option>{opciones.map((o) => <option key={o} value={o}>{estadoLabel(o)}</option>)}</select></Field>
-        <Field label={estado === 'rechazado' ? 'Motivo del rechazo (obligatorio)' : 'Observación (opcional)'} error={fieldError(action.error, 'observacion')}><input required={estado === 'rechazado'} maxLength={2000} value={observacion} onChange={(e) => setObservacion(e.target.value)} /></Field>
-        <div className="form-actions"><button className={`btn ${estado === 'rechazado' ? 'btn-danger' : 'btn-primary'}`} disabled={action.busy || !estado}>Confirmar</button></div>
-      </form>
-    </Panel>
-  )
-}
-
 // ---------------------------------------------------------------------------
 
 export function CoordinatorSolicitudDetalle({ id }: { id: number }) {
@@ -283,7 +182,7 @@ export function CoordinatorSolicitudDetalle({ id }: { id: number }) {
   const refresh = () => { void detail.reload() }
 
   if (detail.loading && !detail.data) return <Loading />
-  if (!detail.data) return <><PageHeader title={`Solicitud #${id}`} back="solicitudes" /><Alert error={detail.error instanceof ApiError && detail.error.status === 404 ? new Error('La solicitud no existe o no pertenece a tus carreras.') : detail.error} onRetry={detail.reload} /></>
+  if (!detail.data) return <><PageHeader title={`Solicitud #${id}`} back="solicitudes" /><Alert error={detail.error instanceof ApiError && detail.error.status === 404 ? new Error('La solicitud no existe o no pertenece a tu coordinación.') : detail.error} onRetry={detail.reload} /></>
   const s = detail.data
   const estado = s.estado_actual?.nombre ?? ''
 
@@ -292,7 +191,7 @@ export function CoordinatorSolicitudDetalle({ id }: { id: number }) {
       <PageHeader back="solicitudes" kicker={`SOLICITUD #${s.id}`} title={s.estudiante?.nombres_completos ?? `Solicitud #${s.id}`} subtitle={s.tramite ? `${s.tramite.tipo_tramite.nombre} · ${s.tramite.tipo_proceso.nombre}` : undefined} actions={<StatusPill estado={estado} />} />
       <Alert error={detail.error} onRetry={detail.reload} />
       {detail.refreshing && <p className="muted" role="status">Actualizando expediente…</p>}
-      {estado === 'pendiente' && <div className="api-info">El estudiante todavía no envía esta solicitud a revisión.</div>}
+      {estado === 'pendiente' && <div className="api-info">La revisión iniciará al registrar la entrega presencial de los documentos.</div>}
       <div className="grid-2">
         <Panel title="Expediente">
           <KeyValue items={[['Estudiante', s.estudiante?.nombres_completos], ['Cédula', s.estudiante?.cedula], ['Correo', s.estudiante?.email], ['Carrera de destino', s.carrera?.nombre], ['Procedencia', s.procedencia_estudios], ['Creada', formatDate(s.created_at, true)]]} />
@@ -301,7 +200,7 @@ export function CoordinatorSolicitudDetalle({ id }: { id: number }) {
           <Timeline items={(s.historial_estados ?? []).slice().reverse().map((h) => ({ id: h.id, estado: h.estado.nombre, observacion: h.observacion, fecha: formatDate(h.created_at, true), actor: h.usuario_responsable?.nombres_completos }))} />
         </Panel>
       </div>
-      <CambioEstado s={s} onDone={refresh} />
+      <div className="api-info">El estado avanza automáticamente con la revisión documental, la comparación de mallas y la generación del informe.</div>
       <Documentos solicitudId={s.id} estado={estado} onChanged={refresh} />
       <Analisis s={s} onChanged={refresh} />
       {estado === 'en_consejo' && !s.resolucion && <ResolucionForm endpoint={`/coordinator/solicitudes/${s.id}/resolution`} onDone={refresh} />}

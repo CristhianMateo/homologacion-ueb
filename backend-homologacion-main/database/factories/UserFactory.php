@@ -24,9 +24,16 @@ class UserFactory extends Factory
      */
     public function definition(): array
     {
+        $prefix = sprintf('%02d', fake()->numberBetween(1, 24)).fake()->numberBetween(0, 5).sprintf('%06d', fake()->unique()->numberBetween(1, 999999));
+        $sum = 0;
+        for ($index = 0; $index < 9; $index++) {
+            $product = (int) $prefix[$index] * ($index % 2 === 0 ? 2 : 1);
+            $sum += $product > 9 ? $product - 9 : $product;
+        }
+
         return [
             'nombres_completos' => fake()->name(),
-            'cedula' => fake()->unique()->numerify('##########'),
+            'cedula' => $prefix.((10 - $sum % 10) % 10),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'numero_celular' => fake()->numerify('09########'),

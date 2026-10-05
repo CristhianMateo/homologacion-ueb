@@ -21,6 +21,12 @@ class AnalysisResultResource extends JsonResource
             'solicitud_id' => $this->resource->solicitud_id,
             'conclusion_general' => $this->resource->conclusion_general,
             'total_creditos_reconocidos' => $this->resource->total_creditos_reconocidos,
+            'total_creditos_destino' => $this->resource->total_creditos_destino,
+            'porcentaje_cobertura' => $this->resource->porcentaje_cobertura,
+            'malla_origen_id' => $this->resource->malla_origen_id,
+            'malla_destino_id' => $this->resource->malla_destino_id,
+            'observacion' => $this->resource->observacion,
+            'criterios_aplicados' => $this->resource->criterios_aplicados,
             'coordinador' => $this->whenLoaded('coordinador', fn () => [
                 'id' => $this->resource->coordinador->id,
                 'nombres_completos' => $this->resource->coordinador->nombres_completos,

@@ -82,15 +82,14 @@ No se usa `model_has_roles` para asignaciones. Spatie permanece instalado como d
 - Resultado `total`, `parcial` o `rechazada`, informe técnico y resolución.
 - Historial de estados con actor, fecha, observación y etapa de origen.
 
-La secuencia principal es:
+La secuencia automática principal es:
 
 ```text
-pendiente → en_revision → observado → en_revision → en_proceso
-en_proceso → aprobado → en_consejo → listo
-en_revision | observado | en_proceso | en_consejo → rechazado
+registro del estudiante → en_revision → en_proceso → revisado → terminado
+observado → en_revision (cuando se recibe la corrección documental)
 ```
 
-Cada transición comprueba sus precondiciones. El rechazo exige motivo y registra la etapa desde la que ocurrió. `en_proceso → aprobado/rechazado` también exige un resultado académico coherente.
+El coordinador registra al estudiante y su solicitud. La comparación calcula el resultado y los créditos; el informe termina el análisis. El estudiante consulta y descarga su informe. Los expedientes anteriores en Consejo conservan su resolución. Consulte [decisiones, archivos y pruebas](docs/flujo-academico-automatico.md).
 
 ## API
 
@@ -108,7 +107,7 @@ Enviar siempre `Accept: application/json` y `Authorization: Bearer {token}` en r
 | HU-04 | Estudiante | Consultar perfil y editar solo celular | COMPLETADA |
 | HU-05 | Estudiante | Gestionar antecedentes académicos | COMPLETADA |
 | HU-06 | Admin/Coordinador | Consultar estudiantes según alcance | COMPLETADA |
-| HU-07 | Estudiante | Crear y consultar solicitudes propias | COMPLETADA |
+| HU-07 | Estudiante | Consultar solicitudes propias registradas por el coordinador | COMPLETADA |
 | HU-08 | Estudiante | Cargar documentos privados | COMPLETADA |
 | HU-09 | Coordinador | Revisar documentación | COMPLETADA |
 | HU-10 | Estudiante | Corregir documentos observados | COMPLETADA |

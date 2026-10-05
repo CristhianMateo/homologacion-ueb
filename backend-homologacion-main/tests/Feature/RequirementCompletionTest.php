@@ -85,7 +85,7 @@ class RequirementCompletionTest extends CoordinatorWorkflowTestCase
         $modality = Modalidad::firstOrFail();
         $context['career']->modalidades()->attach($modality);
         $payload = [
-            'nombres_completos' => 'Estudiante nuevo', 'tipo_identificacion' => 'cedula', 'cedula' => '1234567890',
+            'nombres_completos' => 'Estudiante nuevo', 'tipo_identificacion' => 'cedula', 'cedula' => '1234567897',
             'email' => 'origin@example.test', 'numero_celular' => '0991234567',
             'carrera_id' => $context['career']->id, 'modalidad_id' => $modality->id,
             'carrera_origen_id' => $context['otherCareer']->id, 'universidad_origen' => 'Instituto de origen',

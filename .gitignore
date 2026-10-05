@@ -1,0 +1,4 @@
+# Secretos y respaldos de despliegue nunca se publican en GitHub.
+/.env
+/.env.production
+/deployment-backups/

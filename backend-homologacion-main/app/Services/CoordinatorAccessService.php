@@ -22,7 +22,7 @@ class CoordinatorAccessService
     /** @return Builder<Solicitud> */
     public function solicitudes(User $coordinator): Builder
     {
-        return Solicitud::query()->whereIn('carrera_id', $this->careerIds($coordinator));
+        return Solicitud::query()->where('coordinador_id', $coordinator->id);
     }
 
     public function solicitud(User $coordinator, int $id, bool $lock = false): Solicitud
@@ -39,7 +39,7 @@ class CoordinatorAccessService
             $query->whereHas('carrerasComoEstudiante.coordinadorCarrera', fn (Builder $assignment) => $assignment
                 ->where('coordinador_id', $coordinator->id))
                 ->orWhereHas('solicitudesComoEstudiante', fn (Builder $solicitudes) => $solicitudes
-                    ->whereIn('carrera_id', $this->careerIds($coordinator)));
+                    ->where('coordinador_id', $coordinator->id));
         });
     }
 
@@ -51,7 +51,7 @@ class CoordinatorAccessService
     public function document(User $coordinator, int $id, bool $lock = false): SolicitudDocumento
     {
         return SolicitudDocumento::query()
-            ->whereHas('solicitud', fn (Builder $query) => $query->whereIn('carrera_id', $this->careerIds($coordinator)))
+            ->whereHas('solicitud', fn (Builder $query) => $query->where('coordinador_id', $coordinator->id))
             ->when($lock, fn (Builder $query): Builder => $query->lockForUpdate())
             ->findOrFail($id);
     }
@@ -94,7 +94,7 @@ class CoordinatorAccessService
     public function comparison(User $coordinator, int $id): ComparacionAsignatura
     {
         return ComparacionAsignatura::query()
-            ->whereHas('solicitud', fn (Builder $query) => $query->whereIn('carrera_id', $this->careerIds($coordinator)))
+            ->whereHas('solicitud', fn (Builder $query) => $query->where('coordinador_id', $coordinator->id))
             ->findOrFail($id);
     }
 

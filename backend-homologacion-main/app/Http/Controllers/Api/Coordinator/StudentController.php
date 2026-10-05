@@ -67,13 +67,13 @@ class StudentController extends Controller
     public function show(Request $request, int $student, CoordinatorAccessService $access): JsonResponse
     {
         $record = $access->student($request->user(), $student);
-        $careerIds = $access->careerIds($request->user());
+        $coordinatorId = $request->user()->id;
         $record->load([
             'antecedentesAcademicos', 'carrerasComoEstudiante.modalidad',
-            'carrerasComoEstudiante' => fn ($query) => $query->whereHas('coordinadorCarrera', fn ($assignment) => $assignment->whereIn('carrera_id', $careerIds)),
+            'carrerasComoEstudiante' => fn ($query) => $query->whereHas('coordinadorCarrera', fn ($assignment) => $assignment->where('coordinador_id', $coordinatorId)),
             'carrerasComoEstudiante.coordinadorCarrera.carrera',
             'carrerasComoEstudiante.coordinadorCarrera.coordinador',
-            'solicitudesComoEstudiante' => fn ($query) => $query->whereIn('carrera_id', $careerIds),
+            'solicitudesComoEstudiante' => fn ($query) => $query->where('coordinador_id', $coordinatorId),
             'solicitudesComoEstudiante.carrera', 'solicitudesComoEstudiante.tramiteProceso.tipoTramite',
             'solicitudesComoEstudiante.tramiteProceso.tipoProceso', 'solicitudesComoEstudiante.ultimoHistorialEstado.estadoSolicitud',
         ]);

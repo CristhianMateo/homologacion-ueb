@@ -4,8 +4,6 @@ namespace App\Http\Controllers\Api\Student;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Student\SolicitudIndexRequest;
-use App\Http\Requests\Api\Student\StoreSolicitudRequest;
-use App\Http\Requests\Api\Student\UpdateSolicitudRequest;
 use App\Http\Resources\Api\StudentSolicitudResource;
 use App\Models\Solicitud;
 use App\Services\StudentSolicitudService;
@@ -27,9 +25,9 @@ class SolicitudController extends Controller
         return StudentSolicitudResource::collection($records)->additional(['success' => true]);
     }
 
-    public function store(StoreSolicitudRequest $request, StudentSolicitudService $service): JsonResponse
+    public function store(Request $request): JsonResponse
     {
-        return $this->response($service->create($request->user(), $request->validated()), $service, 201);
+        abort(403, 'El coordinador registra la solicitud. El estudiante solo puede consultar su avance.');
     }
 
     public function show(Request $request, int $solicitud, StudentSolicitudService $service): JsonResponse
@@ -37,15 +35,16 @@ class SolicitudController extends Controller
         return $this->response($service->owned($request->user(), $solicitud), $service);
     }
 
-    public function update(UpdateSolicitudRequest $request, int $solicitud, StudentSolicitudService $service): JsonResponse
+    public function update(Request $request, int $solicitud, StudentSolicitudService $service): JsonResponse
     {
-        return $this->response($service->update($request->user(), $solicitud, $request->validated()), $service);
+        $service->owned($request->user(), $solicitud);
+        abort(403, 'La solicitud es de solo lectura para el estudiante.');
     }
 
     public function submit(Request $request, int $solicitud, StudentSolicitudService $service): JsonResponse
     {
         $service->owned($request->user(), $solicitud);
-        abort(410, 'La revisión inicia cuando el coordinador registra la entrega presencial.');
+        abort(403, 'La revisión y los cambios de estado los gestiona el coordinador.');
     }
 
     private function response(Solicitud $solicitud, StudentSolicitudService $service, int $status = 200): JsonResponse

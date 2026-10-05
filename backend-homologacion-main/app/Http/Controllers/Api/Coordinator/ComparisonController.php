@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api\Coordinator;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Coordinator\CompareCurriculaRequest;
 use App\Http\Requests\Api\Coordinator\StoreComparisonRequest;
 use App\Http\Requests\Api\Coordinator\UpdateComparisonRequest;
+use App\Http\Resources\Api\AnalysisResultResource;
 use App\Http\Resources\Api\ComparisonResource;
 use App\Services\AcademicAnalysisService;
 use App\Services\CoordinatorAccessService;
@@ -15,6 +17,14 @@ use Illuminate\Support\Facades\DB;
 
 class ComparisonController extends Controller
 {
+    public function automatic(CompareCurriculaRequest $request, int $solicitud, CoordinatorAccessService $access, AcademicAnalysisService $analysis): JsonResponse
+    {
+        $record = $access->solicitud($request->user(), $solicitud);
+        $result = $analysis->compareCurricula($request->user(), $record, $request->validated())->load('coordinador');
+
+        return response()->json(['success' => true, 'message' => 'Mallas comparadas. Resultado calculado y revisión completada.', 'data' => AnalysisResultResource::make($result)], 201);
+    }
+
     /**
      * Display a listing of the resource.
      */
@@ -50,13 +60,14 @@ class ComparisonController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Request $request, int $comparacion, CoordinatorAccessService $access, SolicitudWorkflowService $workflow): JsonResponse
+    public function destroy(Request $request, int $comparacion, CoordinatorAccessService $access, SolicitudWorkflowService $workflow, AcademicAnalysisService $analysis): JsonResponse
     {
-        DB::transaction(function () use ($request, $comparacion, $access, $workflow): void {
+        DB::transaction(function () use ($request, $comparacion, $access, $workflow, $analysis): void {
             $comparison = $access->comparison($request->user(), $comparacion);
             $solicitud = $access->solicitud($request->user(), $comparison->solicitud_id, true);
             abort_unless($workflow->currentState($solicitud) === 'en_proceso', 409, 'La comparación ya no puede eliminarse.');
             $comparison->delete();
+            $analysis->recalculate($solicitud, $request->user());
         });
 
         return response()->json(['success' => true, 'message' => 'Comparación eliminada correctamente.']);

@@ -168,10 +168,11 @@ Todas las rutas requieren Sanctum, cuenta activa y rol `Estudiante`. El propieta
 | --- | --- | --- |
 | GET | `/student/catalogo` | Combinaciones de trámite/proceso y carreras/coordinadores asignados al estudiante. |
 | GET | `/student/solicitudes` | Solicitudes propias paginadas; filtros `estado` (nombre), `page` y `per_page` (1–100). |
-| POST | `/student/solicitudes` | Crea una solicitud pendiente con sus documentos requeridos. |
+| POST | `/student/solicitudes` | Bloqueado: 403. El coordinador crea la solicitud al registrar al estudiante. |
 | GET | `/student/solicitudes/{id}` | Detalle, requisitos, archivos, observaciones, historial y resultado propios. |
-| PATCH | `/student/solicitudes/{id}` | Modifica `procedencia_estudios` mientras esté pendiente. |
-| POST | `/student/solicitudes/{id}/enviar` | Retirado: 410. La revisión inicia con recepción presencial. |
+| PATCH | `/student/solicitudes/{id}` | Bloqueado: 403. Solicitud de solo lectura. |
+| POST | `/student/solicitudes/{id}/enviar` | Bloqueado: 403. El coordinador gestiona la revisión. |
+| GET | `/student/solicitudes/{id}/informe/download` | Descarga privada del informe académico propio. |
 | GET | `/student/solicitudes/{id}/documentos/{documento}/download` | Descarga privada del documento propio. |
 | GET | `/student/solicitudes/{id}/resolucion/download` | Descarga privada de la resolución cuando el estado es `listo`. |
 | GET | `/student/notificaciones` | Avisos propios paginados; `sin_leer=1` filtra los pendientes. |
@@ -179,19 +180,9 @@ Todas las rutas requieren Sanctum, cuenta activa y rol `Estudiante`. El propieta
 
 ### Creación y requisitos
 
-Primero se consulta el catálogo y se selecciona una asignación del estudiante. Si no tiene asignaciones, debe gestionarlas con la administración; el estudiante no puede asignarse una carrera o coordinador arbitrarios.
+El coordinador registra al estudiante mediante `POST /coordinator/students`, incluyendo `tramite_proceso_id` junto con los datos personales, destino, modalidad y antecedentes. La cuenta y la solicitud se crean en una transacción. Los requisitos activos generales y de carrera se copian al checklist; debe existir al menos uno obligatorio.
 
-```json
-{
-  "coordinador_carrera_id": 1,
-  "tramite_proceso_id": 1,
-  "procedencia_estudios": "Universidad de origen"
-}
-```
-
-`procedencia_estudios` admite hasta 255 caracteres. Se requiere un coordinador activo y al menos un requisito configurado. Los requisitos generales del trámite y los específicos de la carrera se incorporan a la solicitud como documentos pendientes. Incorporar requisitos nuevos al catálogo no modifica solicitudes ya creadas. La carrera queda guardada en `solicitudes.carrera_id`; no cambia cuando se modifica una asignación posterior.
-
-No puede existir otra solicitud activa del mismo estudiante, carrera y trámite. Para esta regla, `listo` y `rechazado` son estados finales. La creación devuelve 201; los conflictos de configuración, coordinador o duplicidad devuelven 409 sin dejar registros parciales. La creación está limitada a 20 solicitudes/minuto ; las cargas del estudiante están retiradas.
+La solicitud conserva `coordinador_id` y `carrera_id`. La duplicidad activa se comprueba para estudiante, coordinador, carrera y trámite. Los estados finales son `listo`, `rechazado` y `terminado`. Configuración incompleta produce 409 sin registros parciales. El estudiante tiene acceso de solo lectura. Consulte [flujo y pruebas](flujo-academico-automatico.md).
 
 ## Gestión presencial y nuevos CRUD
 
@@ -199,14 +190,14 @@ La documentación se entrega físicamente. **Solo el coordinador valida el check
 
 ### Identificación y estudiantes
 
-Seleccionar `tipo_identificacion` (`cedula` o `pasaporte`) antes de ingresar `cedula` (se conserva este nombre de campo por compatibilidad). Cédula: exactamente 10 dígitos. Pasaporte: 5–20 letras mayúsculas o números, sin espacios. Es validación de formato, no una consulta al Registro Civil. Ambos identificadores son únicos. El filtro `tipo_identificacion` se admite en usuarios administrativos y estudiantes del coordinador; `search` busca nombre, identificación o correo.
+Seleccionar `tipo_identificacion` (`cedula` o `pasaporte`) antes de ingresar `cedula` (se conserva este nombre de campo por compatibilidad). Cédula: 10 dígitos, provincia 01–24 o 30, tercer dígito 0–5 y verificador módulo 10. Pasaporte: 5–20 letras mayúsculas o números, sin espacios. Es validación de formato, no una consulta al Registro Civil. Ambos identificadores son únicos. El filtro `tipo_identificacion` se admite en usuarios administrativos y estudiantes del coordinador; `search` busca nombre, identificación o correo.
 
 Rutas relativas a `/api/v1`:
 
 | Método y ruta | Comportamiento |
 | --- | --- |
 | `GET /coordinator/students` | Listar y filtrar estudiantes dentro del alcance del coordinador. |
-| `POST /coordinator/students` | Crear exclusivamente una cuenta de estudiante con identificación como contraseña inicial, exigir cambio y asignar destino. |
+| `POST /coordinator/students` | Crear la cuenta de estudiante y su solicitud asociada al coordinador, con identificación como contraseña inicial y cambio obligatorio. |
 | `GET /coordinator/students/{id}` | Consultar estudiante y asignaciones visibles. |
 | `PUT /coordinator/students/{id}` | Editar datos y destino de un estudiante actualmente asignado. |
 | `DELETE /coordinator/students/{id}` | Desactivar conservando el historial; 409 si tiene solicitudes activas. |
@@ -258,7 +249,7 @@ Los avisos contienen `solicitud_id`, `evento`, `mensaje` y `url`. Los tipos son 
 
 ## Coordinador
 
-Todas las rutas de esta sección requieren `Authorization: Bearer {token}`, cuenta activa y rol `Coordinador`. El servidor obtiene al Coordinador desde el token; ningún body acepta `coordinador_id`. Los recursos se limitan a sus filas en `coordinador_carreras`. Un ID ajeno devuelve 404 para no revelar su existencia; un filtro explícito por una carrera no asignada devuelve 403.
+Todas las rutas de esta sección requieren `Authorization: Bearer {token}`, cuenta activa y rol `Coordinador`. El servidor obtiene al Coordinador desde el token; ningún body acepta `coordinador_id`. Las solicitudes y sus documentos, comparaciones, resultados e informes se limitan a `solicitudes.coordinador_id`; compartir carrera no concede acceso a expedientes ajenos. Mallas institucionales y requisitos conservan el alcance de carreras asignadas. Un ID ajeno devuelve 404 para no revelar su existencia; un filtro explícito por una carrera no asignada devuelve 403.
 
 ### Catálogo, estudiantes, solicitudes y reportes
 
@@ -307,36 +298,33 @@ Los ciclos admitidos son `primero` a `decimo`. La carga horaria no se solicita, 
 | PUT | `/coordinator/comparisons/{id}` | cuerpo completo de comparación | 200; comparación actualizada | 403, 404, 409, 422 |
 | DELETE | `/coordinator/comparisons/{id}` | — | 200; confirmación | 404 ajena; 409 fuera de análisis |
 | GET | `/coordinator/solicitudes/{id}/result` | — | 200; resultado | 404 solicitud/resultado |
-| POST | `/coordinator/solicitudes/{id}/result` | `conclusion_general`: `total`, `parcial`, `rechazada`; créditos ≥0 | 201; resultado | 404 ajena; 409 requisitos, etapa, comparación o duplicado; 422 |
-| POST | `/coordinator/solicitudes/{id}/technical-report` | — | 201; metadatos del informe | 404 ajena; 409 sin resultado aprobatorio |
+| POST | `/coordinator/solicitudes/{id}/result` | Cuerpo vacío; valores manuales antiguos se ignoran | 201; resultado calculado y estado revisado | 404 ajena; 409 requisitos o etapa; 422 |
+| POST | `/coordinator/solicitudes/{id}/compare-curricula` | `malla_origen_id`, `malla_destino_id`, `observacion` opcional | 201; comparación, créditos y resultado automáticos | 404 ajena; 409 requisitos o etapa; 422 mallas incompatibles |
+| POST | `/coordinator/solicitudes/{id}/technical-report` | — | 201; informe institucional y cierre automático | 404 ajena; 409 análisis pendiente |
 | GET | `/coordinator/solicitudes/{id}/technical-report` | — | 200 `application/pdf` | 404 ajena/informe ausente |
 
-La asignatura origen debe pertenecer a una malla `origen` del Estudiante de la solicitud. La de destino debe pertenecer a una malla `institucional` de la carrera exacta de la solicitud. El resultado es único por solicitud y usa siempre el Coordinador autenticado. `total`/`parcial` cambia a `aprobado`; `rechazada` cambia a `rechazado`.
+La asignatura origen debe pertenecer a una malla `origen` del estudiante de la solicitud. La de destino debe pertenecer a una malla `institucional` de la carrera exacta de la solicitud. El resultado es único y usa el coordinador autenticado. El análisis completo cambia a `revisado` para cualquier resultado; generar el informe cambia a `terminado`. Créditos y conclusión se calculan en el servidor. Consulte [reglas y umbrales](flujo-academico-automatico.md).
 
-El informe se genera en `aprobado`, distribuye el texto en tantas páginas como sean necesarias y conserva acentos y ñ. Si ya existe, repetir el POST devuelve sus metadatos (201) sin sobrescribirlo ni alterar la fecha original. Si el archivo se pierde después de pasar a Consejo, generar otro devuelve 409: debe restaurarse desde respaldo. La descarga devuelve 404 si el archivo no existe. Porcentaje y créditos son evaluaciones ingresadas por el Coordinador; no se aplica un umbral automático institucional.
+El informe se genera en `revisado` o en `aprobado` para expedientes anteriores. Usa A4, encabezado institucional, tabla académica, créditos, conclusión, observaciones, firmas y paginación. Repetir el POST conserva archivo y fecha. Si un informe se pierde después de cerrar el proceso o pasar a Consejo, debe restaurarse desde respaldo; no se regenera. Los umbrales propuestos son configurables y quedan registrados en la instantánea del análisis.
 
 ### Estados y resolución
 
 | Método | Endpoint | Query/body y validación | Respuesta correcta | Errores específicos |
 | --- | --- | --- | --- | --- |
-| POST | `/coordinator/solicitudes/{id}/state` | `estado` existente; `observacion` obligatoria para rechazo | 200; solicitud con estado actual | 404 ajena; 409 transición/condición; 422 |
+| POST | `/coordinator/solicitudes/{id}/state` | Endpoint conservado para informar que el avance es automático | 409; operación manual bloqueada | 404 ajena; 422 cuerpo inválido |
 | POST | `/coordinator/solicitudes/{id}/resolution` | `multipart/form-data`: número único máx. 100, fecha, PDF con límite configurable | 201; resolución y solicitud `listo` | 404 ajena; 409 etapa/duplicado; 422 |
 | GET | `/coordinator/solicitudes/{id}/resolution/download` | — | 200 `application/pdf` | 404 ajena/archivo ausente |
 
-Transiciones válidas y condiciones:
+Transiciones automáticas principales:
 
 ```text
-pendiente → en_revision       documentos completos
-en_revision → observado      existe documento observado
-observado → en_revision      documentos observados corregidos
-en_revision → en_proceso     documentos y verificaciones aprobados
-en_revision → rechazado      motivo documental obligatorio
-observado → rechazado        motivo documental obligatorio
-en_proceso → aprobado        resultado total o parcial
-en_proceso → rechazado       resultado rechazado y motivo
-aprobado → en_consejo        informe técnico generado
-en_consejo → listo           resolución externa registrada
-en_consejo → rechazado       decisión motivada del Consejo
+registro del estudiante → en_revision
+en_revision → observado → en_revision (correcciones documentales)
+en_revision → en_proceso (requisitos aprobados)
+en_proceso → revisado (comparación académica completada)
+revisado → terminado (informe generado)
+aprobado anterior → terminado (informe generado o recuperado)
+en_consejo anterior → listo (resolución registrada)
 ```
 
 Cada transición crea una fila, nunca sobrescribe historial, y registra `usuario_responsable_id`, `etapa_origen`, observación y timestamps. Las operaciones críticas usan transacción y bloqueo de la solicitud.
@@ -388,14 +376,14 @@ Rutas relativas a `/api/v1`:
 
 Crear/editar envía `carrera_id`, `tramite_proceso_id`, `nombre` (hasta 150 caracteres), `descripcion` (opcional, hasta 2000), `obligatorio` y `activa`. Los requisitos institucionales (`carrera_id=null`) siguen bajo control administrativo. Se rechazan nombres repetidos para la misma carrera y trámite, incluyendo requisitos institucionales activos, sin distinguir mayúsculas ni espacios exteriores. Un requisito usado no puede eliminarse ni trasladarse a otra carrera o trámite; puede desactivarse para nuevas solicitudes.
 
-`GET /student/catalogo` incluye `requisitos` activos de las carreras asignadas y los generales. El formulario muestra una vista previa según la carrera y trámite elegidos y requiere al menos un documento obligatorio. La creación conserva nombre, indicaciones y obligatoriedad en el checklist del expediente; editar la configuración no altera solicitudes existentes.
+`GET /student/catalogo` conserva requisitos activos de las carreras asignadas y generales. La solicitud y su checklist se generan al registrar al estudiante desde coordinación; el estudiante consulta y descarga el PDF de ejemplo desde su checklist.
 
-Si el coordinador ya clasificó el antecedente de origen, la institución se toma automáticamente de ese registro al crear una solicitud y no se pide repetirla. El servidor también impide modificarla desde una solicitud pendiente y devuelve `puede_editar_procedencia=false`. Los clientes anteriores conservan la edición manual cuando el origen no está clasificado. No hace falta una migración adicional: esta función reutiliza `documentos_requeridos_proceso` y las copias de requisitos existentes.
+La institución de origen se obtiene del antecedente al registrar al estudiante. El estudiante no puede editar la procedencia de la solicitud, sea un expediente nuevo o histórico; `puede_editar_procedencia` siempre es falso.
 
-Prueba manual: entrar como coordinador, configurar un documento obligatorio para cada trámite de una carrera propia, entrar como estudiante y comprobar la vista previa y el checklist. Después, editar o desactivar el requisito y verificar que la solicitud anterior conserva sus instrucciones; una nueva consulta del catálogo debe mostrar la configuración vigente. Intentar editar una carrera ajena o un requisito institucional debe ser rechazado.
+Prueba manual: entrar como coordinador, configurar un documento obligatorio para cada trámite de una carrera propia, registrar un estudiante con ese trámite y entrar con su cuenta para comprobar el checklist. Después, editar o desactivar el requisito y verificar que la solicitud anterior conserva sus instrucciones; una nueva consulta del catálogo debe mostrar la configuración vigente. Intentar editar una carrera ajena o un requisito institucional debe ser rechazado.
 
 El coordinador puede adjuntar un PDF de ejemplo opcional de hasta 2 MB al crear o editar un requisito. Se envía como archivo multipart en `ejemplo`; para actualizar con archivo se utiliza `POST /coordinator/requirements/{id}` con `_method=PUT`. La edición sin archivo conserva el actual. `eliminar_ejemplo=true` lo retira; no puede combinarse con una subida. Se valida el contenido PDF, la extensión y el tamaño. Los archivos se guardan en el disco privado local usando el campo existente `ruta_ejemplo`, sin migración ni enlace público de almacenamiento.
 
 Cada requisito incluye `ejemplo_download_url` (o null); los documentos del checklist del estudiante también lo incluyen dentro de `requisito`. `GET /coordinator/requirements/{id}/example` permite descargar ejemplos de carreras propias e institucionales activos. `GET /student/requirements/{id}/example` permite ejemplos de requisitos activos de sus carreras o institucionales y de requisitos ya presentes en sus expedientes. Requieren Bearer, cuenta activa, cambio de contraseña completado y el rol de la ruta. Recursos ajenos o sin archivo devuelven 404. Reemplazar o retirar el PDF actualiza la referencia disponible también para expedientes existentes, sin modificar sus documentos presentados, nombres ni instrucciones. La sustitución borra el archivo anterior después de guardar; si falla la escritura, el anterior se conserva y la subida nueva se elimina.
 
-Prueba manual del PDF: crear un requisito con un PDF de menos de 2 MB, guardar y descargarlo desde la lista del coordinador. Entrar como estudiante de esa carrera, elegir el trámite y descargarlo desde la vista previa; crear una solicitud y comprobar el botón «PDF de ejemplo» en su checklist. Editar el requisito sin nuevo archivo conserva el PDF; adjuntar otro lo reemplaza y marcar ?Retirar el PDF al guardar? lo elimina. Comprobar el rechazo de archivos no PDF, mayores de 2 MB y solicitudes de otra carrera. El límite coincide con el PHP local actual (`upload_max_filesize=2M`).
+Prueba manual del PDF: crear un requisito con un PDF de menos de 2 MB, guardar y descargarlo desde la lista del coordinador. Registrar un estudiante con ese trámite, ingresar con su cuenta y comprobar el botón «PDF de ejemplo» en su checklist. Editar el requisito sin nuevo archivo conserva el PDF; adjuntar otro lo reemplaza y marcar ?Retirar el PDF al guardar? lo elimina. Comprobar el rechazo de archivos no PDF, mayores de 2 MB y solicitudes de otra carrera. El límite coincide con el PHP local actual (`upload_max_filesize=2M`).

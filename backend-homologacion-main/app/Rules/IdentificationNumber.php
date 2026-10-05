@@ -11,8 +11,8 @@ class IdentificationNumber implements ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if ($this->type === 'cedula' && (! is_string($value) || ! preg_match('/^[0-9]{10}$/D', $value))) {
-            $fail('La cédula debe contener exactamente 10 dígitos.');
+        if ($this->type === 'cedula') {
+            (new CedulaEcuatoriana)->validate($attribute, $value, $fail);
         } elseif ($this->type === 'pasaporte' && (! is_string($value) || ! preg_match('/^[A-Z0-9]{5,20}$/D', $value))) {
             $fail('El pasaporte debe contener entre 5 y 20 letras mayúsculas o números, sin espacios.');
         }

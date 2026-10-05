@@ -27,6 +27,7 @@ class SaveStudentRequest extends FormRequest
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($id)],
             'numero_celular' => ['required', 'string', 'regex:/\A[0-9]{10}\z/'],
             'carrera_id' => ['required', 'integer', 'exists:carreras,id'],
+            'tramite_proceso_id' => ['sometimes', 'required', 'integer', 'exists:tramite_proceso,id'],
             'procedencia' => ['sometimes', 'required', Rule::in(['interna', 'externa'])],
             'carrera_origen_id' => [Rule::excludeIf($external), 'required', 'integer', 'exists:carreras,id', 'different:carrera_id'],
             'carrera_origen' => [Rule::excludeIf(! $external), 'required', 'string', 'max:255'],

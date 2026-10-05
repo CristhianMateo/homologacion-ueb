@@ -32,9 +32,8 @@ class StudentSolicitudResource extends JsonResource
                 'tipo_proceso' => $this->resource->tramiteProceso->tipoProceso->nombre,
             ]),
             'estado_actual' => $state,
-            'puede_editar' => $state === 'pendiente',
-            'puede_editar_procedencia' => $this->whenLoaded('estudiante', fn (): bool => $state === 'pendiente'
-                && $this->resource->estudiante->antecedentesAcademicos->sortByDesc('id')->first()?->procedencia === null),
+            'puede_editar' => false,
+            'puede_editar_procedencia' => false,
             'puede_enviar' => false,
             'progreso_documental' => $this->whenLoaded('documentos', function (): int {
                 $required = $this->resource->documentos->where('obligatorio', true);
@@ -49,6 +48,8 @@ class StudentSolicitudResource extends JsonResource
             'resultado' => $this->whenLoaded('resultado', fn () => $this->resource->resultado === null ? null : [
                 'conclusion_general' => $this->resource->resultado->conclusion_general,
                 'total_creditos_reconocidos' => $this->resource->resultado->total_creditos_reconocidos,
+                'porcentaje_cobertura' => $this->resource->resultado->porcentaje_cobertura,
+                'informe_download_url' => $this->resource->resultado->ruta_informe_tecnico === null ? null : route('student.informe.download', $this->resource->id, false),
             ]),
             'resolucion' => $this->whenLoaded('resolucion', fn () => $state !== 'listo' || $this->resource->resolucion === null ? null : [
                 'numero_resolucion' => $this->resource->resolucion->numero_resolucion,

@@ -70,6 +70,7 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/solicitudes/{solicitud}/enviar', [StudentSolicitudController::class, 'submit'])->whereNumber('solicitud')->name('solicitudes.submit');
             Route::get('/solicitudes/{solicitud}/documentos/{documento}/download', [DocumentController::class, 'download'])->whereNumber(['solicitud', 'documento'])->name('documentos.download');
             Route::get('/solicitudes/{solicitud}/resolucion/download', [StudentResolutionController::class, 'download'])->whereNumber('solicitud')->name('resolucion.download');
+            Route::get('/solicitudes/{solicitud}/informe/download', [StudentResolutionController::class, 'report'])->whereNumber('solicitud')->name('informe.download');
             Route::get('/notificaciones', [NotificationController::class, 'index'])->name('notificaciones.index');
             Route::patch('/notificaciones/{notificacion}/leer', [NotificationController::class, 'update'])->whereUuid('notificacion')->name('notificaciones.read');
             Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
@@ -147,6 +148,7 @@ Route::prefix('v1')->group(function (): void {
             Route::put('/syllabus-topics/{tema}', [CoordinatorSyllabusTopicController::class, 'update'])->whereNumber('tema')->name('syllabus.update');
 
             Route::get('/solicitudes/{solicitud}/comparisons', [CoordinatorComparisonController::class, 'index'])->whereNumber('solicitud')->name('solicitudes.comparisons.index');
+            Route::post('/solicitudes/{solicitud}/compare-curricula', [CoordinatorComparisonController::class, 'automatic'])->whereNumber('solicitud')->middleware('throttle:10,1')->name('solicitudes.comparisons.automatic');
             Route::post('/solicitudes/{solicitud}/comparisons', [CoordinatorComparisonController::class, 'store'])->whereNumber('solicitud')->name('solicitudes.comparisons.store');
             Route::put('/comparisons/{comparacion}', [CoordinatorComparisonController::class, 'update'])->whereNumber('comparacion')->name('comparisons.update');
             Route::delete('/comparisons/{comparacion}', [CoordinatorComparisonController::class, 'destroy'])->whereNumber('comparacion')->name('comparisons.destroy');

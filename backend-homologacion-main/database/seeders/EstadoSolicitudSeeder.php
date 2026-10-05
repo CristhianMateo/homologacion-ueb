@@ -12,7 +12,7 @@ class EstadoSolicitudSeeder extends Seeder
      */
     public function run(): void
     {
-        foreach (['pendiente', 'en_revision', 'observado', 'en_proceso', 'aprobado', 'en_consejo', 'listo', 'rechazado'] as $nombre) {
+        foreach (['pendiente', 'en_revision', 'observado', 'en_proceso', 'aprobado', 'en_consejo', 'listo', 'rechazado', 'revisado', 'terminado'] as $nombre) {
             EstadoSolicitud::query()->updateOrCreate(['nombre' => $nombre]);
         }
     }

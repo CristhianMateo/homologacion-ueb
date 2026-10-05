@@ -12,7 +12,7 @@ class UpdateSolicitudRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->hasRole('estudiante') ?? false;
+        return false;
     }
 
     /**

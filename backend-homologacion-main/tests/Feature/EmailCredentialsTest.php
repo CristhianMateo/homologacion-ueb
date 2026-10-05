@@ -6,6 +6,7 @@ use App\Models\Modalidad;
 use App\Models\Role;
 use App\Models\User;
 use App\Notifications\ResetPasswordNotification;
+use App\Notifications\SolicitudActivityNotification;
 use App\Notifications\TemporaryPasswordNotification;
 use App\Services\UserService;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +38,7 @@ class EmailCredentialsTest extends CoordinatorWorkflowTestCase
         $user = app(UserService::class)->create([
             'nombres_completos' => 'Mailtrap User',
             'tipo_identificacion' => 'cedula',
-            'cedula' => '1234567890',
+            'cedula' => '1234567897',
             'email' => 'mailtrap-user@example.test',
             'numero_celular' => '0991234567',
             'rol_id' => Role::where('nombre', 'estudiante')->firstOrFail()->id,
@@ -52,7 +53,7 @@ class EmailCredentialsTest extends CoordinatorWorkflowTestCase
         $this->admin();
         Notification::shouldReceive('send')->once()->andThrow(new RuntimeException('sensitive SMTP response'));
         Log::shouldReceive('warning')->once()->with('No se pudo enviar el correo de credenciales.', \Mockery::on(fn ($context): bool => isset($context['user_id']) && $context['exception_type'] === RuntimeException::class && count($context) === 2));
-        $response = $this->postJson('/api/v1/admin/users', ['nombres_completos' => 'Usuario nuevo', 'tipo_identificacion' => 'cedula', 'cedula' => '1234567890', 'email' => 'new@example.test', 'numero_celular' => '0991234567', 'rol_id' => Role::where('nombre', 'estudiante')->firstOrFail()->id])->assertCreated()->assertJsonPath('credentials_email_sent', false)->assertJsonMissingPath('data.password');
+        $response = $this->postJson('/api/v1/admin/users', ['nombres_completos' => 'Usuario nuevo', 'tipo_identificacion' => 'cedula', 'cedula' => '1234567897', 'email' => 'new@example.test', 'numero_celular' => '0991234567', 'rol_id' => Role::where('nombre', 'estudiante')->firstOrFail()->id])->assertCreated()->assertJsonPath('credentials_email_sent', false)->assertJsonMissingPath('data.password');
         $user = User::findOrFail($response->json('data.id'));
         $this->assertTrue($user->password_temporal);
         $this->assertTrue($user->hasRole('estudiante'));
@@ -87,10 +88,11 @@ class EmailCredentialsTest extends CoordinatorWorkflowTestCase
         $context = $this->scenario();
         $modality = Modalidad::firstOrFail();
         $context['career']->modalidades()->attach($modality);
-        Notification::shouldReceive('send')->once()->andThrow(new RuntimeException('SMTP unavailable'));
+        Notification::shouldReceive('send')->withArgs(fn ($recipients, $notification): bool => $notification instanceof TemporaryPasswordNotification)->once()->andThrow(new RuntimeException('SMTP unavailable'));
+        Notification::shouldReceive('send')->withArgs(fn ($recipients, $notification): bool => $notification instanceof SolicitudActivityNotification)->once()->andReturnNull();
         Log::shouldReceive('warning')->once();
         $response = $this->postJson('/api/v1/coordinator/students', [
-            'nombres_completos' => 'Nuevo estudiante', 'tipo_identificacion' => 'cedula', 'cedula' => '1234567890',
+            'nombres_completos' => 'Nuevo estudiante', 'tipo_identificacion' => 'cedula', 'cedula' => '1234567897',
             'email' => 'coordinator-new@example.test', 'numero_celular' => '0991234567', 'carrera_id' => $context['career']->id,
             'modalidad_id' => $modality->id, 'carrera_origen_id' => $context['otherCareer']->id, 'universidad_origen' => 'Origen',
             'tipo_institucion' => 'publica', 'periodo_cursado' => '2025',

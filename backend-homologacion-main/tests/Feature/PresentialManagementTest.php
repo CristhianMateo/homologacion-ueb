@@ -59,6 +59,8 @@ class PresentialManagementTest extends CoordinatorWorkflowTestCase
         $this->assertDatabaseHas('estudiante_carreras', ['estudiante_id' => $id, 'coordinador_carrera_id' => $c['assignment']->id, 'modalidad_id' => $modality->id]);
         $this->getJson('/api/v1/coordinator/students?tipo_identificacion=pasaporte&search=AB12345')->assertOk()->assertJsonPath('meta.total', 1);
         $this->putJson('/api/v1/coordinator/students/'.$id, [...$data, 'nombres_completos' => 'Nombre actualizado'])->assertOk()->assertJsonPath('data.nombres_completos', 'Nombre actualizado');
+        $this->deleteJson('/api/v1/coordinator/students/'.$id)->assertStatus(409);
+        $this->setState($user->solicitudesComoEstudiante()->sole(), 'terminado', $c['coordinator']);
         $this->deleteJson('/api/v1/coordinator/students/'.$id)->assertOk();
         $this->assertFalse($user->refresh()->cuenta_activa);
         $this->patchJson('/api/v1/coordinator/students/'.$id.'/status', ['cuenta_activa' => true])->assertOk();
@@ -77,7 +79,7 @@ class PresentialManagementTest extends CoordinatorWorkflowTestCase
         $this->postJson('/api/v1/coordinator/students', [...$base, 'cedula' => 'ABCDEFGHIJ'])->assertUnprocessable()->assertJsonValidationErrors('cedula');
         $this->postJson('/api/v1/coordinator/students', [...$base, 'tipo_identificacion' => 'pasaporte', 'cedula' => 'AB 123'])->assertUnprocessable()->assertJsonValidationErrors('cedula');
         $this->postJson('/api/v1/coordinator/students', [...$base, 'cedula' => $c['student']->cedula])->assertUnprocessable()->assertJsonValidationErrors('cedula');
-        $this->postJson('/api/v1/coordinator/students', [...$base, 'cedula' => '1234567890', 'modalidad_id' => Modalidad::where('id', '!=', $m->id)->firstOrFail()->id])->assertUnprocessable();
+        $this->postJson('/api/v1/coordinator/students', [...$base, 'cedula' => '1234567897', 'modalidad_id' => Modalidad::where('id', '!=', $m->id)->firstOrFail()->id])->assertUnprocessable();
     }
 
     public function test_presential_checklist_progress_observations_corrections_and_automatic_transitions(): void
@@ -99,7 +101,7 @@ class PresentialManagementTest extends CoordinatorWorkflowTestCase
         $this->patchJson('/api/v1/coordinator/documents/'.$second->id.'/review', ['estado' => 'observado', 'observacion' => 'Falta sello.'])->assertOk();
         $this->asUser($c['student']);
         $this->getJson('/api/v1/student/solicitudes/'.$s->id)->assertOk()->assertJsonPath('data.progreso_documental', 50)->assertJsonPath('data.estado_actual', 'observado')->assertJsonPath('data.documentos.1.observaciones.0.observacion', 'Falta sello.');
-        $this->postJson('/api/v1/student/solicitudes/'.$s->id.'/enviar')->assertStatus(410);
+        $this->postJson('/api/v1/student/solicitudes/'.$s->id.'/enviar')->assertForbidden();
         $this->postJson('/api/v1/student/solicitudes/'.$s->id.'/documentos/'.$first->id)->assertNotFound();
         $this->patchJson($url, ['estado' => 'aprobado'])->assertForbidden();
         $this->admin();

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\DocumentoRequeridoProceso;
 use App\Models\TramiteProceso;
 use App\Models\User;
+use App\Services\StudentSolicitudService;
 use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
 class CoordinatorRequirementsTest extends CoordinatorWorkflowTestCase
@@ -85,12 +86,13 @@ class CoordinatorRequirementsTest extends CoordinatorWorkflowTestCase
             ->assertJsonPath('data.procedencia_estudios', 'Universidad de Cuenca');
         $this->assertContains($id, array_column($catalog->json('data.requisitos'), 'id'));
         $this->assertNotContains($other->id, array_column($catalog->json('data.requisitos'), 'id'));
-        $requestId = $this->postJson('/api/v1/student/solicitudes', [
+        $requestId = app(StudentSolicitudService::class)->create($student, [
             'coordinador_carrera_id' => $context['assignment']->id, 'tramite_proceso_id' => $payload['tramite_proceso_id'],
-        ])->assertCreated()->assertJsonPath('data.procedencia_estudios', 'Universidad de Cuenca')
-            ->assertJsonPath('data.puede_editar_procedencia', false)->json('data.id');
+        ], $context['coordinator'])->id;
+        $this->getJson('/api/v1/student/solicitudes/'.$requestId)->assertOk()->assertJsonPath('data.procedencia_estudios', 'Universidad de Cuenca')
+            ->assertJsonPath('data.puede_editar_procedencia', false);
         $this->patchJson('/api/v1/student/solicitudes/'.$requestId, ['procedencia_estudios' => 'Otra institución'])
-            ->assertUnprocessable()->assertJsonValidationErrors('procedencia_estudios');
+            ->assertForbidden();
         $this->assertDatabaseHas('solicitudes', ['id' => $requestId, 'procedencia_estudios' => 'Universidad de Cuenca']);
         $this->asUser($context['coordinator']);
         $this->putJson('/api/v1/coordinator/requirements/'.$id, [...$payload, 'nombre' => 'Nuevo nombre', 'descripcion' => 'Nueva indicación', 'obligatorio' => false, 'activa' => false])->assertOk();

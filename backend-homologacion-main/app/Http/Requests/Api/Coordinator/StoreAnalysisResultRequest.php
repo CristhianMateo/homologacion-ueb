@@ -25,8 +25,8 @@ class StoreAnalysisResultRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'conclusion_general' => ['required', Rule::enum(AnalysisConclusion::class)],
-            'total_creditos_reconocidos' => ['required', 'integer', 'min:0'],
+            'conclusion_general' => ['sometimes', Rule::enum(AnalysisConclusion::class)],
+            'total_creditos_reconocidos' => ['sometimes', 'integer', 'min:0'],
         ];
     }
 }

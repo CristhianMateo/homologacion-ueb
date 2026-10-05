@@ -7,6 +7,7 @@ import { formatDate } from '@/lib/format'
 import { Alert, Empty, Field, fieldError, Loading, PageHeader, Pager, Panel, useAction, useAsync } from '@/components/app/ui'
 import { roleLabels } from '@/components/app/shell'
 import { href } from '@/lib/router'
+import { cedulaEcuatorianaError } from '@/lib/cedula'
 
 type Usuario = Omit<ApiUser, 'roles'> & { roles?: string[]; creador?: { id: number; nombres_completos: string } | null; carreras?: { id: number; nombre: string }[]; created_at: string }
 type Rol = { id: number; nombre: string }
@@ -26,6 +27,10 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (form.tipo_identificacion === 'cedula') {
+      const error = cedulaEcuatorianaError(form.cedula)
+      if (error) { action.setError(new Error(error)); return }
+    }
     if (isCoordinator && (catalogs.loading || catalogs.error || !catalogs.data)) { action.setError(new Error('Carga los catálogos antes de guardar las carreras.')); return }
     if (isCoordinator && !user && !careerIds.length) { action.setError(new Error('Selecciona al menos una carrera para el coordinador.')); return }
     const body: Record<string, unknown> = { ...form, rol_id: Number(form.rol_id) }
@@ -41,7 +46,7 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
       <form className="form-grid management-form admin-user-form" onSubmit={submit}>
         <div className="admin-form-heading"><span>Datos de la cuenta</span><small>Completa la identificación y el rol de acceso.</small></div>
         <Field label="Nombres completos" error={fieldError(action.error, 'nombres_completos')}><input required maxLength={255} value={form.nombres_completos} onChange={set('nombres_completos')} /></Field>
-        <Field label="Tipo de identificación"><select value={form.tipo_identificacion} onChange={e=>setForm({...form,tipo_identificacion:e.target.value,cedula:''})}><option value="cedula">Cédula</option><option value="pasaporte">Pasaporte</option></select></Field><Field label="Número de identificación" error={fieldError(action.error, 'cedula')}><input required minLength={form.tipo_identificacion==='cedula'?10:5} maxLength={form.tipo_identificacion==='cedula'?10:20} pattern={form.tipo_identificacion==='cedula'?'[0-9]{10}':'[A-Z0-9]{5,20}'} value={form.cedula} onChange={e=>setForm({...form,cedula:e.target.value.toUpperCase()})}/></Field>
+        <Field label="Tipo de identificación"><select value={form.tipo_identificacion} onChange={e=>setForm({...form,tipo_identificacion:e.target.value,cedula:''})}><option value="cedula">Cédula</option><option value="pasaporte">Pasaporte</option></select></Field><Field label="Número de identificación" error={fieldError(action.error, 'cedula')}><input required minLength={form.tipo_identificacion==='cedula'?10:5} maxLength={form.tipo_identificacion==='cedula'?10:20} pattern={form.tipo_identificacion==='cedula'?'[0-9]{10}':'[A-Z0-9]{5,20}'} onInvalid={e=>{if(form.tipo_identificacion==='cedula')e.currentTarget.setCustomValidity(cedulaEcuatorianaError(e.currentTarget.value)??'')}} onInput={e=>e.currentTarget.setCustomValidity('')} value={form.cedula} onChange={e=>setForm({...form,cedula:e.target.value.toUpperCase()})}/></Field>
         <Field label="Correo" error={fieldError(action.error, 'email')}><input required type="email" value={form.email} onChange={set('email')} /></Field>
         <Field label="Celular" error={fieldError(action.error, 'numero_celular')}><input required inputMode="numeric" minLength={10} maxLength={10} pattern="[0-9]{10}" value={form.numero_celular} onChange={set('numero_celular')} /></Field>
           <Field label="Rol" error={fieldError(action.error, 'rol_id')}>

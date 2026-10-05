@@ -16,8 +16,10 @@ class SolicitudWorkflowService
         'pendiente' => ['en_revision'],
         'en_revision' => ['observado', 'en_proceso', 'rechazado'],
         'observado' => ['en_revision', 'rechazado'],
-        'en_proceso' => ['aprobado', 'rechazado'],
-        'aprobado' => ['en_consejo'],
+        'en_proceso' => ['aprobado', 'rechazado', 'revisado'],
+        'revisado' => ['terminado'],
+        'terminado' => [],
+        'aprobado' => ['en_consejo', 'terminado'],
         'en_consejo' => ['listo', 'rechazado'],
         'listo' => [],
         'rechazado' => [],
@@ -101,6 +103,13 @@ class SolicitudWorkflowService
 
         if ($target === 'listo') {
             abort_unless($solicitud->resolucion()->exists(), 409, 'Debe registrar la resolución antes de finalizar la solicitud.');
+        }
+        if ($target === 'revisado') {
+            abort_unless($solicitud->resultado()->whereNotNull('malla_destino_id')->exists(), 409, 'Complete la comparación de mallas antes de concluir la revisión.');
+        }
+        if ($target === 'terminado') {
+            $result = $solicitud->resultado()->first();
+            abort_unless($result?->ruta_informe_tecnico && Storage::disk('local')->exists($result->ruta_informe_tecnico), 409, 'Debe generar el informe académico para terminar.');
         }
     }
 

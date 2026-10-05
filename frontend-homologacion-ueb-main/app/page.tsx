@@ -25,7 +25,6 @@ const CoordinatorSolicitudDetalle = dynamic(() => import('@/views/coordinator/so
 const MallaDetalle = dynamic(() => import('@/views/coordinator/mallas').then((module) => module.MallaDetalle), { loading: () => <Loading text="Cargando secci?n?" /> })
 const MallasList = dynamic(() => import('@/views/coordinator/mallas').then((module) => module.MallasList), { loading: () => <Loading text="Cargando secci?n?" /> })
 const AdminUsuarios = dynamic(() => import('@/views/admin/usuarios').then((module) => module.AdminUsuarios), { loading: () => <Loading text="Cargando secci?n?" /> })
-const AdminSolicitudDetalle = dynamic(() => import('@/views/admin/solicitud-detalle').then((module) => module.AdminSolicitudDetalle), { loading: () => <Loading text="Cargando secci?n?" /> })
 
 // ---------------------------------------------------------------------------
 // Login
@@ -118,7 +117,6 @@ function RoleRoutes({ user, role, segments }: { user: ApiUser; role: UserRole; s
   if (role === 'administrador') {
     if (section === 'catalogos') return <AdminCatalogos />
     if (section === 'usuarios') return <AdminUsuarios me={user} />
-    if (section === 'solicitudes') return Number.isFinite(id) ? <AdminSolicitudDetalle id={id} /> : <SolicitudesList base="/admin" />
     if (section === 'estudiantes') return <EstudiantesList base="/admin" />
   }
 

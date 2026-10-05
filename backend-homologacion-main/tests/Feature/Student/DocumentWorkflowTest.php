@@ -90,7 +90,7 @@ class DocumentWorkflowTest extends StudentWorkflowTestCase
         $this->patchJson('/api/v1/coordinator/documents/'.$document->id.'/review', ['estado' => 'presentado'])->assertOk();
         $this->asUser($context['student']);
         $this->getJson('/api/v1/student/solicitudes/'.$solicitud->id)->assertOk()->assertJsonPath('data.estado_actual', 'en_revision')->assertJsonPath('data.documentos.0.observaciones.0.observacion', 'Adjunte una copia legible.');
-        $this->postJson('/api/v1/student/solicitudes/'.$solicitud->id.'/enviar')->assertStatus(410);
+        $this->postJson('/api/v1/student/solicitudes/'.$solicitud->id.'/enviar')->assertForbidden();
         $this->assertFalse($document->refresh()->validez);
     }
 
@@ -143,7 +143,7 @@ class DocumentWorkflowTest extends StudentWorkflowTestCase
 
         $this->getJson("/api/v1/student/solicitudes/{$solicitud->id}/documentos/{$document->id}/download")->assertNotFound();
         $this->postJson("/api/v1/student/solicitudes/{$solicitud->id}/enviar")
-            ->assertStatus(410);
+            ->assertForbidden();
     }
 
     public function test_disabled_upload_endpoint_does_not_touch_database_or_historical_files(): void

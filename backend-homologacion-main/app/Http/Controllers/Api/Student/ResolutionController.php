@@ -10,6 +10,17 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ResolutionController extends Controller
 {
+    public function report(Request $request, int $solicitud, StudentSolicitudService $service): StreamedResponse
+    {
+        $record = $service->owned($request->user(), $solicitud);
+        $path = $record->resultado?->ruta_informe_tecnico;
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->download($path, 'informe-academico-'.$record->id.'.pdf', [
+            'Content-Type' => 'application/pdf', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
     public function download(Request $request, int $solicitud, StudentSolicitudService $service): StreamedResponse
     {
         $record = $service->owned($request->user(), $solicitud);

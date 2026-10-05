@@ -88,6 +88,7 @@ class CoordinatorStudentOriginTest extends CoordinatorWorkflowTestCase
         $id = $this->postJson('/api/v1/coordinator/students', [...$payload,
             'procedencia' => 'interna', 'carrera_origen_id' => $context['otherCareer']->id,
         ])->assertCreated()->json('data.id');
+        $this->setState(User::findOrFail($id)->solicitudesComoEstudiante()->sole(), 'terminado', $context['coordinator']);
         $this->putJson('/api/v1/coordinator/students/'.$id, $payload)->assertOk()
             ->assertJsonPath('data.antecedentes_academicos.0.procedencia', 'externa')
             ->assertJsonPath('data.antecedentes_academicos.0.carrera_origen_id', null);

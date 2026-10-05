@@ -41,7 +41,7 @@ class WorkflowResolutionTest extends CoordinatorWorkflowTestCase
         $this->postJson($resultUrl, [
             'conclusion_general' => 'parcial', 'total_creditos_reconocidos' => 2,
         ])->assertStatus(409);
-        $this->assertSame('aprobado', $context['solicitud']->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
+        $this->assertSame('revisado', $context['solicitud']->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
 
         $reportUrl = '/api/v1/coordinator/solicitudes/'.$context['solicitud']->id.'/technical-report';
         $this->postJson($reportUrl)->assertCreated()->assertJsonPath('data.informe_tecnico_disponible', true);
@@ -51,7 +51,10 @@ class WorkflowResolutionTest extends CoordinatorWorkflowTestCase
 
         $this->postJson('/api/v1/coordinator/solicitudes/'.$context['solicitud']->id.'/state', [
             'estado' => 'en_consejo', 'observacion' => 'Informe remitido a Consejo.',
-        ])->assertOk()->assertJsonPath('data.estado_actual.nombre', 'en_consejo');
+        ])->assertStatus(409);
+        $this->assertSame('terminado', $context['solicitud']->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
+        // Los expedientes anteriores que ya estaban en Consejo conservan la resolución.
+        $this->setState($context['solicitud'], 'en_consejo', $context['coordinator']);
         $this->post('/api/v1/coordinator/solicitudes/'.$context['solicitud']->id.'/resolution', [
             'numero_resolucion' => 'RES-2026-100', 'fecha_aprobacion' => '2026-09-23',
             'archivo' => UploadedFile::fake()->createWithContent('resolucion.pdf', "%PDF-1.4\nresolucion"),
@@ -81,9 +84,10 @@ class WorkflowResolutionTest extends CoordinatorWorkflowTestCase
         ])->assertCreated();
 
         $history = $context['solicitud']->fresh()->ultimoHistorialEstado;
-        $this->assertSame('rechazado', $history->estadoSolicitud->nombre);
+        $this->assertSame('revisado', $history->estadoSolicitud->nombre);
         $this->assertSame($context['coordinator']->id, $history->usuario_responsable_id);
-        $this->assertSame('Resultado académico rechazado.', $history->observacion);
+        $this->assertStringContainsString('calculados automáticamente', $history->observacion);
+        $this->assertSame('rechazada', $context['solicitud']->fresh()->resultado->conclusion_general);
         $this->assertSame('en_proceso', $history->etapa_origen);
     }
 
@@ -94,10 +98,11 @@ class WorkflowResolutionTest extends CoordinatorWorkflowTestCase
         $this->patchJson('/api/v1/coordinator/documents/'.$document->id.'/review', ['estado' => 'aprobado'])->assertOk();
         $this->postJson('/api/v1/coordinator/documents/'.$document->id.'/verification', ['estado' => true])->assertStatus(410);
         [$origin, $destination] = $this->subjects($context);
+        $destination->mallaCurricular->asignaturas()->create(['codigo_asignatura' => 'SIN-EQUIVALENCIA', 'nombre_asignatura' => 'Otra materia', 'numero_creditos' => 4, 'nivel_ciclo' => 'primero']);
         $this->postJson('/api/v1/coordinator/solicitudes/'.$context['solicitud']->id.'/comparisons', [
             'asignatura_origen_id' => $origin->id,
             'asignatura_destino_id' => $destination->id,
-            'porcentaje_coincidencia' => 65,
+            'porcentaje_coincidencia' => 85,
         ])->assertCreated();
 
         $this->postJson('/api/v1/coordinator/solicitudes/'.$context['solicitud']->id.'/result', [
@@ -107,35 +112,36 @@ class WorkflowResolutionTest extends CoordinatorWorkflowTestCase
 
         $solicitud = $context['solicitud']->fresh();
         $this->assertSame('parcial', $solicitud->resultado->conclusion_general);
-        $this->assertSame('aprobado', $solicitud->ultimoHistorialEstado->estadoSolicitud->nombre);
+        $this->assertSame('revisado', $solicitud->ultimoHistorialEstado->estadoSolicitud->nombre);
+        $this->assertSame(4, $solicitud->resultado->total_creditos_reconocidos);
     }
 
-    public function test_rejection_is_allowed_during_document_review_and_records_origin_stage(): void
+    public function test_manual_rejection_during_document_review_cannot_bypass_automatic_workflow(): void
     {
         $context = $this->scenario('en_revision');
 
         $this->postJson('/api/v1/coordinator/solicitudes/'.$context['solicitud']->id.'/state', [
             'estado' => 'rechazado',
             'observacion' => 'Documentación inconsistente.',
-        ])->assertOk()->assertJsonPath('data.estado_actual.nombre', 'rechazado');
+        ])->assertStatus(409);
 
         $history = $context['solicitud']->fresh()->ultimoHistorialEstado;
-        $this->assertSame('en_revision', $history->etapa_origen);
-        $this->assertSame('Documentación inconsistente.', $history->observacion);
+        $this->assertSame('en_revision', $history->estadoSolicitud->nombre);
+        $this->assertSame(1, $context['solicitud']->historialEstados()->count());
     }
 
-    public function test_rejection_is_allowed_during_council_stage_and_records_origin_stage(): void
+    public function test_manual_rejection_during_legacy_council_stage_cannot_modify_history(): void
     {
         $context = $this->scenario('en_consejo');
 
         $this->postJson('/api/v1/coordinator/solicitudes/'.$context['solicitud']->id.'/state', [
             'estado' => 'rechazado',
             'observacion' => 'Consejo negó la homologación.',
-        ])->assertOk()->assertJsonPath('data.estado_actual.nombre', 'rechazado');
+        ])->assertStatus(409);
 
         $history = $context['solicitud']->fresh()->ultimoHistorialEstado;
-        $this->assertSame('en_consejo', $history->etapa_origen);
-        $this->assertSame('Consejo negó la homologación.', $history->observacion);
+        $this->assertSame('en_consejo', $history->estadoSolicitud->nombre);
+        $this->assertSame(1, $context['solicitud']->historialEstados()->count());
     }
 
     /** @param array<string, mixed> $context

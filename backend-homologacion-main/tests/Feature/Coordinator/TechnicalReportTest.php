@@ -32,14 +32,18 @@ class TechnicalReportTest extends CoordinatorWorkflowTestCase
         $url = '/api/v1/coordinator/solicitudes/'.$solicitud->id.'/technical-report';
         $this->postJson($url)->assertCreated()->assertJsonPath('data.informe_tecnico_disponible', true);
         $result = $solicitud->fresh()->resultado;
+        $this->assertSame('terminado', $solicitud->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
         $this->assertNotNull($result->informe_generado_at);
         $pdf = $this->get($url, ['Accept' => 'application/json'])->assertOk()->assertHeader('content-type', 'application/pdf')->streamedContent();
 
-        $this->assertStringContainsString('/Count 3', $pdf);
+        preg_match('/\/Count (\d+)/', $pdf, $pageCount);
+        $this->assertGreaterThan(1, (int) $pageCount[1]);
         $this->assertStringContainsString(mb_convert_encoding('María Muñoz', 'Windows-1252', 'UTF-8'), $pdf);
         $this->assertStringContainsString('FIN-OBSERVACION', $pdf);
-        $this->assertStringContainsString('Creditos reconocidos: 4', $pdf);
-        $this->assertStringContainsString('Pagina 3 de 3', $pdf);
+        $this->assertStringContainsString(mb_convert_encoding('Créditos reconocidos: 4', 'Windows-1252', 'UTF-8'), $pdf);
+        $this->assertStringContainsString(mb_convert_encoding('Página '.$pageCount[1].' de '.$pageCount[1], 'Windows-1252', 'UTF-8'), $pdf);
+        $this->assertStringContainsString('/BaseFont /Helvetica-Bold', $pdf);
+        $this->assertStringContainsString('/MediaBox [0 0 595 842]', $pdf);
         $this->assertSame(90, substr_count($pdf, 'Contenido completo'));
         $this->assertSame(30, substr_count($pdf, 'explicacion'));
         Storage::disk('local')->assertExists($result->ruta_informe_tecnico);

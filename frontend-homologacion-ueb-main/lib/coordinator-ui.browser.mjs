@@ -9,7 +9,7 @@ import { once } from 'node:events'
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 // Probar la interfaz compilada con API simulada sin modificar cuentas ni datos reales.
-test('coordinador: PDF visible, subida multipart y mallas sin carga horaria', { timeout: 60000 }, async () => {
+test('roles: requisitos PDF, mallas, comparación automática y solicitudes de solo lectura', { timeout: 60000 }, async () => {
   const base = process.env.UEB_TEST_FRONTEND_URL ?? 'http://localhost:3000'
   const binaries = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].filter(Boolean)
   let executable
@@ -66,10 +66,14 @@ test('coordinador: PDF visible, subida multipart y mallas sin carga horaria', { 
       if (location.origin === ${JSON.stringify(new URL(base).origin)}) {
         sessionStorage.setItem('ueb_token', 'token-simulado-de-prueba');
         const originalFetch = window.fetch.bind(window);
-        const user = { id: 1, nombres_completos: 'Coordinador de prueba', email: 'coordinador@example.test', cedula: '0000000000', cuenta_activa: true, roles: ['coordinador'], carreras_coordinadas: [{ id: 1, nombre: 'Software' }] };
+        const role = new URL(location.href).searchParams.get('test_role') ?? 'coordinador';
+        const user = { id: 1, nombres_completos: 'Usuario de prueba', email: 'usuario@example.test', cedula: '0100000009', cuenta_activa: true, roles: [role], carreras_coordinadas: [{ id: 1, nombre: 'Software' }] };
         const requirement = { id: 10, nombre: 'Certificado de notas', descripcion: 'Usar el formato adjunto.', carrera_id: 1, tramite_proceso_id: 1, activa: true, obligatorio: true };
         const catalog = { carreras: [{ id: 1, nombre: 'Software', activa: true }], tramites: [{ id: 1, tipo_tramite: 'homologacion', tipo_proceso: 'otra_universidad' }], requisitos: [], generales: [], niveles_ciclo: ['primero'] };
         const curriculum = { id: 1, nombre: 'Malla de prueba', tipo: 'institucional', activa: true, carrera: { id: 1, nombre: 'Software' }, asignaturas: [{ id: 1, codigo_asignatura: 'MAT-1', nombre_asignatura: 'Matemática', nivel_ciclo: 'primero', numero_creditos: 4 }] };
+        const origin = { ...curriculum, id: 2, nombre: 'Malla de origen', tipo: 'origen', estudiante: { id: 3, nombres_completos: 'Estudiante de prueba' } };
+        const solicitud = { id: 40, estudiante: { id: 3, nombres_completos: 'Estudiante de prueba', cedula: '0200000008', email: 'estudiante@example.test' }, carrera: { id: 1, nombre: 'Software' }, procedencia_estudios: 'Universidad de Cuenca', estado_actual: { nombre: 'en_proceso' }, resultado: null, historial_estados: [], created_at: '2026-10-01T00:00:00Z' };
+        const paginated = data => ({ data, meta: { current_page: 1, last_page: 1, total: data.length, per_page: 100 } });
         window.fetch = async (url, options = {}) => {
           const parsed = new URL(typeof url === 'string' ? url : url.url, location.origin);
           if (!parsed.pathname.includes('/api/v1/')) return originalFetch(url, options);
@@ -84,12 +88,31 @@ test('coordinador: PDF visible, subida multipart y mallas sin carga horaria', { 
             return Response.json({ success: true, data: requirement }, { status: 201 });
           }
           if (path === '/coordinator/curricula/1') return Response.json({ data: curriculum });
+          if (path === '/coordinator/curricula') return Response.json(paginated(parsed.searchParams.get('tipo') === 'origen' ? [origin] : [curriculum]));
+          if (path === '/coordinator/solicitudes/40') return Response.json({ data: solicitud });
+          if (path === '/coordinator/solicitudes/40/documents' || path === '/coordinator/solicitudes/40/comparisons') return Response.json({ data: [] });
+          if (path === '/coordinator/solicitudes/40/compare-curricula') {
+            window.__compare = JSON.parse(options.body);
+            solicitud.estado_actual = { nombre: 'revisado' };
+            solicitud.resultado = { conclusion_general: 'total', total_creditos_reconocidos: 4, total_creditos_destino: 4, porcentaje_cobertura: 100, informe_tecnico_disponible: false };
+            return Response.json({ data: solicitud.resultado }, { status: 201 });
+          }
+          if (path === '/coordinator/solicitudes/40/technical-report' && options.method === 'POST') {
+            solicitud.estado_actual = { nombre: 'terminado' };
+            solicitud.resultado.informe_tecnico_disponible = true;
+            return Response.json({ data: solicitud.resultado }, { status: 201 });
+          }
           if (path === '/coordinator/curricula/1/subjects' && options.method === 'POST') {
             window.__subject = JSON.parse(options.body);
             curriculum.asignaturas.push({ id: 2, ...window.__subject });
             return Response.json({ success: true, data: curriculum.asignaturas.at(-1) }, { status: 201 });
           }
           if (path === '/coordinator/reports/solicitudes') return Response.json({ data: { total: 0, por_estado: [], registros: [] } });
+          if (path === '/admin/reports/solicitudes') return Response.json({ data: { total: 0, por_estado: [], registros: [] } });
+          if (path === '/admin/dashboard') return Response.json({ data: { usuarios: { activos: 3 } } });
+          if (path === '/student/solicitudes') return Response.json(paginated([{ ...solicitud, estado_actual: 'terminado' }]));
+          if (path === '/student/solicitudes/40') return Response.json({ data: { ...solicitud, estado_actual: 'terminado', puede_editar: false, puede_editar_procedencia: false } });
+          if (path === '/student/notificaciones') return Response.json({ ...paginated([]), sin_leer: 0 });
           return Response.json({ data: [] });
         };
       }
@@ -126,6 +149,29 @@ test('coordinador: PDF visible, subida multipart y mallas sin carga horaria', { 
     await until(`window.__subject?.codigo_asignatura === 'MAT-2'`)
     assert.equal(Object.hasOwn(await evaluate('window.__subject'), 'hr_carga_horaria'), false)
     await until(`document.querySelector('.data-table').textContent.includes('Matemática II')`)
+    await evaluate(`window.__sameDocument = 'sin-recarga'; location.hash = '#/solicitudes/40'`)
+    await until(`[...document.querySelectorAll('button')].some(b => b.textContent.includes('Comparar mallas automáticamente'))`)
+    assert.equal(await evaluate(`document.body.textContent.includes('Avanzar la solicitud')`), false)
+    assert.equal(await evaluate(`document.querySelector('input[name="total_creditos_reconocidos"]') !== null`), false)
+    await evaluate(`(() => { const fields = [...document.querySelectorAll('select')]; ['2', '1'].forEach((value, i) => { fields[i].value = value; fields[i].dispatchEvent(new Event('change', { bubbles: true })); }); })()`)
+    await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Comparar mallas automáticamente')).click()`)
+    await until(`document.querySelector('.result-summary')?.textContent.includes('Homologación total')`)
+    assert.deepEqual(await evaluate('window.__compare'), { malla_origen_id: 2, malla_destino_id: 1, observacion: null })
+    assert.equal(await evaluate('window.__sameDocument'), 'sin-recarga')
+    await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Generar informe académico')).click()`)
+    await until(`[...document.querySelectorAll('button')].some(b => b.textContent.includes('Descargar informe'))`)
+    assert.ok(await evaluate(`document.querySelector('main').textContent.includes('Terminado')`))
+    await send('Page.navigate', { url: `${base}/?test_role=estudiante#/solicitudes` })
+    await until(`document.querySelector('main')?.textContent.includes('Historial de solicitudes')`)
+    assert.equal(await evaluate(`[...document.querySelectorAll('button')].some(b => /Nueva solicitud|Crear solicitud/.test(b.textContent))`), false)
+    await evaluate(`location.hash = '#/solicitudes/40'`)
+    await until(`document.body.textContent.includes('Mi checklist documental')`)
+    assert.equal(await evaluate(`[...document.querySelectorAll('button')].some(b => /Editar|Enviar|Guardar/.test(b.textContent))`), false)
+    await send('Page.navigate', { url: `${base}/?test_role=administrador#/` })
+    await until(`document.body.textContent.includes('Control administrativo')`)
+    assert.equal(await evaluate(`[...document.querySelectorAll('aside a')].some(a => a.textContent.includes('Solicitudes'))`), false)
+    await evaluate(`location.hash = '#/solicitudes'`)
+    await until(`document.body.textContent.includes('Sección no disponible')`)
   } finally {
     socket?.close()
     if (browser.exitCode === null) {

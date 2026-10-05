@@ -1,0 +1,138 @@
+# Dokploy: proveedor Git, Docker Compose (no Stack), ruta ./compose.production.yml.
+x-backend: &backend
+  build:
+    context: ./backend-homologacion-main
+  environment: &backend-environment
+    APP_NAME: Homologación UEB
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_KEY: ${APP_KEY:?Copia la clave de la instalación local}
+    APP_URL: ${BACKEND_URL:?Falta la URL HTTPS de la API}
+    FRONTEND_URL: ${FRONTEND_URL:?Falta la URL HTTPS del frontend}
+    TRUSTED_PROXIES: "*"
+    APP_LOCALE: es
+    APP_FALLBACK_LOCALE: es
+    LOG_CHANNEL: stderr
+    LOG_LEVEL: warning
+    DB_CONNECTION: pgsql
+    DB_HOST: database
+    DB_PORT: "5432"
+    DB_DATABASE: ${DB_DATABASE:-homologacion_ueb}
+    DB_USERNAME: ${DB_USERNAME:-homologacion}
+    DB_PASSWORD: ${DB_PASSWORD:?Define una contraseña PostgreSQL segura}
+    DB_SSLMODE: disable
+    SESSION_DRIVER: database
+    SESSION_SECURE_COOKIE: "true"
+    CACHE_STORE: database
+    QUEUE_CONNECTION: database
+    DB_QUEUE_RETRY_AFTER: "120"
+    FILESYSTEM_DISK: local
+    MAX_PRIVATE_PDF_SIZE_KB: "10240"
+    MAIL_MAILER: ${MAIL_MAILER:-log}
+    MAIL_SCHEME: ${MAIL_SCHEME:-smtp}
+    MAIL_HOST: ${MAIL_HOST:-localhost}
+    MAIL_PORT: ${MAIL_PORT:-587}
+    MAIL_USERNAME: ${MAIL_USERNAME:-}
+    MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-homologacion@example.test}
+    MAIL_FROM_NAME: Homologación UEB
+    MAIL_TEST_TO: ${MAIL_TEST_TO:-}
+    STUDENT_MAIL_NOTIFICATIONS: ${STUDENT_MAIL_NOTIFICATIONS:-false}
+  volumes:
+    - documents:/var/www/html/storage/app
+  networks:
+    - internal
+
+services:
+  database:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-homologacion_ueb}
+      POSTGRES_USER: ${DB_USERNAME:-homologacion}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define una contraseña PostgreSQL segura}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks:
+      - internal
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  migrate:
+    <<: *backend
+    profiles: [application]
+    command: [php, artisan, migrate, --force, --no-interaction]
+    restart: "no"
+    depends_on:
+      database:
+        condition: service_healthy
+
+  backend:
+    <<: *backend
+    profiles: [application]
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    expose:
+      - "80"
+    networks:
+      - internal
+      - dokploy-network
+    healthcheck:
+      test: [CMD, php, -r, "exit(@file_get_contents('http://127.0.0.1/up') === false ? 1 : 0);"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+
+  worker:
+    <<: *backend
+    profiles: [application]
+    restart: unless-stopped
+    command: [php, artisan, queue:work, --sleep=3, --tries=3, --timeout=60, --max-time=3600, --no-interaction]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  frontend:
+    profiles: [application]
+    build:
+      context: ./frontend-homologacion-ueb-main
+      args:
+        NEXT_PUBLIC_API_URL: ${BACKEND_URL:?Falta la URL HTTPS de la API}/api/v1
+    restart: unless-stopped
+    expose:
+      - "3000"
+    networks:
+      - dokploy-network
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+
+  storage-import:
+    image: alpine:3.23
+    profiles: [import]
+    command: [sleep, infinity]
+    volumes:
+      - documents:/restore/app
+    networks:
+      - internal
+
+volumes:
+  postgres-data:
+  documents:
+
+networks:
+  internal:
+  dokploy-network:
+    external: true

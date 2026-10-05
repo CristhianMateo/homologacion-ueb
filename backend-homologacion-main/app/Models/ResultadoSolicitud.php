@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /** @property Carbon|null $informe_generado_at */
-#[Fillable(['solicitud_id', 'coordinador_id', 'conclusion_general', 'total_creditos_reconocidos', 'ruta_informe_tecnico', 'informe_generado_at'])]
+#[Fillable(['solicitud_id', 'coordinador_id', 'conclusion_general', 'total_creditos_reconocidos', 'ruta_informe_tecnico', 'informe_generado_at', 'malla_origen_id', 'malla_destino_id', 'porcentaje_cobertura', 'total_creditos_destino', 'observacion', 'criterios_aplicados'])]
 class ResultadoSolicitud extends Model
 {
     protected $table = 'resultados_solicitud';
@@ -31,6 +31,8 @@ class ResultadoSolicitud extends Model
         return [
             'total_creditos_reconocidos' => 'integer',
             'informe_generado_at' => 'datetime',
+            'porcentaje_cobertura' => 'float',
+            'criterios_aplicados' => 'array',
         ];
     }
 }
