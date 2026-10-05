@@ -1,8 +1,8 @@
 'use client'
 
 import { FormEvent, useState } from 'react'
-import { ArrowRight, Plus } from 'lucide-react'
-import { api, Paginated, SolicitudEstudiante } from '@/lib/api'
+import { ArrowRight, Download, Plus } from 'lucide-react'
+import { api, download, Paginated, SolicitudEstudiante } from '@/lib/api'
 import { estadoLabels, formatDate } from '@/lib/format'
 import { Procedure, procedureLabel, Requirement, requirementsFor } from '@/lib/requirements'
 import { href, navigate } from '@/lib/router'
@@ -59,7 +59,7 @@ function NuevaSolicitud({ onCancel }: { onCancel: () => void }) {
           <Field label="Institución de origen" error={fieldError(action.error, 'procedencia_estudios')} hint={catalogo.data?.procedencia_configurada ? 'Registrada por tu coordinador. No necesitas volver a escribirla.' : 'Universidad o instituto donde cursaste las materias.'}>
             <input readOnly={catalogo.data?.procedencia_configurada} required maxLength={255} value={origin} onChange={(e) => setForm({ ...form, procedencia_estudios: e.target.value })} />
           </Field>
-          {selectedAssignment && form.tramite_proceso_id && <div className="student-requirements-preview"><strong>Documentos para este trámite</strong><p>Entrega estos documentos a tu coordinador. Su validación se realiza presencialmente.</p>{requirements.length ? <ul className="requirement-preview-list">{requirements.map(r => <li key={r.id}><div><strong>{r.nombre}</strong>{r.descripcion && <p>{r.descripcion}</p>}</div><span className="badge">{r.obligatorio ? 'Obligatorio' : 'Complementario'}</span></li>)}</ul> : <Empty>El coordinador debe configurar los requisitos de esta carrera y trámite.</Empty>}{requirements.length > 0 && !requirements.some(r => r.obligatorio) && <p className="form-error">Falta configurar al menos un documento obligatorio antes de crear esta solicitud.</p>}</div>}
+          {selectedAssignment && form.tramite_proceso_id && <div className="student-requirements-preview"><strong>Documentos para este trámite</strong><p>Entrega estos documentos a tu coordinador. Su validación se realiza presencialmente.</p>{requirements.length ? <ul className="requirement-preview-list">{requirements.map(r => <li key={r.id}><div><strong>{r.nombre}</strong>{r.descripcion && <p>{r.descripcion}</p>}{r.ejemplo_download_url && <button type="button" className="btn btn-ghost" disabled={action.busy} onClick={() => action.run(() => download(r.ejemplo_download_url!, `ejemplo-${r.id}.pdf`))}><Download size={14} /> PDF de ejemplo</button>}</div><span className="badge">{r.obligatorio ? 'Obligatorio' : 'Complementario'}</span></li>)}</ul> : <Empty>El coordinador debe configurar los requisitos de esta carrera y trámite.</Empty>}{requirements.length > 0 && !requirements.some(r => r.obligatorio) && <p className="form-error">Falta configurar al menos un documento obligatorio antes de crear esta solicitud.</p>}</div>}
           <div className="form-actions"><button className="btn btn-primary" disabled={action.busy || !ready}>{action.busy ? 'Creando...' : 'Crear solicitud'}</button></div>
         </form>
       )}

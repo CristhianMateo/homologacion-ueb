@@ -29,7 +29,6 @@ class UpdateSubjectRequest extends FormRequest
             'nombre_asignatura' => ['sometimes', 'required', 'string', 'max:150'],
             'numero_creditos' => ['sometimes', 'required', 'integer', 'min:0'],
             'nivel_ciclo' => ['sometimes', 'required', Rule::enum(AcademicLevel::class)],
-            'hr_carga_horaria' => ['sometimes', 'required', 'integer', 'min:0'],
         ];
     }
 }

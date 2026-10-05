@@ -13,8 +13,10 @@ use App\Services\CoordinatorAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class RequirementController extends Controller
 {
@@ -48,29 +50,53 @@ class RequirementController extends Controller
         $data = $request->validated();
         $this->access->ensureCareer($request->user(), $data['carrera_id']);
 
-        return DB::transaction(function () use ($request, $data, $id): DocumentoRequeridoProceso {
-            Carrera::query()->whereKey($data['carrera_id'])->lockForUpdate()->firstOrFail();
-            $record = $id ? $this->owned($request->user(), $id, true) : new DocumentoRequeridoProceso;
-            if ($id && $record->documentosPresentados()->exists()) {
-                abort_if($record->carrera_id !== (int) $data['carrera_id'] || $record->tramite_proceso_id !== (int) $data['tramite_proceso_id'], 409, 'Un requisito utilizado no puede trasladarse a otra carrera o trámite.');
-            }
-            $name = trim($data['nombre']);
-            $duplicates = DocumentoRequeridoProceso::query()->where('tramite_proceso_id', $data['tramite_proceso_id'])
-                ->where(fn ($query) => $query->where('carrera_id', $data['carrera_id'])
-                    ->when($data['activa'], fn ($query) => $query->orWhere(fn ($global) => $global->whereNull('carrera_id')->where('activo', true))))
-                ->when($id, fn ($query) => $query->whereKeyNot($id))->get();
-            if ($duplicates->contains(fn (DocumentoRequeridoProceso $existing): bool => Str::lower(trim($existing->nombre_documento)) === Str::lower($name))) {
-                throw ValidationException::withMessages(['nombre' => 'Este documento ya está configurado para el trámite. Edite el existente o revise los requisitos institucionales.']);
-            }
-            // Los expedientes guardan su propia copia; esta configuración afecta nuevas solicitudes.
-            $record->fill([
-                'nombre_documento' => $name, 'descripcion' => $data['descripcion'] ?? null,
-                'carrera_id' => $data['carrera_id'], 'tramite_proceso_id' => $data['tramite_proceso_id'],
-                'activo' => $data['activa'], 'obligatorio' => $data['obligatorio'],
-            ])->save();
+        $newPath = null;
+        $oldPath = null;
+        try {
+            $saved = DB::transaction(function () use ($request, $data, $id, &$newPath, &$oldPath): DocumentoRequeridoProceso {
+                Carrera::query()->whereKey($data['carrera_id'])->lockForUpdate()->firstOrFail();
+                $record = $id ? $this->owned($request->user(), $id, true) : new DocumentoRequeridoProceso;
+                if ($id && $record->documentosPresentados()->exists()) {
+                    abort_if($record->carrera_id !== (int) $data['carrera_id'] || $record->tramite_proceso_id !== (int) $data['tramite_proceso_id'], 409, 'Un requisito utilizado no puede trasladarse a otra carrera o trámite.');
+                }
+                $name = trim($data['nombre']);
+                $duplicates = DocumentoRequeridoProceso::query()->where('tramite_proceso_id', $data['tramite_proceso_id'])
+                    ->where(fn ($query) => $query->where('carrera_id', $data['carrera_id'])
+                        ->when($data['activa'], fn ($query) => $query->orWhere(fn ($global) => $global->whereNull('carrera_id')->where('activo', true))))
+                    ->when($id, fn ($query) => $query->whereKeyNot($id))->get();
+                if ($duplicates->contains(fn (DocumentoRequeridoProceso $existing): bool => Str::lower(trim($existing->nombre_documento)) === Str::lower($name))) {
+                    throw ValidationException::withMessages(['nombre' => 'Este documento ya está configurado para el trámite. Edite el existente o revise los requisitos institucionales.']);
+                }
+                if ($request->hasFile('ejemplo')) {
+                    $newPath = $request->file('ejemplo')->store('requisitos/ejemplos', 'local');
+                    abort_unless($newPath, 500, 'No se pudo guardar el PDF de ejemplo.');
+                    $oldPath = $record->ruta_ejemplo;
+                    $record->ruta_ejemplo = $newPath;
+                } elseif ($request->boolean('eliminar_ejemplo')) {
+                    $oldPath = $record->ruta_ejemplo;
+                    $record->ruta_ejemplo = null;
+                }
+                // Los expedientes guardan su propia copia; esta configuración afecta nuevas solicitudes.
+                $record->fill([
+                    'nombre_documento' => $name, 'descripcion' => $data['descripcion'] ?? null,
+                    'carrera_id' => $data['carrera_id'], 'tramite_proceso_id' => $data['tramite_proceso_id'],
+                    'activo' => $data['activa'], 'obligatorio' => $data['obligatorio'],
+                ])->save();
 
-            return $record->refresh();
-        });
+                return $record->refresh();
+            });
+        } catch (Throwable $exception) {
+            // Si falla la transacción, conservar el ejemplo anterior y retirar la subida nueva.
+            if ($newPath) {
+                Storage::disk('local')->delete($newPath);
+            }
+            throw $exception;
+        }
+        if ($oldPath && str_starts_with($oldPath, 'requisitos/ejemplos/')) {
+            Storage::disk('local')->delete($oldPath);
+        }
+
+        return $saved;
     }
 
     private function owned(User $coordinator, int $id, bool $lock = false): DocumentoRequeridoProceso
@@ -81,11 +107,16 @@ class RequirementController extends Controller
 
     public function destroy(Request $request, int $requirement): JsonResponse
     {
-        DB::transaction(function () use ($request, $requirement): void {
+        $oldPath = DB::transaction(function () use ($request, $requirement): ?string {
             $record = $this->owned($request->user(), $requirement, true);
             abort_if($record->documentosPresentados()->exists(), 409, 'El requisito ya forma parte de un expediente. Desactívelo para nuevas solicitudes; su historial se conserva.');
             $record->delete();
+
+            return $record->ruta_ejemplo;
         });
+        if ($oldPath && str_starts_with($oldPath, 'requisitos/ejemplos/')) {
+            Storage::disk('local')->delete($oldPath);
+        }
 
         return response()->json(['success' => true, 'message' => 'Requisito eliminado.']);
     }

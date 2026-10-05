@@ -1,8 +1,8 @@
 'use client'
 
 import { FormEvent, useState } from 'react'
-import { FileCheck2, Pencil, Plus, Trash2 } from 'lucide-react'
-import { api } from '@/lib/api'
+import { Download, FileCheck2, FileUp, Pencil, Plus, Trash2 } from 'lucide-react'
+import { api, download, upload } from '@/lib/api'
 import { Procedure, procedureLabel, Requirement } from '@/lib/requirements'
 import { Alert, Empty, Field, fieldError, Loading, PageHeader, Panel, useAction, useAsync } from '@/components/app/ui'
 
@@ -11,9 +11,21 @@ type Catalog = { carreras: { id: number; nombre: string; activa: boolean }[]; tr
 function RequirementForm({ careerId, procedureId, entry, onSaved, onCancel }: { careerId: number; procedureId: number; entry?: Requirement; onSaved: () => void; onCancel: () => void }) {
   const action = useAction()
   const [form, setForm] = useState({ nombre: entry?.nombre ?? '', descripcion: entry?.descripcion ?? '', activa: entry?.activa ?? true, obligatorio: entry?.obligatorio ?? true })
+  const [file, setFile] = useState<File | null>(null)
+  const [removeExample, setRemoveExample] = useState(false)
   async function submit(event: FormEvent) {
     event.preventDefault()
-    const result = await action.run(() => api(`/coordinator/requirements${entry ? `/${entry.id}` : ''}`, { method: entry ? 'PUT' : 'POST', body: { ...form, nombre: form.nombre.trim(), carrera_id: careerId, tramite_proceso_id: procedureId } }))
+    const endpoint = `/coordinator/requirements${entry ? `/${entry.id}` : ''}`
+    const body = { ...form, nombre: form.nombre.trim(), carrera_id: careerId, tramite_proceso_id: procedureId, eliminar_ejemplo: removeExample }
+    const result = await action.run(() => {
+      if (!file) return api(endpoint, { method: entry ? 'PUT' : 'POST', body })
+      // Laravel recibe actualizaciones multipart mediante POST con el método PUT indicado.
+      return upload(endpoint, {
+        nombre: body.nombre, descripcion: form.descripcion, carrera_id: String(careerId), tramite_proceso_id: String(procedureId),
+        activa: form.activa ? '1' : '0', obligatorio: form.obligatorio ? '1' : '0', ejemplo: file,
+        ...(entry ? { _method: 'PUT' } : {}),
+      })
+    })
     if (result) onSaved()
   }
   return <Panel title={entry ? 'Editar requisito' : 'Nuevo requisito'}>
@@ -23,7 +35,27 @@ function RequirementForm({ careerId, procedureId, entry, onSaved, onCancel }: { 
       <Field label="Disponibilidad"><select value={form.activa ? '1' : '0'} onChange={e => setForm({ ...form, activa: e.target.value === '1' })}><option value="1">Activo para nuevas solicitudes</option><option value="0">Inactivo</option></select></Field>
       <Field label="Indicaciones para el estudiante" error={fieldError(action.error, 'descripcion')}><textarea maxLength={2000} rows={3} value={form.descripcion} onChange={e => setForm({ ...form, descripcion: e.target.value })} placeholder="Qué debe presentar y cómo se entrega." /></Field>
       <Field label="Obligatoriedad"><select value={form.obligatorio ? '1' : '0'} onChange={e => setForm({ ...form, obligatorio: e.target.value === '1' })}><option value="1">Obligatorio</option><option value="0">Complementario</option></select></Field>
-      <p className="muted">Los cambios se aplican a nuevas solicitudes. Los expedientes existentes conservan sus documentos e instrucciones.</p>
+      <div className="requirement-example-field">
+        <div className="requirement-example-title"><FileUp size={21} aria-hidden="true" /><strong>Documento de ejemplo para el estudiante</strong></div>
+        <Field label={entry?.ejemplo_download_url ? 'Reemplazar PDF de ejemplo (opcional)' : 'Adjuntar PDF de ejemplo (opcional)'} error={fieldError(action.error, 'ejemplo')} hint="Selecciona el archivo y pulsa Guardar requisito para subirlo. Solo PDF, hasta 2 MB.">
+          <input key={removeExample ? 'removed' : 'available'} type="file" accept=".pdf,application/pdf" disabled={action.busy || removeExample} onChange={event => {
+            const selected = event.target.files?.[0] ?? null
+            setFile(null)
+            action.setError(null)
+            if (selected && (!/\.pdf$/i.test(selected.name) || selected.size > 2 * 1024 * 1024)) {
+              event.target.value = ''
+              action.setError(new Error('Selecciona un documento PDF de hasta 2 MB.'))
+              return
+            }
+            setFile(selected)
+          }} />
+        </Field>
+        {entry?.ejemplo_download_url && <div className="requirement-example-actions">
+          <button type="button" className="btn btn-outline" disabled={action.busy} onClick={() => action.run(() => download(entry.ejemplo_download_url!, `ejemplo-${entry.id}.pdf`))}><Download size={14} /> Descargar ejemplo actual</button>
+          <label className="requirement-example-remove"><input type="checkbox" checked={removeExample} disabled={action.busy} onChange={event => { setRemoveExample(event.target.checked); setFile(null) }} /> Retirar el PDF al guardar</label>
+        </div>}
+      </div>
+      <p className="muted">Los expedientes existentes conservan sus documentos e instrucciones. El PDF de ejemplo es una referencia vigente: reemplazarlo o retirarlo actualiza lo que pueden descargar los estudiantes.</p>
       <div className="form-actions"><button type="button" className="btn btn-outline" disabled={action.busy} onClick={onCancel}>Cancelar</button><button className="btn btn-primary" disabled={action.busy}>{action.busy ? 'Guardando…' : 'Guardar requisito'}</button></div>
     </form>
   </Panel>
@@ -59,14 +91,14 @@ export function CoordinatorRequirements() {
       </Panel>
       {!careerId || !procedureId ? <Panel><Empty>Selecciona una carrera y un trámite para consultar y configurar sus requisitos.</Empty></Panel> : <>
         <div className="management-banner"><FileCheck2 size={28} /><div><strong>{required} requisito{required === 1 ? '' : 's'} obligatorio{required === 1 ? '' : 's'} activo{required === 1 ? '' : 's'}</strong><p>{required ? 'El estudiante verá estos documentos antes de crear su solicitud.' : 'Configura al menos un documento obligatorio para que el estudiante pueda crear este trámite.'}</p></div></div>
-        {editing && <RequirementForm key={`${careerId}-${procedureId}-${editing === 'new' ? 'new' : editing.id}`} careerId={careerId} procedureId={procedureId} entry={editing === 'new' ? undefined : editing} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); action.setError(null); action.setMessage('Requisito guardado. Se aplicará a nuevas solicitudes.'); catalog.reload() }} />}
+        {editing && <RequirementForm key={`${careerId}-${procedureId}-${editing === 'new' ? 'new' : editing.id}`} careerId={careerId} procedureId={procedureId} entry={editing === 'new' ? undefined : editing} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); action.setError(null); action.setMessage('Requisito guardado correctamente.'); catalog.reload() }} />}
         {removing && <div className="confirm-banner" role="alert"><p>¿Eliminar <strong>{removing.nombre}</strong>? Si ya forma parte de un expediente, utiliza «Editar» para desactivarlo.</p><button className="btn btn-outline" disabled={action.busy || !!editing} onClick={() => setRemoving(null)}>Cancelar</button><button className="btn btn-danger" disabled={action.busy || !!editing} onClick={remove}>Eliminar</button></div>}
         <Panel title="Requisitos de esta carrera" actions={!editing && <button className="btn btn-primary" onClick={() => { setEditing('new'); setRemoving(null); action.setError(null); action.setMessage('') }}><Plus size={15} /> Nuevo requisito</button>}>
-          {!own.length ? <Empty>Aún no hay requisitos específicos. Puedes añadir documentos para este trámite.</Empty> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Documento e indicaciones</th><th>Tipo</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{own.map(r => <tr key={r.id}><td><strong>{r.nombre}</strong><small className="cell-description">{r.descripcion || 'Sin indicaciones adicionales.'}</small></td><td>{r.obligatorio ? 'Obligatorio' : 'Complementario'}</td><td><span className={`badge ${r.activa ? 'badge-ok' : 'badge-off'}`}>{r.activa ? 'Activo' : 'Inactivo'}</span></td><td><div className="row-actions"><button className="btn btn-ghost" disabled={action.busy || !!editing} onClick={() => { setEditing(r); setRemoving(null); action.setError(null); action.setMessage('') }}><Pencil size={14} /> Editar</button><button className="btn btn-ghost danger-text" disabled={action.busy || !!editing} aria-label={`Eliminar ${r.nombre}`} onClick={() => { setRemoving(r); setEditing(null) }}><Trash2 size={14} /></button></div></td></tr>)}</tbody></table></div>}
+          {!own.length ? <Empty>Aún no hay requisitos específicos. Puedes añadir documentos para este trámite.</Empty> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Documento e indicaciones</th><th>Tipo</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{own.map(r => <tr key={r.id}><td><strong>{r.nombre}</strong><small className="cell-description">{r.descripcion || 'Sin indicaciones adicionales.'}</small>{r.ejemplo_download_url && <button type="button" className="btn btn-ghost" disabled={action.busy} onClick={() => action.run(() => download(r.ejemplo_download_url!, `ejemplo-${r.id}.pdf`))}><Download size={14} /> PDF de ejemplo</button>}</td><td>{r.obligatorio ? 'Obligatorio' : 'Complementario'}</td><td><span className={`badge ${r.activa ? 'badge-ok' : 'badge-off'}`}>{r.activa ? 'Activo' : 'Inactivo'}</span></td><td><div className="row-actions"><button className="btn btn-ghost" disabled={action.busy || !!editing} onClick={() => { setEditing(r); setRemoving(null); action.setError(null); action.setMessage('') }}><Pencil size={14} /> Editar</button><button className="btn btn-ghost danger-text" disabled={action.busy || !!editing} aria-label={`Eliminar ${r.nombre}`} onClick={() => { setRemoving(r); setEditing(null) }}><Trash2 size={14} /></button></div></td></tr>)}</tbody></table></div>}
         </Panel>
         <Panel title="Requisitos institucionales incluidos">
           <p className="muted">Aplican a todas las carreras y los administra el administrador. Se incluyen automáticamente; evita volver a registrarlos.</p>
-          {!general.length ? <Empty>Este trámite no tiene requisitos institucionales activos.</Empty> : <ul className="requirement-preview-list">{general.map(r => <li key={r.id}><div><strong>{r.nombre}</strong>{r.descripcion && <p>{r.descripcion}</p>}</div><span className="badge">{r.obligatorio ? 'Obligatorio' : 'Complementario'}</span></li>)}</ul>}
+          {!general.length ? <Empty>Este trámite no tiene requisitos institucionales activos.</Empty> : <ul className="requirement-preview-list">{general.map(r => <li key={r.id}><div><strong>{r.nombre}</strong>{r.descripcion && <p>{r.descripcion}</p>}{r.ejemplo_download_url && <button type="button" className="btn btn-ghost" disabled={action.busy} onClick={() => action.run(() => download(r.ejemplo_download_url!, `ejemplo-${r.id}.pdf`))}><Download size={14} /> PDF de ejemplo</button>}</div><span className="badge">{r.obligatorio ? 'Obligatorio' : 'Complementario'}</span></li>)}</ul>}
         </Panel>
       </>}
     </>}

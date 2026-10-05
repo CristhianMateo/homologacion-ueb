@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\Coordinator\SyllabusTopicController as CoordinatorS
 use App\Http\Controllers\Api\Coordinator\TechnicalReportController as CoordinatorTechnicalReportController;
 use App\Http\Controllers\Api\CredentialsController;
 use App\Http\Controllers\Api\PasswordController;
+use App\Http\Controllers\Api\RequirementExampleController;
 use App\Http\Controllers\Api\Student\AcademicBackgroundController;
 use App\Http\Controllers\Api\Student\CatalogController;
 use App\Http\Controllers\Api\Student\DocumentController;
@@ -61,6 +62,7 @@ Route::prefix('v1')->group(function (): void {
 
         Route::prefix('student')->name('student.')->middleware('role:estudiante')->group(function (): void {
             Route::get('/catalogo', CatalogController::class)->name('catalogo');
+            Route::get('/requirements/{requirement}/example', RequirementExampleController::class)->whereNumber('requirement')->name('requirements.example');
             Route::get('/solicitudes', [StudentSolicitudController::class, 'index'])->name('solicitudes.index');
             Route::post('/solicitudes', [StudentSolicitudController::class, 'store'])->middleware('throttle:20,1')->name('solicitudes.store');
             Route::get('/solicitudes/{solicitud}', [StudentSolicitudController::class, 'show'])->whereNumber('solicitud')->name('solicitudes.show');
@@ -111,6 +113,7 @@ Route::prefix('v1')->group(function (): void {
         Route::prefix('coordinator')->name('coordinator.')->middleware('role:coordinador')->group(function (): void {
             Route::get('/catalogo', CoordinatorCatalogController::class)->name('catalogo');
             Route::get('/requirements', [CoordinatorRequirementController::class, 'index'])->name('requirements.index');
+            Route::get('/requirements/{requirement}/example', RequirementExampleController::class)->whereNumber('requirement')->name('requirements.example');
             Route::post('/requirements', [CoordinatorRequirementController::class, 'store'])->name('requirements.store');
             Route::put('/requirements/{requirement}', [CoordinatorRequirementController::class, 'update'])->whereNumber('requirement')->name('requirements.update');
             Route::delete('/requirements/{requirement}', [CoordinatorRequirementController::class, 'destroy'])->whereNumber('requirement')->name('requirements.destroy');

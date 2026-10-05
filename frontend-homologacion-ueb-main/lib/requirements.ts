@@ -1,6 +1,7 @@
 export type Requirement = {
   id: number; nombre: string; descripcion: string | null; activa: boolean; obligatorio: boolean
   carrera_id: number | null; tramite_proceso_id: number
+  ejemplo_download_url?: string | null
 }
 
 export type Procedure = { id: number; tipo_tramite: string; tipo_proceso: string }

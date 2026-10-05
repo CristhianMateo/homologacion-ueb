@@ -8,7 +8,7 @@ import { Alert, Empty, KeyValue, Loading, PageHeader, Panel, StatusPill, Timelin
 
 type Documento = {
   id: number
-  requisito?: { id: number; nombre: string; descripcion: string | null }
+  requisito?: { id: number; nombre: string; descripcion: string | null; ejemplo_download_url?: string | null }
   estado?: string
   obligatorio: boolean
   recibido_at?: string | null
@@ -96,6 +96,7 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
               </div>
               <span className={`status ${d.estado === 'aprobado' ? 'approved' : d.estado === 'observado' ? '' : 'received'}`}><i />{docEstadoLabels[d.estado ?? ''] ?? d.estado}</span>
               <div className="doc-actions">
+                {d.requisito?.ejemplo_download_url && <button className="btn btn-outline" disabled={action.busy} onClick={() => action.run(() => download(d.requisito!.ejemplo_download_url!, `ejemplo-${d.requisito!.id}.pdf`))}><Download size={14} /> PDF de ejemplo</button>}
                 {d.download_url && <button className="btn btn-ghost" onClick={() => action.run(() => download(d.download_url!, `${d.requisito?.nombre ?? 'documento'}.pdf`))}><Download size={14} /> Ver</button>}
 
               </div>

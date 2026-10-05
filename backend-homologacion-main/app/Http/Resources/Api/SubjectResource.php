@@ -23,7 +23,6 @@ class SubjectResource extends JsonResource
             'nombre_asignatura' => $this->resource->nombre_asignatura,
             'numero_creditos' => $this->resource->numero_creditos,
             'nivel_ciclo' => $this->resource->nivel_ciclo,
-            'hr_carga_horaria' => $this->resource->hr_carga_horaria,
             'malla' => CurriculumResource::make($this->whenLoaded('mallaCurricular')),
             'temas_silabo' => $this->whenLoaded('temasSilabo'),
             'created_at' => $this->resource->created_at,

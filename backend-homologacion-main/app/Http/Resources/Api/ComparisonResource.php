@@ -38,7 +38,6 @@ class ComparisonResource extends JsonResource
             'nombre' => $subject->nombre_asignatura,
             'creditos' => $subject->numero_creditos,
             'nivel_ciclo' => $subject->nivel_ciclo,
-            'carga_horaria' => $subject->hr_carga_horaria,
             'malla' => $subject->relationLoaded('mallaCurricular') ? [
                 'id' => $subject->mallaCurricular->id,
                 'nombre' => $subject->mallaCurricular->nombre,

@@ -7,6 +7,39 @@ use App\Models\MallaCurricular;
 
 class CurriculumAnalysisTest extends CoordinatorWorkflowTestCase
 {
+    public function test_subject_can_be_created_without_hours_and_legacy_input_does_not_set_hours(): void
+    {
+        $context = $this->scenario();
+        $curriculum = $this->postJson('/api/v1/coordinator/curricula', [
+            'nombre' => 'Malla sin carga horaria', 'tipo' => 'institucional', 'carrera_id' => $context['career']->id,
+        ])->assertCreated()->json('data.id');
+        $payload = ['codigo_asignatura' => 'MAT-1', 'nombre_asignatura' => 'Matemática', 'numero_creditos' => 4, 'nivel_ciclo' => 'primero'];
+        $id = $this->postJson('/api/v1/coordinator/curricula/'.$curriculum.'/subjects', $payload)
+            ->assertCreated()->assertJsonMissingPath('data.hr_carga_horaria')->json('data.id');
+        $this->assertDatabaseHas('asignaturas_creditos', ['id' => $id, 'hr_carga_horaria' => 0]);
+        $legacyId = $this->postJson('/api/v1/coordinator/curricula/'.$curriculum.'/subjects', [
+            ...$payload, 'codigo_asignatura' => 'MAT-2', 'hr_carga_horaria' => 64,
+        ])->assertCreated()->assertJsonMissingPath('data.hr_carga_horaria')->json('data.id');
+        $this->assertDatabaseHas('asignaturas_creditos', ['id' => $legacyId, 'hr_carga_horaria' => 0]);
+    }
+
+    public function test_subject_edit_preserves_historical_hours_without_exposing_or_accepting_them(): void
+    {
+        $context = $this->scenario();
+        $curriculum = MallaCurricular::query()->create([
+            'nombre' => 'Malla histórica', 'tipo' => 'institucional', 'carrera_id' => $context['career']->id,
+            'creador_id' => $context['coordinator']->id,
+        ]);
+        $subject = $this->subject($curriculum, 'HIS-1');
+        $this->patchJson('/api/v1/coordinator/subjects/'.$subject->id, ['nombre_asignatura' => 'Nombre actualizado'])
+            ->assertOk()->assertJsonMissingPath('data.hr_carga_horaria');
+        $this->patchJson('/api/v1/coordinator/subjects/'.$subject->id, ['numero_creditos' => 5, 'hr_carga_horaria' => 999])
+            ->assertOk()->assertJsonMissingPath('data.hr_carga_horaria');
+        $this->assertDatabaseHas('asignaturas_creditos', ['id' => $subject->id, 'numero_creditos' => 5, 'hr_carga_horaria' => 64]);
+        $this->getJson('/api/v1/coordinator/curricula/'.$curriculum->id)
+            ->assertOk()->assertJsonMissingPath('data.asignaturas.0.hr_carga_horaria');
+    }
+
     public function test_curricula_include_subjects_in_one_scoped_list_only_when_requested(): void
     {
         $context = $this->scenario();

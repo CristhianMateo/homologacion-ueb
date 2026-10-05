@@ -25,6 +25,9 @@ class CatalogEntryResource extends JsonResource
             $data['carrera_id'] = $r->carrera_id === null ? null : (int) $r->carrera_id;
             $data['descripcion'] = $r->descripcion === null ? null : (string) $r->descripcion;
             $data['obligatorio'] = (bool) $r->obligatorio;
+            $data['ejemplo_download_url'] = $r->ruta_ejemplo && ($request->routeIs('student.*') || $request->routeIs('coordinator.*'))
+                ? route(($request->routeIs('student.*') ? 'student' : 'coordinator').'.requirements.example', ['requirement' => $r->id], false)
+                : null;
         }
 
         return $data;

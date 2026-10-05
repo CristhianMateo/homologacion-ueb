@@ -4299,7 +4299,7 @@
                 "requestBody": {
                     "required": true,
                     "content": {
-                        "application/json": {
+                        "multipart/form-data": {
                             "schema": {
                                 "$ref": "#/components/schemas/SaveRequirementRequest"
                             }
@@ -4360,7 +4360,7 @@
                 "requestBody": {
                     "required": true,
                     "content": {
-                        "application/json": {
+                        "multipart/form-data": {
                             "schema": {
                                 "$ref": "#/components/schemas/SaveRequirementRequest"
                             }
@@ -4439,6 +4439,104 @@
                                 }
                             }
                         }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/student/requirements/{requirement}/example": {
+            "get": {
+                "operationId": "student.requirements.example",
+                "summary": "Handle the incoming request",
+                "tags": [
+                    "RequirementExample"
+                ],
+                "parameters": [
+                    {
+                        "name": "requirement",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "chunked"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/coordinator/requirements/{requirement}/example": {
+            "get": {
+                "operationId": "coordinator.requirements.example",
+                "summary": "Handle the incoming request",
+                "tags": [
+                    "RequirementExample"
+                ],
+                "parameters": [
+                    {
+                        "name": "requirement",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "chunked"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
@@ -8520,6 +8618,12 @@
                     },
                     "obligatorio": {
                         "type": "boolean"
+                    },
+                    "ejemplo_download_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -8532,7 +8636,8 @@
                     "tramite_proceso_id",
                     "carrera_id",
                     "descripcion",
-                    "obligatorio"
+                    "obligatorio",
+                    "ejemplo_download_url"
                 ],
                 "title": "CatalogEntryResource"
             },
@@ -8582,9 +8687,6 @@
                             "nivel_ciclo": {
                                 "type": "string"
                             },
-                            "carga_horaria": {
-                                "type": "integer"
-                            },
                             "malla": {
                                 "type": [
                                     "object",
@@ -8614,7 +8716,6 @@
                             "nombre",
                             "creditos",
                             "nivel_ciclo",
-                            "carga_horaria",
                             "malla"
                         ]
                     },
@@ -8636,9 +8737,6 @@
                             "nivel_ciclo": {
                                 "type": "string"
                             },
-                            "carga_horaria": {
-                                "type": "integer"
-                            },
                             "malla": {
                                 "type": [
                                     "object",
@@ -8668,7 +8766,6 @@
                             "nombre",
                             "creditos",
                             "nivel_ciclo",
-                            "carga_horaria",
                             "malla"
                         ]
                     },
@@ -9340,6 +9437,18 @@
                     },
                     "obligatorio": {
                         "type": "boolean"
+                    },
+                    "ejemplo": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "binary",
+                        "contentMediaType": "application/octet-stream",
+                        "description": "Maximum file size: 2048 kilobytes."
+                    },
+                    "eliminar_ejemplo": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -9921,18 +10030,13 @@
                     },
                     "nivel_ciclo": {
                         "$ref": "#/components/schemas/AcademicLevel"
-                    },
-                    "hr_carga_horaria": {
-                        "type": "integer",
-                        "minimum": 0
                     }
                 },
                 "required": [
                     "codigo_asignatura",
                     "nombre_asignatura",
                     "numero_creditos",
-                    "nivel_ciclo",
-                    "hr_carga_horaria"
+                    "nivel_ciclo"
                 ],
                 "title": "StoreSubjectRequest"
             },
@@ -9974,12 +10078,19 @@
                                     "string",
                                     "null"
                                 ]
+                            },
+                            "ejemplo_download_url": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
                             }
                         },
                         "required": [
                             "id",
                             "nombre",
-                            "descripcion"
+                            "descripcion",
+                            "ejemplo_download_url"
                         ]
                     },
                     "estado": {
@@ -10397,9 +10508,6 @@
                     "nivel_ciclo": {
                         "type": "string"
                     },
-                    "hr_carga_horaria": {
-                        "type": "integer"
-                    },
                     "malla": {
                         "$ref": "#/components/schemas/CurriculumResource"
                     },
@@ -10431,7 +10539,6 @@
                     "nombre_asignatura",
                     "numero_creditos",
                     "nivel_ciclo",
-                    "hr_carga_horaria",
                     "created_at",
                     "updated_at"
                 ],
@@ -10700,10 +10807,6 @@
                     },
                     "nivel_ciclo": {
                         "$ref": "#/components/schemas/AcademicLevel"
-                    },
-                    "hr_carga_horaria": {
-                        "type": "integer",
-                        "minimum": 0
                     }
                 },
                 "title": "UpdateSubjectRequest"
@@ -10930,8 +11033,8 @@
                     }
                 }
             },
-            "AuthorizationException": {
-                "description": "Authorization error",
+            "ModelNotFoundException": {
+                "description": "Not found",
                 "content": {
                     "application/json": {
                         "schema": {
@@ -10949,8 +11052,8 @@
                     }
                 }
             },
-            "ModelNotFoundException": {
-                "description": "Not found",
+            "AuthorizationException": {
+                "description": "Authorization error",
                 "content": {
                     "application/json": {
                         "schema": {

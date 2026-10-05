@@ -12,6 +12,9 @@ class AsignaturaCredito extends Model
 {
     protected $table = 'asignaturas_creditos';
 
+    /** Valor interno compatible con la columna histórica, sin exigirlo en el registro. */
+    protected $attributes = ['hr_carga_horaria' => 0];
+
     /** @return BelongsTo<MallaCurricular, $this> */
     public function mallaCurricular(): BelongsTo
     {

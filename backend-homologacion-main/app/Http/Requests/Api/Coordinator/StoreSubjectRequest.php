@@ -29,7 +29,6 @@ class StoreSubjectRequest extends FormRequest
             'nombre_asignatura' => ['required', 'string', 'max:150'],
             'numero_creditos' => ['required', 'integer', 'min:0'],
             'nivel_ciclo' => ['required', Rule::enum(AcademicLevel::class)],
-            'hr_carga_horaria' => ['required', 'integer', 'min:0'],
         ];
     }
 }

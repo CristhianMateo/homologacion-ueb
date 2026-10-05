@@ -287,14 +287,14 @@ Consultar el apartado «Checklist y transiciones automáticas». GET de document
 | PUT/PATCH | `/coordinator/curricula/{id}` | `nombre` y/o `activa` | 200; malla actualizada | 404 ajena; 422 |
 | PATCH | `/coordinator/curricula/{id}/status` | `activa` booleano | 200; malla actualizada | 404, 422 |
 | GET | `/coordinator/curricula/{id}/subjects` | `page` | 200 paginado | 404 malla ajena |
-| POST | `/coordinator/curricula/{id}/subjects` | código, nombre, créditos ≥0, ciclo válido, carga horaria ≥0 | 201; asignatura | 404; 409 código duplicado; 422 |
+| POST | `/coordinator/curricula/{id}/subjects` | código, nombre, créditos ≥0, ciclo válido | 201; asignatura | 404; 409 código duplicado; 422 |
 | GET | `/coordinator/subjects/{id}` | — | 200; asignatura, malla y temas | 404 ajena |
 | PUT/PATCH | `/coordinator/subjects/{id}` | subconjunto de campos de asignatura | 200; asignatura actualizada | 404; 409 código duplicado; 422 |
 | GET | `/coordinator/subjects/{id}/syllabus-topics` | — | 200; temas ordenados | 404 asignatura ajena |
 | POST | `/coordinator/subjects/{id}/syllabus-topics` | `tema`, `unidad_analitica`, máx. 255 | 201; tema | 404, 422 |
 | PUT | `/coordinator/syllabus-topics/{id}` | `tema` y/o `unidad_analitica` | 200; tema actualizado | 404 ajeno; 422 |
 
-Los ciclos admitidos son `primero` a `decimo`. `hr_carga_horaria` existe en la migración real y es obligatorio. Origen/destino se deduce de `mallas_curriculares.tipo`; no existen campos redundantes.
+Los ciclos admitidos son `primero` a `decimo`. La carga horaria no se solicita, acepta ni expone en la API de asignaturas. La columna histórica se conserva para mantener los datos existentes; las asignaturas nuevas reciben un valor interno por defecto. Origen/destino se deduce de `mallas_curriculares.tipo`.
 
 `include_subjects=1` incluye las asignaturas de cada malla en la misma respuesta, sin temas de sílabo. El análisis académico utiliza esta opción para evitar una petición de detalle por cada malla. Mantiene los mismos filtros, paginación y permisos; sin esta opción el listado conserva su respuesta ligera.
 
@@ -393,3 +393,9 @@ Crear/editar envía `carrera_id`, `tramite_proceso_id`, `nombre` (hasta 150 cara
 Si el coordinador ya clasificó el antecedente de origen, la institución se toma automáticamente de ese registro al crear una solicitud y no se pide repetirla. El servidor también impide modificarla desde una solicitud pendiente y devuelve `puede_editar_procedencia=false`. Los clientes anteriores conservan la edición manual cuando el origen no está clasificado. No hace falta una migración adicional: esta función reutiliza `documentos_requeridos_proceso` y las copias de requisitos existentes.
 
 Prueba manual: entrar como coordinador, configurar un documento obligatorio para cada trámite de una carrera propia, entrar como estudiante y comprobar la vista previa y el checklist. Después, editar o desactivar el requisito y verificar que la solicitud anterior conserva sus instrucciones; una nueva consulta del catálogo debe mostrar la configuración vigente. Intentar editar una carrera ajena o un requisito institucional debe ser rechazado.
+
+El coordinador puede adjuntar un PDF de ejemplo opcional de hasta 2 MB al crear o editar un requisito. Se envía como archivo multipart en `ejemplo`; para actualizar con archivo se utiliza `POST /coordinator/requirements/{id}` con `_method=PUT`. La edición sin archivo conserva el actual. `eliminar_ejemplo=true` lo retira; no puede combinarse con una subida. Se valida el contenido PDF, la extensión y el tamaño. Los archivos se guardan en el disco privado local usando el campo existente `ruta_ejemplo`, sin migración ni enlace público de almacenamiento.
+
+Cada requisito incluye `ejemplo_download_url` (o null); los documentos del checklist del estudiante también lo incluyen dentro de `requisito`. `GET /coordinator/requirements/{id}/example` permite descargar ejemplos de carreras propias e institucionales activos. `GET /student/requirements/{id}/example` permite ejemplos de requisitos activos de sus carreras o institucionales y de requisitos ya presentes en sus expedientes. Requieren Bearer, cuenta activa, cambio de contraseña completado y el rol de la ruta. Recursos ajenos o sin archivo devuelven 404. Reemplazar o retirar el PDF actualiza la referencia disponible también para expedientes existentes, sin modificar sus documentos presentados, nombres ni instrucciones. La sustitución borra el archivo anterior después de guardar; si falla la escritura, el anterior se conserva y la subida nueva se elimina.
+
+Prueba manual del PDF: crear un requisito con un PDF de menos de 2 MB, guardar y descargarlo desde la lista del coordinador. Entrar como estudiante de esa carrera, elegir el trámite y descargarlo desde la vista previa; crear una solicitud y comprobar el botón «PDF de ejemplo» en su checklist. Editar el requisito sin nuevo archivo conserva el PDF; adjuntar otro lo reemplaza y marcar ?Retirar el PDF al guardar? lo elimina. Comprobar el rechazo de archivos no PDF, mayores de 2 MB y solicitudes de otra carrera. El límite coincide con el PHP local actual (`upload_max_filesize=2M`).

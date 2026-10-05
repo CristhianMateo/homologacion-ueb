@@ -75,7 +75,7 @@ export function MallasList() {
   )
 }
 
-const emptySubject = { codigo_asignatura: '', nombre_asignatura: '', numero_creditos: '', nivel_ciclo: 'primero', hr_carga_horaria: '' }
+const emptySubject = { codigo_asignatura: '', nombre_asignatura: '', numero_creditos: '', nivel_ciclo: 'primero' }
 
 export function MallaDetalle({ id }: { id: number }) {
   const malla = useAsync(() => api<{ data: Malla }>(`/coordinator/curricula/${id}`).then((r) => r.data), [id])
@@ -95,7 +95,7 @@ export function MallaDetalle({ id }: { id: number }) {
 
   async function addSubject(event: FormEvent) {
     event.preventDefault()
-    const ok = await action.run(() => api(`/coordinator/curricula/${id}/subjects`, { method: 'POST', body: { ...form, numero_creditos: Number(form.numero_creditos), hr_carga_horaria: Number(form.hr_carga_horaria) } }), 'Asignatura agregada.')
+    const ok = await action.run(() => api(`/coordinator/curricula/${id}/subjects`, { method: 'POST', body: { ...form, numero_creditos: Number(form.numero_creditos) } }), 'Asignatura agregada.')
     if (ok) { setForm({ ...emptySubject, nivel_ciclo: form.nivel_ciclo }); malla.reload() }
   }
 
@@ -115,13 +115,12 @@ export function MallaDetalle({ id }: { id: number }) {
           <Field label="Nombre" error={fieldError(action.error, 'nombre_asignatura')}><input required maxLength={150} value={form.nombre_asignatura} onChange={(e) => setForm({ ...form, nombre_asignatura: e.target.value })} /></Field>
           <Field label="Créditos" error={fieldError(action.error, 'numero_creditos')}><input required type="number" min={0} value={form.numero_creditos} onChange={(e) => setForm({ ...form, numero_creditos: e.target.value })} /></Field>
           <Field label="Ciclo" error={fieldError(action.error, 'nivel_ciclo')}><select value={form.nivel_ciclo} onChange={(e) => setForm({ ...form, nivel_ciclo: e.target.value })}>{(catalogo.data?.niveles_ciclo ?? ['primero']).map((n) => <option key={n} value={n}>{n.charAt(0).toUpperCase() + n.slice(1)}</option>)}</select></Field>
-          <Field label="Carga horaria" error={fieldError(action.error, 'hr_carga_horaria')}><input required type="number" min={0} value={form.hr_carga_horaria} onChange={(e) => setForm({ ...form, hr_carga_horaria: e.target.value })} /></Field>
           <div className="form-actions"><button className="btn btn-primary" disabled={action.busy}><Plus size={14} /> Agregar</button></div>
         </form>
         {asignaturas.length ? (
           <div className="table-wrap"><table className="data-table">
-            <thead><tr><th>Código</th><th>Asignatura</th><th>Ciclo</th><th>Créditos</th><th>Horas</th></tr></thead>
-            <tbody>{asignaturas.map((a) => <tr key={a.id}><td>{a.codigo_asignatura}</td><td>{a.nombre_asignatura}</td><td>{a.nivel_ciclo}</td><td>{a.numero_creditos}</td><td>{a.hr_carga_horaria}</td></tr>)}</tbody>
+            <thead><tr><th>Código</th><th>Asignatura</th><th>Ciclo</th><th>Créditos</th></tr></thead>
+            <tbody>{asignaturas.map((a) => <tr key={a.id}><td>{a.codigo_asignatura}</td><td>{a.nombre_asignatura}</td><td>{a.nivel_ciclo}</td><td>{a.numero_creditos}</td></tr>)}</tbody>
           </table></div>
         ) : <Empty>Esta malla aún no tiene asignaturas.</Empty>}
       </Panel>
