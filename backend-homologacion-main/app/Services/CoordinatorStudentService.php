@@ -27,7 +27,7 @@ class CoordinatorStudentService
             $career = Carrera::query()->findOrFail($data['carrera_id']);
             abort_unless($career->activa && (! $career->facultad_id || $career->facultad->activa), 409, 'La carrera o facultad está inactiva.');
             abort_unless($career->modalidades()->whereKey($data['modalidad_id'])->where('activa', true)->exists(), 422, 'La modalidad no está habilitada para esta carrera.');
-            $attributes = Arr::only($data, ['nombres_completos', 'tipo_identificacion', 'cedula', 'email', 'numero_celular']);
+            $attributes = Arr::only($data, ['nombres', 'apellidos', 'nombres_completos', 'tipo_identificacion', 'cedula', 'email', 'numero_celular']);
             // Una carrera externa no se incorpora al catálogo de carreras de la UEB.
             $provenance = $data['procedencia'] ?? null;
             $origin = $provenance === 'externa' ? null : Carrera::query()->with('facultad')->findOrFail($data['carrera_origen_id']);

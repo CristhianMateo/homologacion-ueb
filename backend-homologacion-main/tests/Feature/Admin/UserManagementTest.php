@@ -37,7 +37,7 @@ class UserManagementTest extends TestCase
         $this->postJson('/api/v1/admin/users', $this->validPayload(['rol_id' => $role->id]))
             ->assertCreated()->assertJsonPath('success', true)->assertJsonPath('data.roles.0', 'coordinador');
 
-        $created = User::query()->where('email', 'nuevo@example.com')->firstOrFail();
+        $created = User::query()->where('email', 'nuevo@ueb.edu.ec')->firstOrFail();
         $this->assertSame($admin->id, $created->creador_id);
         $this->assertTrue($created->cuenta_activa);
         $this->assertTrue($created->hasRole('Coordinador'));
@@ -88,7 +88,7 @@ class UserManagementTest extends TestCase
             'rol_id' => $coordinatorRole->id,
         ])->assertUnprocessable()->assertJsonValidationErrors('password');
         $this->assertSame($originalPassword, $user->refresh()->password);
-        $this->patchJson("/api/v1/admin/users/{$user->id}", ['rol_id' => $coordinatorRole->id])->assertOk()->assertJsonPath('data.roles.0', 'coordinador');
+        $this->patchJson("/api/v1/admin/users/{$user->id}", ['rol_id' => $coordinatorRole->id, 'email' => 'promovido@ueb.edu.ec'])->assertOk()->assertJsonPath('data.roles.0', 'coordinador');
     }
 
     public function test_admin_can_deactivate_and_reactivate_a_user_and_deactivation_revokes_tokens(): void
@@ -138,6 +138,57 @@ class UserManagementTest extends TestCase
             ->assertJsonPath('meta.total', 0);
     }
 
+    public function test_coordinator_requires_exact_institutional_domain_on_creation_and_role_change(): void
+    {
+        Notification::fake();
+        $this->authenticateAs('Administrador');
+        $role = Role::query()->where('nombre', 'coordinador')->firstOrFail();
+        foreach (['persona@gmail.com', 'persona@ueb.edu.ec.ejemplo.com', 'persona@sub.ueb.edu.ec'] as $email) {
+            $this->postJson('/api/v1/admin/users', $this->validPayload(['rol_id' => $role->id, 'email' => $email]))
+                ->assertUnprocessable()->assertJsonPath('errors.email.0', 'Para un coordinador, ingrese el correo institucional de la UEB terminado en @ueb.edu.ec.');
+        }
+        $user = User::factory()->create(['email' => 'persona@gmail.com']);
+        $user->assignRole('estudiante');
+        $this->patchJson("/api/v1/admin/users/{$user->id}", ['rol_id' => $role->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->assertTrue($user->refresh()->hasRole('estudiante'));
+        Notification::assertNothingSent();
+    }
+
+    public function test_separate_names_are_saved_and_legacy_name_is_preserved_until_updated(): void
+    {
+        Notification::fake();
+        $this->authenticateAs('Administrador');
+        $role = Role::query()->where('nombre', 'estudiante')->firstOrFail();
+        $payload = $this->validPayload(['rol_id' => $role->id, 'nombres' => ' Ana María ', 'apellidos' => ' Pérez Torres ']);
+        unset($payload['nombres_completos']);
+        $id = $this->postJson('/api/v1/admin/users', $payload)->assertCreated()
+            ->assertJsonPath('data.nombres', 'Ana María')->assertJsonPath('data.apellidos', 'Pérez Torres')
+            ->assertJsonPath('data.nombres_completos', 'Ana María Pérez Torres')->json('data.id');
+        $this->assertDatabaseHas('users', ['id' => $id, 'nombres' => 'Ana María', 'apellidos' => 'Pérez Torres']);
+        $legacy = User::factory()->create(['nombres_completos' => 'Nombre antiguo intacto']);
+        $this->assertNull($legacy->nombres);
+        $this->assertSame('Nombre antiguo intacto', $legacy->nombres_completos);
+        $this->patchJson("/api/v1/admin/users/{$legacy->id}", ['nombres' => 'Luis', 'apellidos' => 'Vega'])
+            ->assertOk()->assertJsonPath('data.nombres_completos', 'Luis Vega');
+        $this->patchJson("/api/v1/admin/users/{$legacy->id}", ['nombres' => 'Luis', 'apellidos' => ''])
+            ->assertUnprocessable()->assertJsonValidationErrors('apellidos');
+    }
+
+    public function test_editing_coordinator_rejects_personal_email_and_sorts_users_by_surname(): void
+    {
+        $this->authenticateAs('Administrador');
+        $coordinator = User::factory()->create(['email' => 'coordinador@ueb.edu.ec']);
+        $coordinator->assignRole('coordinador');
+        $this->patchJson("/api/v1/admin/users/{$coordinator->id}", ['email' => 'personal@gmail.com'])
+            ->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->assertSame('coordinador@ueb.edu.ec', $coordinator->refresh()->email);
+        $first = User::factory()->create(['nombres' => 'Zoe', 'apellidos' => 'Acosta']);
+        User::factory()->create(['nombres' => 'Ana', 'apellidos' => 'Vega']);
+        $this->getJson('/api/v1/admin/users?order_by=apellidos&direction=asc')
+            ->assertOk()->assertJsonPath('data.0.id', $first->id);
+    }
+
     private function authenticateAs(string $role): User
     {
         $this->seed(RoleSeeder::class);
@@ -155,7 +206,7 @@ class UserManagementTest extends TestCase
             'tipo_identificacion' => 'cedula',
             'nombres_completos' => 'Usuario Nuevo',
             'cedula' => '0922222229',
-            'email' => 'nuevo@example.com',
+            'email' => 'nuevo@ueb.edu.ec',
             'numero_celular' => '0992222222',
         ], $overrides);
     }

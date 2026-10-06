@@ -1,7 +1,7 @@
 'use client'
 
 import { FormEvent, useState } from 'react'
-import { ArrowRight, Plus } from 'lucide-react'
+import { ArrowRight, Plus, BookOpen } from 'lucide-react'
 import { api, Paginated } from '@/lib/api'
 import { href, navigate } from '@/lib/router'
 import { Alert, Empty, Field, fieldError, KeyValue, Loading, PageHeader, Pager, Panel, useAction, useAsync } from '@/components/app/ui'
@@ -27,7 +27,7 @@ function NuevaMalla({ onCancel }: { onCancel: () => void }) {
       <Alert error={action.error ?? catalogo.error ?? students.error} />
       <form className="form-grid" onSubmit={submit}>
         <Field label="Nombre" error={fieldError(action.error, 'nombre')}><input required maxLength={150} value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder="Malla 2024 — Ingeniería de Software" /></Field>
-        <Field label="Tipo" hint="Institucional: plan de la UEB. Origen: materias que cursó el estudiante en otra institución.">
+        <Field label="Tipo" hint="Institucional: plan de la UEB. Origen: materias que cursó el estudiante en la UEB u otra institución. Puedes registrarlas manualmente.">
           <select value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })}><option value="institucional">Institucional (UEB)</option><option value="origen">Origen (del estudiante)</option></select>
         </Field>
         {form.tipo === 'institucional' ? (
@@ -53,7 +53,7 @@ export function MallasList() {
 
   return (
     <>
-      <PageHeader kicker="PLANES DE ESTUDIO" title="Mallas curriculares" subtitle="Registra la malla institucional de tu carrera y la malla de origen de cada estudiante para poder compararlas." actions={!creating && <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> Nueva malla</button>} />
+      <PageHeader icon={BookOpen} kicker="PLANES DE ESTUDIO" title="Mallas curriculares" subtitle="Registra la malla institucional de tu carrera y la malla de origen de cada estudiante para poder compararlas." actions={!creating && <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> Nueva malla</button>} />
       {creating && <NuevaMalla onCancel={() => setCreating(false)} />}
       <Panel actions={<select className="compact" value={tipo} onChange={(e) => { setTipo(e.target.value); setPage(1) }} aria-label="Tipo"><option value="">Todos los tipos</option><option value="institucional">Institucionales</option><option value="origen">De origen</option></select>} title="Mallas registradas">
         <Alert error={list.error} onRetry={list.reload} />
@@ -84,7 +84,7 @@ export function MallaDetalle({ id }: { id: number }) {
   const [form, setForm] = useState(emptySubject)
 
   if (malla.loading && !malla.data) return <Loading />
-  if (!malla.data) return <><PageHeader title="Malla curricular" back="mallas" /><Alert error={malla.error} onRetry={malla.reload} /></>
+  if (!malla.data) return <><PageHeader icon={BookOpen} title="Malla curricular" back="mallas" /><Alert error={malla.error} onRetry={malla.reload} /></>
   const m = malla.data
   const asignaturas: Asignatura[] = m.asignaturas ?? []
 
@@ -103,7 +103,7 @@ export function MallaDetalle({ id }: { id: number }) {
 
   return (
     <>
-      <PageHeader back="mallas" kicker={m.tipo === 'institucional' ? 'MALLA INSTITUCIONAL' : 'MALLA DE ORIGEN'} title={m.nombre}
+      <PageHeader icon={BookOpen} back="mallas" kicker={m.tipo === 'institucional' ? 'MALLA INSTITUCIONAL' : 'MALLA DE ORIGEN'} title={m.nombre}
         actions={<button className="btn btn-outline" onClick={toggle} disabled={action.busy}>{m.activa ? 'Desactivar' : 'Activar'}</button>} />
       <Alert error={action.error} message={action.message} />
       <Panel title="Información">

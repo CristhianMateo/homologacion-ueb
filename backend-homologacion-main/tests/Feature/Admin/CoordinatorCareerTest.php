@@ -40,7 +40,7 @@ class CoordinatorCareerTest extends TestCase
         $coordinatorId = $this->postJson('/api/v1/admin/users', [
             'nombres_completos' => 'Coordinador de Ingeniería',
             'tipo_identificacion' => 'cedula', 'cedula' => '0200000008',
-            'email' => 'coordinador.ingenieria@example.test', 'numero_celular' => '0991234567',
+            'email' => 'coordinador.ingenieria@ueb.edu.ec', 'numero_celular' => '0991234567',
             'rol_id' => Role::query()->where('nombre', 'coordinador')->firstOrFail()->id,
             'carrera_ids' => [$career],
         ])->assertCreated()->assertJsonPath('data.roles.0', 'coordinador')
@@ -109,7 +109,7 @@ class CoordinatorCareerTest extends TestCase
     public function test_editing_coordinator_saves_careers_and_rolls_back_profile_when_removal_is_blocked(): void
     {
         $this->authenticateAdministrator();
-        $coordinator = User::factory()->create(['nombres_completos' => 'Nombre original']);
+        $coordinator = User::factory()->create(['nombres_completos' => 'Nombre original', 'email' => 'original@ueb.edu.ec']);
         $coordinator->assignRole('coordinador');
         $career = Carrera::query()->create(['nombre' => 'Carrera asignable', 'activa' => true]);
         $this->patchJson("/api/v1/admin/users/{$coordinator->id}", ['carrera_ids' => [$career->id]])

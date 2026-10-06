@@ -1,13 +1,13 @@
 'use client'
 
-import { Download, Check } from 'lucide-react'
+import { Download, Check, FileText, CircleAlert, Clock3 } from 'lucide-react'
 import { api, download } from '@/lib/api'
 import { conclusionLabels, docEstadoLabels, formatDate } from '@/lib/format'
 import { Alert, Empty, KeyValue, Loading, PageHeader, Panel, StatusPill, Timeline, useAction, useAsync } from '@/components/app/ui'
 
 type Documento = {
+  requisito?: { id: number; nombre: string; descripcion?: string | null }
   id: number
-  requisito?: { id: number; nombre: string; descripcion: string | null; ejemplo_download_url?: string | null }
   estado?: string
   obligatorio: boolean
   recibido_at?: string | null
@@ -19,6 +19,7 @@ type Documento = {
 
 type Detalle = {
   id: number
+  carrera_origen?: string | null
   procedencia_estudios: string
   carrera?: { id: number; nombre: string } | null
   coordinador?: { id: number; nombres_completos: string } | null
@@ -40,7 +41,7 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
   const action = useAction()
 
   if (detail.loading && !detail.data) return <Loading />
-  if (!detail.data) return <><PageHeader title={`Solicitud #${id}`} back="solicitudes" /><Alert error={detail.error} onRetry={detail.reload} /></>
+  if (!detail.data) return <><PageHeader icon={FileText} title={`Solicitud #${id}`} back="solicitudes" /><Alert error={detail.error} onRetry={detail.reload} /></>
   const s = detail.data
   const docs = s.documentos ?? []
   const required = docs.filter(d=>d.obligatorio)
@@ -49,7 +50,7 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
 
   return (
     <>
-      <PageHeader back="solicitudes" kicker={`SOLICITUD #${s.id}`} title={s.tramite ? `${s.tramite.tipo_tramite.replaceAll('_', ' ')} · ${s.tramite.tipo_proceso.replaceAll('_', ' ')}` : `Solicitud #${s.id}`}
+      <PageHeader icon={FileText} back="solicitudes" kicker={`SOLICITUD #${s.id}`} title={s.tramite ? `${s.tramite.tipo_tramite.replaceAll('_', ' ')} · ${s.tramite.tipo_proceso.replaceAll('_', ' ')}` : `Solicitud #${s.id}`}
         actions={<>
           <StatusPill estado={s.estado_actual} />
         </>} />
@@ -58,6 +59,8 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
       <div className="grid-2">
         <Panel title="Datos de la solicitud">
           <KeyValue items={[
+            ['Universidad de origen', s.procedencia_estudios],
+            ['Carrera de origen', s.carrera_origen ?? 'Sin dato histórico'],
             ['Carrera de destino', s.carrera?.nombre],
             ['Coordinador', s.coordinador?.nombres_completos],
             ['Procedencia', s.procedencia_estudios],
@@ -80,16 +83,14 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
         <div className="checklist-summary"><div className="checklist-score">{progress}%</div><div><strong>{validated} de {required.length} requisitos obligatorios validados</strong><p>Entrega tus documentos al coordinador. Aquí verás sus validaciones y los motivos de cualquier observación. Completar la documentación no equivale a aprobar la homologación.</p><progress aria-label="Progreso de documentos validados" value={progress} max={100}/></div></div>
         {docs.length === 0 ? <Empty>Esta solicitud no tiene requisitos configurados.</Empty> : (
           <div className="doc-list">{docs.map((d, index) => (
-            <article key={d.id} className="doc-item"><span className={`document-step ${d.estado==='aprobado'?'validated':''}`}>{d.estado==='aprobado'?<Check size={17}/>:index+1}</span>
+            <article key={d.id} className={`doc-item document-${d.estado ?? 'pendiente'}`}><span className="document-step">{index+1}</span>
               <div className="doc-main">
                 <strong>{d.requisito?.nombre ?? `Documento #${d.id}`}</strong>
                 {d.requisito?.descripcion && <p>{d.requisito.descripcion}</p>}<small className="muted">{d.obligatorio?'Obligatorio':'Complementario'}{d.recibido_at ? ` · Recibido el ${formatDate(d.recibido_at)}` : ' · Pendiente de entrega presencial'}</small>
-                {d.observaciones?.length ? <p className="doc-observation">Observación: {d.observaciones[d.observaciones.length - 1].observacion}</p> : null}
+                {d.observaciones?.length ? <div className="doc-observation"><strong>Qué debes corregir</strong><p>{d.observaciones[d.observaciones.length - 1].observacion}</p></div> : null}
               </div>
-              <span className={`status ${d.estado === 'aprobado' ? 'approved' : d.estado === 'observado' ? '' : 'received'}`}><i />{docEstadoLabels[d.estado ?? ''] ?? d.estado}</span>
+              <span className={`status ${d.estado === 'aprobado' ? 'approved' : d.estado === 'observado' ? '' : 'received'}`}>{d.estado === 'aprobado' ? <span className="validated-check"><Check size={13} strokeWidth={3} aria-hidden="true" /></span> : d.estado === 'observado' ? <CircleAlert size={15} aria-hidden="true" /> : <Clock3 size={15} aria-hidden="true" />}{docEstadoLabels[d.estado ?? ''] ?? d.estado}</span>
               <div className="doc-actions">
-                {d.requisito?.ejemplo_download_url && <button className="btn btn-outline" disabled={action.busy} onClick={() => action.run(() => download(d.requisito!.ejemplo_download_url!, `ejemplo-${d.requisito!.id}.pdf`))}><Download size={14} /> PDF de ejemplo</button>}
-                {d.download_url && <button className="btn btn-ghost" onClick={() => action.run(() => download(d.download_url!, `${d.requisito?.nombre ?? 'documento'}.pdf`))}><Download size={14} /> Ver</button>}
 
               </div>
             </article>
@@ -97,7 +98,7 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
         )}
       </Panel>
 
-      <Panel title="Seguimiento">
+      <Panel className="request-tracking" title="Seguimiento de la solicitud" actions={<span className="tracking-label"><Clock3 size={15} aria-hidden="true" />Historial del proceso</span>}>
         <Timeline items={(s.historial_estados ?? []).slice().reverse().map((h) => ({ id: h.id, estado: h.estado, observacion: h.observacion, fecha: formatDate(h.created_at, true) }))} />
       </Panel>
     </>

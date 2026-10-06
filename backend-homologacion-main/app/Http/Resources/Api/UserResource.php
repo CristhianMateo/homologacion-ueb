@@ -19,6 +19,8 @@ class UserResource extends JsonResource
         return [
             'id' => $this->resource->getKey(),
             'nombres_completos' => $this->resource->nombres_completos,
+            'nombres' => $this->resource->nombres,
+            'apellidos' => $this->resource->apellidos,
             'tipo_identificacion' => $this->resource->tipo_identificacion,
             'cedula' => $this->resource->cedula,
             'email' => $this->resource->email,

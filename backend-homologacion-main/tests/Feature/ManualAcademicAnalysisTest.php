@@ -1,0 +1,98 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\MallaCurricular;
+use App\Models\Solicitud;
+use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
+
+class ManualAcademicAnalysisTest extends CoordinatorWorkflowTestCase
+{
+    public function test_grouped_origins_sum_credits_and_recognize_destination_once(): void
+    {
+        $c = $this->scenario();
+        $this->patchJson('/api/v1/coordinator/documents/'.$c['solicitud']->documentos()->first()->id.'/review', ['estado' => 'aprobado'])->assertOk();
+        [$origin, $destination, $first, $second, $target] = $this->pair($c);
+        $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id;
+        $id = $this->postJson($url.'/comparisons', ['asignaturas_origen_ids' => [$first->id, $second->id], 'asignatura_destino_id' => $target->id, 'porcentaje_coincidencia' => 90, 'observacion' => 'Dos materias cubren los contenidos.'])
+            ->assertCreated()->assertJsonCount(2, 'data.asignaturas_origen')->assertJsonPath('data.creditos_origen_total', 4)->json('data.id');
+        $this->assertDatabaseHas('comparacion_asignatura_origen', ['comparacion_id' => $id, 'asignatura_id' => $second->id]);
+        $this->assertSame(4, $c['solicitud']->fresh()->resultado->total_creditos_reconocidos);
+        $this->assertSame('en_proceso', $c['solicitud']->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
+        $this->postJson($url.'/comparisons', ['asignaturas_origen_ids' => [$second->id], 'asignatura_destino_id' => $target->id, 'porcentaje_coincidencia' => 90])->assertStatus(409);
+        $otherTarget = $destination->asignaturas()->create(['codigo_asignatura' => 'DES-2', 'nombre_asignatura' => 'Otra materia', 'numero_creditos' => 2, 'nivel_ciclo' => 'segundo']);
+        $this->postJson($url.'/comparisons', ['asignaturas_origen_ids' => [$second->id], 'asignatura_destino_id' => $otherTarget->id, 'porcentaje_coincidencia' => 90])->assertStatus(409);
+        $this->postJson($url.'/compare-curricula', ['malla_origen_id' => $origin->id, 'malla_destino_id' => $destination->id])->assertCreated()->assertJsonPath('data.total_creditos_reconocidos', 4)->assertJsonPath('data.criterios_aplicados.asignaturas.0.creditos_origen', 4);
+        $this->putJson('/api/v1/coordinator/comparisons/'.$id, ['asignaturas_origen_ids' => [$first->id], 'asignatura_destino_id' => $target->id, 'porcentaje_coincidencia' => 90])->assertStatus(409);
+    }
+
+    public function test_insufficient_credits_are_not_recognized_and_editing_recalculates(): void
+    {
+        $c = $this->scenario('en_proceso');
+        [, , $first, $second, $target] = $this->pair($c);
+        $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/comparisons';
+        $id = $this->postJson($url, ['asignaturas_origen_ids' => [$first->id], 'asignatura_destino_id' => $target->id, 'porcentaje_coincidencia' => 100])->assertCreated()->json('data.id');
+        $this->assertSame(0, $c['solicitud']->fresh()->resultado->total_creditos_reconocidos);
+        $this->putJson('/api/v1/coordinator/comparisons/'.$id, ['asignaturas_origen_ids' => [$first->id, $second->id], 'asignatura_destino_id' => $target->id, 'porcentaje_coincidencia' => 100])->assertOk()->assertJsonPath('data.creditos_origen_total', 4);
+        $this->assertSame(4, $c['solicitud']->fresh()->resultado->total_creditos_reconocidos);
+        $this->deleteJson('/api/v1/coordinator/comparisons/'.$id)->assertOk();
+        $this->assertSame(0, $c['solicitud']->fresh()->resultado->total_creditos_reconocidos);
+        $this->assertDatabaseMissing('comparacion_asignatura_origen', ['comparacion_id' => $id]);
+    }
+
+    public function test_group_rejects_repeated_foreign_inactive_and_mixed_curriculum_sources(): void
+    {
+        $c = $this->scenario('en_proceso');
+        [$origin, , $first, $second, $target] = $this->pair($c);
+        $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/comparisons';
+        $base = ['asignatura_destino_id' => $target->id, 'porcentaje_coincidencia' => 90];
+        $this->postJson($url, [...$base, 'asignaturas_origen_ids' => [$first->id, $first->id]])->assertUnprocessable()->assertJsonValidationErrors('asignaturas_origen_ids.0');
+        $other = MallaCurricular::query()->create(['nombre' => 'Otra malla', 'tipo' => 'origen', 'estudiante_id' => $c['student']->id, 'creador_id' => $c['coordinator']->id]);
+        $foreignSubject = $other->asignaturas()->create(['codigo_asignatura' => 'MIX', 'nombre_asignatura' => 'Materia', 'numero_creditos' => 2, 'nivel_ciclo' => 'primero']);
+        $this->postJson($url, [...$base, 'asignaturas_origen_ids' => [$first->id, $foreignSubject->id]])->assertUnprocessable();
+        $other->update(['estudiante_id' => $c['otherStudent']->id]);
+        $this->postJson($url, [...$base, 'asignaturas_origen_ids' => [$foreignSubject->id]])->assertUnprocessable();
+        $origin->update(['activa' => false]);
+        $this->postJson($url, [...$base, 'asignaturas_origen_ids' => [$first->id, $second->id]])->assertUnprocessable();
+        $this->assertSame(0, $c['solicitud']->comparacionesAsignaturas()->count());
+        $this->asUser($c['student']);
+        $this->postJson($url, [...$base, 'asignaturas_origen_ids' => [$first->id]])->assertForbidden();
+    }
+
+    public function test_repeated_process_preserves_previous_request_and_origin_snapshot(): void
+    {
+        $c = $this->scenario('terminado');
+        $c['student']->antecedentesAcademicos()->create(['procedencia' => 'externa', 'universidad_origen' => 'Universidad de Cuenca', 'carrera_origen' => 'Software', 'tipo_institucion' => 'publica', 'periodo_cursado' => 'Primer ciclo / semestre']);
+        $url = '/api/v1/coordinator/students/'.$c['student']->id.'/solicitudes';
+        $body = ['carrera_id' => $c['career']->id, 'tramite_proceso_id' => $c['solicitud']->tramite_proceso_id];
+        $id = $this->postJson($url, $body)->assertCreated()->json('data.id');
+        $this->assertSame(2, $c['student']->solicitudesComoEstudiante()->count());
+        $this->getJson('/api/v1/coordinator/solicitudes/'.$id)->assertOk()->assertJsonPath('data.estudiante.procesos_anteriores', 1)->assertJsonPath('data.carrera_origen', 'Software');
+        $c['student']->antecedentesAcademicos()->first()->update(['carrera_origen' => 'Otra carrera']);
+        $this->assertSame('Software', Solicitud::findOrFail($id)->carrera_origen);
+        $this->postJson($url, $body)->assertStatus(409);
+        $this->asUser($c['otherCoordinator']);
+        $this->postJson($url, $body)->assertNotFound();
+    }
+
+    public function test_student_filter_uses_latest_provenance_without_email_assumptions(): void
+    {
+        $c = $this->scenario();
+        $c['student']->antecedentesAcademicos()->create(['procedencia' => 'externa', 'universidad_origen' => 'Otra U', 'carrera_origen' => 'Software', 'tipo_institucion' => 'publica', 'periodo_cursado' => 'Primer ciclo / semestre']);
+        $this->getJson('/api/v1/coordinator/students?procedencia=interna')->assertOk()->assertJsonCount(0, 'data');
+        $c['student']->antecedentesAcademicos()->create(['procedencia' => 'interna', 'universidad_origen' => 'Universidad Estatal de Bolívar', 'carrera_origen' => 'Software', 'tipo_institucion' => 'publica', 'periodo_cursado' => 'Primer ciclo / semestre']);
+        $this->getJson('/api/v1/coordinator/students?procedencia=interna')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $c['student']->id)->assertJsonPath('data.0.procesos_registrados', 1);
+        $this->getJson('/api/v1/coordinator/students?procedencia=externa')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    private function pair(array $c): array
+    {
+        $origin = MallaCurricular::query()->create(['nombre' => 'Software 2020', 'tipo' => 'origen', 'carrera_id' => $c['career']->id, 'estudiante_id' => $c['student']->id, 'creador_id' => $c['coordinator']->id]);
+        $destination = MallaCurricular::query()->create(['nombre' => 'Software 2026', 'tipo' => 'institucional', 'carrera_id' => $c['career']->id, 'creador_id' => $c['coordinator']->id]);
+        $first = $origin->asignaturas()->create(['codigo_asignatura' => 'ORI-1', 'nombre_asignatura' => 'Bases I', 'numero_creditos' => 2, 'nivel_ciclo' => 'primero']);
+        $second = $origin->asignaturas()->create(['codigo_asignatura' => 'ORI-2', 'nombre_asignatura' => 'Bases II', 'numero_creditos' => 2, 'nivel_ciclo' => 'segundo']);
+        $target = $destination->asignaturas()->create(['codigo_asignatura' => 'DES-1', 'nombre_asignatura' => 'Fundamentos', 'numero_creditos' => 4, 'nivel_ciclo' => 'primero']);
+
+        return [$origin, $destination, $first, $second, $target];
+    }
+}

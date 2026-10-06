@@ -1,7 +1,7 @@
 'use client'
 
 import { FormEvent, useState } from 'react'
-import { Pencil, Plus } from 'lucide-react'
+import { Pencil, Plus, UserRound } from 'lucide-react'
 import { api } from '@/lib/api'
 import { academicCycles } from '@/lib/format'
 import { Alert, Empty, Field, fieldError, KeyValue, Loading, PageHeader, Panel, useAction, useAsync } from '@/components/app/ui'
@@ -9,6 +9,8 @@ import { Alert, Empty, Field, fieldError, KeyValue, Loading, PageHeader, Panel, 
 type Antecedente = { id: number; procedencia?: 'interna' | 'externa' | null; universidad_origen: string; carrera_origen: string; tipo_institucion: string; periodo_cursado: string }
 type Perfil = {
   id: number; nombres_completos: string; cedula: string; email: string; numero_celular: string | null
+  tiene_proceso_previo?: boolean; detalle_proceso_previo?: string | null
+  procesos_registrados?: number
   antecedentes_academicos?: Antecedente[]
   carreras?: { id: number; nombre: string; coordinador: { nombres_completos: string } | null }[]
 }
@@ -55,7 +57,8 @@ export function StudentPerfil() {
 
   return (
     <>
-      <PageHeader kicker="MI CUENTA" title="Perfil y antecedentes" subtitle="Tus datos personales los administra la universidad; solo puedes actualizar tu número de celular." />
+      <div className="api-info">Tienes {p.procesos_registrados ?? 0} proceso(s) registrado(s). Puedes consultar sus estados e historial en Mis solicitudes.</div>
+      <PageHeader icon={UserRound} kicker="MI CUENTA" title="Perfil y antecedentes" subtitle="Tus datos personales los administra la universidad; solo puedes actualizar tu número de celular." />
       <div className="grid-2">
         <Panel title="Datos personales">
           <Alert error={celularAction.error} message={celularAction.message} />

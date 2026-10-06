@@ -91,7 +91,10 @@ class RequirementCompletionTest extends CoordinatorWorkflowTestCase
             'carrera_origen_id' => $context['otherCareer']->id, 'universidad_origen' => 'Instituto de origen',
             'tipo_institucion' => 'instituto', 'periodo_cursado' => 'Primer ciclo / semestre',
         ];
-        $this->postJson('/api/v1/coordinator/students', [...$payload, 'carrera_origen_id' => $context['career']->id])->assertUnprocessable()->assertJsonValidationErrors('carrera_origen_id');
+        $this->postJson('/api/v1/coordinator/students', [...$payload, 'carrera_origen_id' => $context['career']->id])->assertCreated();
+        $payload['email'] = 'origin.second@example.test';
+        $payload['tipo_identificacion'] = 'pasaporte';
+        $payload['cedula'] = 'PASS12345';
         $this->postJson('/api/v1/coordinator/students', [...$payload, 'carrera_origen_id' => 999999])->assertUnprocessable()->assertJsonValidationErrors('carrera_origen_id');
         $this->postJson('/api/v1/coordinator/students', [...$payload, 'periodo_cursado' => 'Undécimo ciclo / semestre'])
             ->assertUnprocessable()->assertJsonValidationErrors('periodo_cursado');

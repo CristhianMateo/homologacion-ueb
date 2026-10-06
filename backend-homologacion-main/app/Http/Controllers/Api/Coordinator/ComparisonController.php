@@ -17,12 +17,12 @@ use Illuminate\Support\Facades\DB;
 
 class ComparisonController extends Controller
 {
-    public function automatic(CompareCurriculaRequest $request, int $solicitud, CoordinatorAccessService $access, AcademicAnalysisService $analysis): JsonResponse
+    public function finalize(CompareCurriculaRequest $request, int $solicitud, CoordinatorAccessService $access, AcademicAnalysisService $analysis): JsonResponse
     {
         $record = $access->solicitud($request->user(), $solicitud);
         $result = $analysis->compareCurricula($request->user(), $record, $request->validated())->load('coordinador');
 
-        return response()->json(['success' => true, 'message' => 'Mallas comparadas. Resultado calculado y revisión completada.', 'data' => AnalysisResultResource::make($result)], 201);
+        return response()->json(['success' => true, 'message' => 'Análisis manual finalizado. Créditos calculados a partir de las equivalencias registradas.', 'data' => AnalysisResultResource::make($result)], 201);
     }
 
     /**
@@ -31,7 +31,7 @@ class ComparisonController extends Controller
     public function index(Request $request, int $solicitud, CoordinatorAccessService $access): JsonResponse
     {
         $record = $access->solicitud($request->user(), $solicitud);
-        $comparisons = $record->comparacionesAsignaturas()->with(['asignaturaOrigen.mallaCurricular', 'asignaturaDestino.mallaCurricular'])->orderBy('id')->get();
+        $comparisons = $record->comparacionesAsignaturas()->with(['asignaturaOrigen.mallaCurricular', 'asignaturasOrigen.mallaCurricular', 'asignaturaDestino.mallaCurricular'])->orderBy('id')->get();
 
         return response()->json(['success' => true, 'data' => ComparisonResource::collection($comparisons)]);
     }

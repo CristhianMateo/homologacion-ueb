@@ -24,6 +24,8 @@ class StudentIndexRequest extends FormRequest
     {
         return [
             'tipo_identificacion' => ['nullable', 'string', 'in:cedula,pasaporte'],
+            'procedencia' => ['nullable', 'string', 'in:interna,externa'],
+            'sort' => ['nullable', 'string', 'in:nombres,apellidos'],
             'search' => ['nullable', 'string', 'max:255'],
             'cuenta_activa' => ['nullable', 'boolean'],
             'carrera' => ['nullable', 'integer', 'exists:carreras,id'],

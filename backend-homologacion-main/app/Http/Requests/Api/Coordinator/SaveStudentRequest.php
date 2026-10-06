@@ -14,6 +14,17 @@ class SaveStudentRequest extends FormRequest
         return $this->user()?->hasRole('coordinador') ?? false;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('nombres') || $this->has('apellidos')) {
+            $this->merge([
+                'nombres' => trim((string) $this->input('nombres')),
+                'apellidos' => trim((string) $this->input('apellidos')),
+                'nombres_completos' => trim(trim((string) $this->input('nombres')).' '.trim((string) $this->input('apellidos'))),
+            ]);
+        }
+    }
+
     public function rules(): array
     {
         $id = $this->route('student');
@@ -21,7 +32,11 @@ class SaveStudentRequest extends FormRequest
         $external = $this->input('procedencia') === 'externa';
 
         return [
+            'nombres' => ['required_with:apellidos', 'string', 'max:120'],
+            'apellidos' => ['required_with:nombres', 'string', 'max:120'],
             'nombres_completos' => ['required', 'string', 'max:255'],
+            'tiene_proceso_previo' => ['prohibited'],
+            'detalle_proceso_previo' => ['prohibited'],
             'tipo_identificacion' => ['required', 'string', 'in:cedula,pasaporte'],
             'cedula' => ['required', 'string', new IdentificationNumber($this->string('tipo_identificacion')->toString()), Rule::unique('users', 'cedula')->ignore($id)],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($id)],
@@ -29,13 +44,24 @@ class SaveStudentRequest extends FormRequest
             'carrera_id' => ['required', 'integer', 'exists:carreras,id'],
             'tramite_proceso_id' => ['sometimes', 'required', 'integer', 'exists:tramite_proceso,id'],
             'procedencia' => ['sometimes', 'required', Rule::in(['interna', 'externa'])],
-            'carrera_origen_id' => [Rule::excludeIf($external), 'required', 'integer', 'exists:carreras,id', 'different:carrera_id'],
+            'carrera_origen_id' => [Rule::excludeIf($external), 'required', 'integer', 'exists:carreras,id'],
             'carrera_origen' => [Rule::excludeIf(! $external), 'required', 'string', 'max:255'],
             'universidad_origen' => [Rule::excludeIf($internal), 'required', 'string', 'max:255'],
             'tipo_institucion' => [Rule::excludeIf($internal), 'required', 'string', 'in:publica,privada,instituto'],
             'periodo_cursado' => ['required', 'string', 'regex:'.AntecedenteAcademico::PERIOD_PATTERN],
             'modalidad_id' => ['required', 'integer', 'exists:modalidades,id'],
             'rol_id' => ['prohibited', 'integer'], 'roles' => ['prohibited', 'array'], 'password' => ['prohibited', 'string'], 'cuenta_activa' => ['prohibited', 'boolean'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'nombres.required_with' => 'Ingrese los nombres por separado de los apellidos.',
+            'apellidos.required_with' => 'Ingrese los apellidos por separado de los nombres.',
+            'email.unique' => 'Ya existe una cuenta registrada con este correo.',
+            'cedula.unique' => $this->input('tipo_identificacion', $this->route('user')?->tipo_identificacion ?? 'cedula') === 'pasaporte' ? 'Ya existe una cuenta registrada con este pasaporte.' : 'Ya existe una cuenta registrada con esta cédula.',
+            'numero_celular.regex' => 'El celular debe contener exactamente 10 dígitos, sin espacios ni letras.',
         ];
     }
 }

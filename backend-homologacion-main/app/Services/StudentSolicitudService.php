@@ -7,6 +7,7 @@ use App\Models\EstadoDocumento;
 use App\Models\EstadoSolicitud;
 use App\Models\Solicitud;
 use App\Models\SolicitudDocumento;
+use App\Models\TramiteProceso;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,7 @@ class StudentSolicitudService
     {
         return DB::transaction(function () use ($student, $data, $actor): Solicitud {
             abort_unless($actor->hasRole('coordinador'), 403, 'Solo el coordinador puede registrar solicitudes.');
+            abort_unless($student->cuenta_activa, 409, 'Reactive la cuenta del estudiante antes de registrar otro proceso.');
             User::query()->whereKey($student->id)->lockForUpdate()->firstOrFail();
             $enrollment = $student->carrerasComoEstudiante()
                 ->where('coordinador_carrera_id', $data['coordinador_carrera_id'])->firstOrFail();
@@ -63,10 +65,23 @@ class StudentSolicitudService
             abort_if($requirements->isEmpty() || ! $requirements->contains('obligatorio', true), 409, 'No hay documentos requeridos configurados para esta carrera y trámite.');
 
             $background = $student->antecedentesAcademicos()->latest('id')->first();
+            $process = TramiteProceso::query()->with('tipoProceso')->findOrFail($data['tramite_proceso_id']);
+            $expectedOrigin = match ($process->tipoProceso->nombre) {
+                'otra_universidad' => 'externa',
+                'carreras_facultad' => 'interna',
+                default => null,
+            };
+            if ($expectedOrigin !== null && $background?->procedencia !== $expectedOrigin) {
+                throw ValidationException::withMessages(['procedencia' => $expectedOrigin === 'externa'
+                    ? 'La homologación desde otra institución requiere estudios de origen fuera de la UEB. Revise el trámite elegido.'
+                    : 'La homologación entre carreras de la UEB requiere estudios de origen en la UEB. Revise el trámite elegido.']);
+            }
             $solicitud = $student->solicitudesComoEstudiante()->create([
                 'coordinador_id' => $coordinator->id, 'carrera_id' => $assignment->carrera_id,
                 'tramite_proceso_id' => $data['tramite_proceso_id'],
                 'procedencia_estudios' => $background?->universidad_origen ?? ($data['procedencia_estudios'] ?? ''),
+                'carrera_origen' => $background?->carrera_origen,
+                'procedencia_origen' => $background?->procedencia,
             ]);
             $pendingDocument = EstadoDocumento::query()->where('nombre', 'pendiente')->firstOrFail();
             foreach ($requirements as $requirement) {

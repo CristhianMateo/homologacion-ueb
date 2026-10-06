@@ -4,10 +4,14 @@ namespace App\Http\Controllers\Api\Coordinator;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Coordinator\SaveStudentRequest;
+use App\Http\Requests\Api\Coordinator\StoreStudentSolicitudRequest;
 use App\Http\Requests\Api\Coordinator\StudentIndexRequest;
+use App\Http\Requests\Api\Coordinator\ValidateStudentIdentityRequest;
 use App\Http\Resources\Api\StudentResource;
+use App\Models\CoordinadorCarrera;
 use App\Services\CoordinatorAccessService;
 use App\Services\CoordinatorStudentService;
+use App\Services\StudentSolicitudService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,6 +19,21 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class StudentController extends Controller
 {
+    public function validateIdentity(ValidateStudentIdentityRequest $request): JsonResponse
+    {
+        return response()->json(['success' => true, 'message' => 'Los datos del estudiante están disponibles.']);
+    }
+
+    public function newSolicitud(StoreStudentSolicitudRequest $request, int $student, CoordinatorAccessService $access, StudentSolicitudService $service): JsonResponse
+    {
+        $record = $access->student($request->user(), $student);
+        $data = $request->validated();
+        $assignment = CoordinadorCarrera::query()->where('coordinador_id', $request->user()->id)->where('carrera_id', $data['carrera_id'])->firstOrFail();
+        $solicitud = $service->create($record, ['coordinador_carrera_id' => $assignment->id, 'tramite_proceso_id' => $data['tramite_proceso_id']], $request->user());
+
+        return response()->json(['success' => true, 'message' => 'Nuevo proceso registrado. Los procesos anteriores se conservan.', 'data' => ['id' => $solicitud->id]], 201);
+    }
+
     public function store(SaveStudentRequest $request, CoordinatorStudentService $service): JsonResponse
     {
         $student = $service->save($request->user(), $request->validated());
@@ -59,7 +78,9 @@ class StudentController extends Controller
             ->when(array_key_exists('cuenta_activa', $filters), fn (Builder $query) => $query->where('cuenta_activa', $filters['cuenta_activa']))
             ->when($filters['carrera'] ?? null, fn (Builder $query, int $careerId) => $query
                 ->whereHas('carrerasComoEstudiante.coordinadorCarrera', fn (Builder $assignment) => $assignment->where('carrera_id', $careerId)))
-            ->latest('id')->paginate($filters['per_page'] ?? 15)->withQueryString();
+            ->when($filters['procedencia'] ?? null, fn (Builder $query, string $provenance) => $query->whereHas('ultimoAntecedenteAcademico', fn (Builder $background) => $background->where('procedencia', $provenance)))
+            ->withCount(['solicitudesComoEstudiante as procesos_registrados_count', 'solicitudesComoEstudiante as procesos_finalizados_count' => fn (Builder $query) => $query->whereHas('ultimoHistorialEstado.estadoSolicitud', fn (Builder $state) => $state->whereIn('nombre', ['listo', 'terminado', 'rechazado']))])
+            ->orderBy($filters['sort'] ?? 'apellidos')->orderBy('nombres_completos')->orderBy('id')->paginate($filters['per_page'] ?? 15)->withQueryString();
 
         return StudentResource::collection($students)->additional(['success' => true]);
     }
@@ -68,6 +89,7 @@ class StudentController extends Controller
     {
         $record = $access->student($request->user(), $student);
         $coordinatorId = $request->user()->id;
+        $record->loadCount('solicitudesComoEstudiante as procesos_registrados_count');
         $record->load([
             'antecedentesAcademicos', 'carrerasComoEstudiante.modalidad',
             'carrerasComoEstudiante' => fn ($query) => $query->whereHas('coordinadorCarrera', fn ($assignment) => $assignment->where('coordinador_id', $coordinatorId)),

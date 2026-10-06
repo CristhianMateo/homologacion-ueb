@@ -20,7 +20,6 @@ const navByRole: Record<UserRole, NavItem[]> = {
     { path: '', label: 'Panel principal', icon: LayoutDashboard },
     { path: 'solicitudes', label: 'Mis solicitudes', icon: ClipboardCheck },
     { path: 'perfil', label: 'Mi perfil y antecedentes', icon: UserRound },
-    { path: 'notificaciones', label: 'Notificaciones', icon: Bell },
   ],
   coordinador: [
     { path: '', label: 'Panel principal', icon: LayoutDashboard },
@@ -32,16 +31,36 @@ const navByRole: Record<UserRole, NavItem[]> = {
   administrador: [
     { path: '', label: 'Panel principal', icon: LayoutDashboard },
     { path: 'usuarios', label: 'Usuarios', icon: Users },
-    { path: 'catalogos', label: 'Catálogos académicos', icon: BookOpen },
+    { path: 'requisitos', label: 'Requisitos por carrera', icon: ClipboardCheck },
+    { path: 'catalogos', label: 'Facultades y carreras', icon: BookOpen },
     { path: 'estudiantes', label: 'Estudiantes', icon: GraduationCap },
   ],
 }
 
 export function AppShell({ user, role, section, onLogout, children }: { user: ApiUser; role: UserRole; section: string; onLogout: () => void; children: ReactNode }) {
+  const RoleIcon = role === 'administrador' ? Users : role === 'coordinador' ? GraduationCap : UserRound
   const [menuOpen, setMenuOpen] = useState(false)
   const [unread, setUnread] = useState(0)
 
   useEffect(() => { setMenuOpen(false) }, [section])
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    const desktop = window.matchMedia('(min-width: 901px)')
+    const closeOnDesktop = () => { if (desktop.matches) setMenuOpen(false) }
+    window.addEventListener('keydown', closeOnEscape)
+    desktop.addEventListener('change', closeOnDesktop)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', closeOnEscape)
+      desktop.removeEventListener('change', closeOnDesktop)
+    }
+  }, [menuOpen])
 
   useEffect(() => {
     if (role !== 'estudiante') return
@@ -50,14 +69,13 @@ export function AppShell({ user, role, section, onLogout, children }: { user: Ap
 
   return (
     <main className="dashboard-shell">
-      <aside className={menuOpen ? 'sidebar open' : 'sidebar'}>
+      <aside id="workspace-menu" className={menuOpen ? 'sidebar open' : 'sidebar'} aria-label="Menú de la cuenta">
         <div className="sidebar-brand"><BrandMark /><button className="mobile-close" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú"><X size={20} /></button></div>
         <div className="workspace-label">ESPACIO DE TRABAJO</div>
         <nav>
           {navByRole[role].map(({ path, label, icon: Icon }) => (
-            <a key={path || 'home'} className={section === path ? 'nav-item active' : 'nav-item'} href={href(path)}>
+            <a key={path || 'home'} className={section === path ? 'nav-item active' : 'nav-item'} href={href(path)} onClick={() => setMenuOpen(false)}>
               <Icon size={18} /> {label}
-              {path === 'notificaciones' && unread > 0 && <b>{unread}</b>}
             </a>
           ))}
         </nav>
@@ -69,9 +87,9 @@ export function AppShell({ user, role, section, onLogout, children }: { user: Ap
       {menuOpen && <button className="sidebar-backdrop" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú" />}
       <section className="dashboard-main">
         <header className="dashboard-header">
-          <div className="header-title"><button className="menu-button" onClick={() => setMenuOpen(true)} aria-label="Abrir menú"><Menu size={21} /></button><div><p>{todayLabel()}</p><h1>{greeting()}, {firstName(user.nombres_completos)} <span>✦</span></h1></div></div>
+          <div className="header-title"><button className="menu-button" aria-expanded={menuOpen} aria-controls="workspace-menu" onClick={() => setMenuOpen(true)} aria-label="Abrir menú"><Menu size={21} /></button><div><p>{todayLabel()}</p><h1>{greeting()}, {firstName(user.nombres_completos)} <span>✦</span></h1></div></div>
           <div className="header-actions">
-            <span className={`role-chip role-${role}`}>{roleLabels[role]}</span>
+            <span className={`role-chip role-${role}`}><RoleIcon size={14} aria-hidden="true" />{roleLabels[role]}</span>
             {role === 'estudiante' && <a className="icon-button notification" href={href('notificaciones')} aria-label={unread ? `${unread} notificaciones sin leer` : 'Notificaciones'}><Bell size={19} />{unread > 0 && <i />}</a>}
             <div className="header-avatar">{initials(user.nombres_completos)}</div>
           </div>

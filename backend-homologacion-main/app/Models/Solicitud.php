@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['estudiante_id', 'coordinador_id', 'carrera_id', 'tramite_proceso_id', 'procedencia_estudios'])]
+#[Fillable(['estudiante_id', 'coordinador_id', 'carrera_id', 'tramite_proceso_id', 'procedencia_estudios', 'carrera_origen', 'procedencia_origen'])]
 class Solicitud extends Model
 {
     protected $table = 'solicitudes';

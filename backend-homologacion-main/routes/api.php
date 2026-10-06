@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\Admin\CatalogManagementController;
 use App\Http\Controllers\Api\Admin\CoordinatorCareerController;
 use App\Http\Controllers\Api\Admin\DashboardController;
 use App\Http\Controllers\Api\Admin\ReportController;
+use App\Http\Controllers\Api\Admin\RequirementTemplateController;
 use App\Http\Controllers\Api\Admin\ResolutionController;
 use App\Http\Controllers\Api\Admin\SolicitudController;
 use App\Http\Controllers\Api\Admin\StudentController;
@@ -26,7 +27,6 @@ use App\Http\Controllers\Api\Coordinator\SyllabusTopicController as CoordinatorS
 use App\Http\Controllers\Api\Coordinator\TechnicalReportController as CoordinatorTechnicalReportController;
 use App\Http\Controllers\Api\CredentialsController;
 use App\Http\Controllers\Api\PasswordController;
-use App\Http\Controllers\Api\RequirementExampleController;
 use App\Http\Controllers\Api\Student\AcademicBackgroundController;
 use App\Http\Controllers\Api\Student\CatalogController;
 use App\Http\Controllers\Api\Student\DocumentController;
@@ -62,7 +62,6 @@ Route::prefix('v1')->group(function (): void {
 
         Route::prefix('student')->name('student.')->middleware('role:estudiante')->group(function (): void {
             Route::get('/catalogo', CatalogController::class)->name('catalogo');
-            Route::get('/requirements/{requirement}/example', RequirementExampleController::class)->whereNumber('requirement')->name('requirements.example');
             Route::get('/solicitudes', [StudentSolicitudController::class, 'index'])->name('solicitudes.index');
             Route::post('/solicitudes', [StudentSolicitudController::class, 'store'])->middleware('throttle:20,1')->name('solicitudes.store');
             Route::get('/solicitudes/{solicitud}', [StudentSolicitudController::class, 'show'])->whereNumber('solicitud')->name('solicitudes.show');
@@ -82,6 +81,12 @@ Route::prefix('v1')->group(function (): void {
         });
 
         Route::prefix('admin')->name('admin.')->middleware('role:administrador')->group(function (): void {
+            Route::get('/requirement-templates', [RequirementTemplateController::class, 'index']);
+            Route::post('/requirement-templates', [RequirementTemplateController::class, 'store']);
+            Route::put('/requirement-templates/{template}', [RequirementTemplateController::class, 'update'])->whereNumber('template');
+            Route::delete('/requirement-templates/{template}', [RequirementTemplateController::class, 'destroy'])->whereNumber('template');
+            Route::post('/requirement-templates/prepare', [RequirementTemplateController::class, 'prepare'])->middleware('throttle:20,1');
+            Route::post('/requirement-templates/assign', [RequirementTemplateController::class, 'assign'])->middleware('throttle:20,1');
             Route::get('/catalogs', [CatalogManagementController::class, 'index']);
             Route::get('/catalogs/{catalog}/{entry}', [CatalogManagementController::class, 'show'])->whereNumber('entry');
             Route::post('/catalogs/{catalog}', [CatalogManagementController::class, 'store']);
@@ -114,11 +119,13 @@ Route::prefix('v1')->group(function (): void {
         Route::prefix('coordinator')->name('coordinator.')->middleware('role:coordinador')->group(function (): void {
             Route::get('/catalogo', CoordinatorCatalogController::class)->name('catalogo');
             Route::get('/requirements', [CoordinatorRequirementController::class, 'index'])->name('requirements.index');
-            Route::get('/requirements/{requirement}/example', RequirementExampleController::class)->whereNumber('requirement')->name('requirements.example');
             Route::post('/requirements', [CoordinatorRequirementController::class, 'store'])->name('requirements.store');
             Route::put('/requirements/{requirement}', [CoordinatorRequirementController::class, 'update'])->whereNumber('requirement')->name('requirements.update');
             Route::delete('/requirements/{requirement}', [CoordinatorRequirementController::class, 'destroy'])->whereNumber('requirement')->name('requirements.destroy');
+            Route::post('/students/validate', [CoordinatorStudentController::class, 'validateIdentity'])->middleware('throttle:30,1');
+            Route::post('/students/{student}/validate', [CoordinatorStudentController::class, 'validateIdentity'])->whereNumber('student')->middleware('throttle:30,1');
             Route::post('/students', [CoordinatorStudentController::class, 'store'])->middleware('throttle:20,1');
+            Route::post('/students/{student}/solicitudes', [CoordinatorStudentController::class, 'newSolicitud'])->whereNumber('student')->middleware('throttle:20,1');
             Route::post('/students/{student}/credentials', [CredentialsController::class, 'resendStudent'])->whereNumber('student')->middleware('throttle:5,1');
             Route::put('/students/{student}', [CoordinatorStudentController::class, 'update'])->whereNumber('student');
             Route::delete('/students/{student}', [CoordinatorStudentController::class, 'destroy'])->whereNumber('student');
@@ -148,7 +155,7 @@ Route::prefix('v1')->group(function (): void {
             Route::put('/syllabus-topics/{tema}', [CoordinatorSyllabusTopicController::class, 'update'])->whereNumber('tema')->name('syllabus.update');
 
             Route::get('/solicitudes/{solicitud}/comparisons', [CoordinatorComparisonController::class, 'index'])->whereNumber('solicitud')->name('solicitudes.comparisons.index');
-            Route::post('/solicitudes/{solicitud}/compare-curricula', [CoordinatorComparisonController::class, 'automatic'])->whereNumber('solicitud')->middleware('throttle:10,1')->name('solicitudes.comparisons.automatic');
+            Route::post('/solicitudes/{solicitud}/compare-curricula', [CoordinatorComparisonController::class, 'finalize'])->whereNumber('solicitud')->middleware('throttle:10,1')->name('solicitudes.comparisons.finalize');
             Route::post('/solicitudes/{solicitud}/comparisons', [CoordinatorComparisonController::class, 'store'])->whereNumber('solicitud')->name('solicitudes.comparisons.store');
             Route::put('/comparisons/{comparacion}', [CoordinatorComparisonController::class, 'update'])->whereNumber('comparacion')->name('comparisons.update');
             Route::delete('/comparisons/{comparacion}', [CoordinatorComparisonController::class, 'destroy'])->whereNumber('comparacion')->name('comparisons.destroy');

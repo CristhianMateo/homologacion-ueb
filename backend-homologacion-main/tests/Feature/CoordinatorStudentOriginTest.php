@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\AntecedenteAcademico;
 use App\Models\Carrera;
+use App\Models\DocumentoRequeridoProceso;
 use App\Models\Facultad;
 use App\Models\Modalidad;
+use App\Models\TramiteProceso;
 use App\Models\User;
 use App\Notifications\TemporaryPasswordNotification;
 use Illuminate\Support\Facades\Notification;
@@ -13,6 +15,78 @@ use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
 class CoordinatorStudentOriginTest extends CoordinatorWorkflowTestCase
 {
+    public function test_procedure_and_origin_must_match_before_creating_student_and_request(): void
+    {
+        Notification::fake();
+        $context = $this->scenario();
+        $payload = $this->payload($context);
+        $external = TramiteProceso::query()->whereHas('tipoProceso', fn ($query) => $query->where('nombre', 'otra_universidad'))->firstOrFail();
+        $internal = TramiteProceso::query()->whereHas('tipoProceso', fn ($query) => $query->where('nombre', 'carreras_facultad'))->firstOrFail();
+        foreach ([$external, $internal] as $process) {
+            DocumentoRequeridoProceso::query()->create(['tramite_proceso_id' => $process->id, 'carrera_id' => $context['career']->id, 'nombre_documento' => 'Certificado', 'obligatorio' => true, 'activo' => true]);
+        }
+        $url = '/api/v1/coordinator/students';
+        $this->postJson($url, [...$payload, 'tramite_proceso_id' => $external->id, 'procedencia' => 'interna', 'carrera_origen_id' => $context['otherCareer']->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('procedencia');
+        $this->postJson($url, [...$payload, 'tramite_proceso_id' => $internal->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('procedencia');
+        $this->assertDatabaseMissing('users', ['email' => $payload['email']]);
+        $this->postJson($url, [...$payload, 'tramite_proceso_id' => $external->id])->assertCreated()
+            ->assertJsonPath('data.antecedentes_academicos.0.procedencia', 'externa');
+        $this->postJson($url, [...$payload, 'email' => 'internal-match@example.test', 'tipo_identificacion' => 'pasaporte', 'cedula' => 'MATCH123', 'tramite_proceso_id' => $internal->id, 'procedencia' => 'interna', 'carrera_origen_id' => $context['career']->id])->assertCreated()
+            ->assertJsonPath('data.antecedentes_academicos.0.procedencia', 'interna');
+    }
+
+    public function test_coordinator_cannot_declare_a_previous_process(): void
+    {
+        $context = $this->scenario();
+        $payload = $this->payload($context);
+        $this->postJson('/api/v1/coordinator/students', [...$payload, 'tiene_proceso_previo' => true, 'detalle_proceso_previo' => 'Inventado'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['tiene_proceso_previo', 'detalle_proceso_previo']);
+        $this->assertDatabaseMissing('users', ['email' => $payload['email']]);
+    }
+
+    public function test_data_step_validates_duplicates_without_creating_a_student(): void
+    {
+        $context = $this->scenario();
+        $payload = [...$this->payload($context), 'nombres' => 'Laura', 'apellidos' => 'Torres'];
+        $count = User::query()->count();
+        $url = '/api/v1/coordinator/students/validate';
+        $this->postJson($url, $payload)->assertOk();
+        $this->assertSame($count, User::query()->count());
+        $this->postJson($url, [...$payload, 'email' => $context['student']->email, 'cedula' => $context['student']->cedula, 'tipo_identificacion' => $context['student']->tipo_identificacion])
+            ->assertUnprocessable()->assertJsonValidationErrors(['email', 'cedula']);
+        $this->postJson($url, [...$payload, 'cedula' => '123', 'numero_celular' => 'abc'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['cedula', 'numero_celular']);
+        $this->asUser($context['student']);
+        $this->postJson($url, $payload)->assertForbidden();
+    }
+
+    public function test_data_step_edit_ignores_own_account_but_not_another_account(): void
+    {
+        $context = $this->scenario();
+        $student = $context['student'];
+        $payload = [...$this->payload($context), 'nombres' => 'Laura', 'apellidos' => 'Torres', 'email' => $student->email, 'cedula' => $student->cedula, 'tipo_identificacion' => $student->tipo_identificacion ?? 'pasaporte'];
+        $url = '/api/v1/coordinator/students/'.$student->id.'/validate';
+        $this->postJson($url, $payload)->assertOk();
+        $this->postJson($url, [...$payload, 'email' => $context['otherStudent']->email])->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->asUser($context['otherCoordinator']);
+        $this->postJson($url, $payload)->assertNotFound();
+    }
+
+    public function test_coordinator_saves_student_names_separately(): void
+    {
+        Notification::fake();
+        $context = $this->scenario();
+        $payload = [...$this->payload($context), 'nombres' => 'Laura Isabel', 'apellidos' => 'Torres Vega'];
+        unset($payload['nombres_completos']);
+        $id = $this->postJson('/api/v1/coordinator/students', $payload)->assertCreated()
+            ->assertJsonPath('data.nombres', 'Laura Isabel')->assertJsonPath('data.apellidos', 'Torres Vega')
+            ->assertJsonPath('data.nombres_completos', 'Laura Isabel Torres Vega')->json('data.id');
+        $this->assertDatabaseHas('users', ['id' => $id, 'nombres' => 'Laura Isabel', 'apellidos' => 'Torres Vega']);
+        Notification::assertSentTo(User::findOrFail($id), TemporaryPasswordNotification::class);
+    }
+
     public function test_internal_origin_uses_ueb_catalog_and_institution_even_from_another_coordination(): void
     {
         Notification::fake();
@@ -46,12 +120,15 @@ class CoordinatorStudentOriginTest extends CoordinatorWorkflowTestCase
         Notification::assertSentTo(User::findOrFail($id), TemporaryPasswordNotification::class);
     }
 
-    public function test_internal_origin_rejects_same_career_and_inactive_offer_without_creating_account(): void
+    public function test_internal_origin_accepts_same_career_and_rejects_inactive_offer(): void
     {
         $context = $this->scenario();
         $payload = [...$this->payload($context), 'procedencia' => 'interna'];
         $this->postJson('/api/v1/coordinator/students', [...$payload, 'carrera_origen_id' => $context['career']->id])
-            ->assertUnprocessable()->assertJsonValidationErrors('carrera_origen_id');
+            ->assertCreated()->assertJsonPath('data.antecedentes_academicos.0.carrera_origen_id', $context['career']->id);
+        $payload['email'] = 'otra.cuenta@example.test';
+        $payload['cedula'] = '0102030400';
+        $payload['tipo_identificacion'] = 'pasaporte';
         $context['otherCareer']->update(['activa' => false]);
         $this->postJson('/api/v1/coordinator/students', [...$payload, 'carrera_origen_id' => $context['otherCareer']->id])
             ->assertUnprocessable()->assertJsonValidationErrors('carrera_origen_id');
@@ -106,7 +183,7 @@ class CoordinatorStudentOriginTest extends CoordinatorWorkflowTestCase
             'carrera_origen' => 'Software', 'tipo_institucion' => 'publica', 'periodo_cursado' => $payload['periodo_cursado'],
         ]);
         $payload = [...$payload, 'nombres_completos' => $student->nombres_completos,
-            'tipo_identificacion' => $student->tipo_identificacion ?? 'cedula', 'cedula' => $student->cedula,
+            'tipo_identificacion' => $student->tipo_identificacion ?? 'pasaporte' ?? 'cedula', 'cedula' => $student->cedula,
             'email' => $student->email, 'numero_celular' => '0991234567',
         ];
         $this->putJson('/api/v1/coordinator/students/'.$student->id, [...$payload, 'universidad_origen' => 'Otra universidad', 'nombres_completos' => 'No guardar'])

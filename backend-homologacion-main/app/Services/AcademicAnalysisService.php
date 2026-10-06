@@ -8,8 +8,8 @@ use App\Models\MallaCurricular;
 use App\Models\ResultadoSolicitud;
 use App\Models\Solicitud;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class AcademicAnalysisService
 {
@@ -24,7 +24,8 @@ class AcademicAnalysisService
         return DB::transaction(function () use ($coordinator, $solicitud, $data): ComparacionAsignatura {
             $locked = $this->access->solicitud($coordinator, $solicitud->id, true);
             abort_unless($this->workflow->currentState($locked) === 'en_proceso', 409, 'La solicitud no está en etapa de análisis académico.');
-            [$origin, $destination] = $this->validatedSubjects($locked, $data['asignatura_origen_id'], $data['asignatura_destino_id']);
+            [$origins, $destination] = $this->validatedGroup($locked, $data);
+            $origin = $origins->first();
             abort_if($locked->comparacionesAsignaturas()->where([
                 'asignatura_origen_id' => $origin->id,
                 'asignatura_destino_id' => $destination->id,
@@ -36,10 +37,11 @@ class AcademicAnalysisService
                 'porcentaje_coincidencia' => $data['porcentaje_coincidencia'],
                 'observacion' => $data['observacion'] ?? null,
             ]);
+            $comparison->asignaturasOrigen()->sync($origins->modelKeys());
             $this->recalculate($locked, $coordinator);
 
             return $comparison;
-        })->load(['asignaturaOrigen.mallaCurricular', 'asignaturaDestino.mallaCurricular']);
+        })->load(['asignaturaOrigen.mallaCurricular', 'asignaturasOrigen.mallaCurricular', 'asignaturaDestino.mallaCurricular']);
     }
 
     /** @param array{asignatura_origen_id: int, asignatura_destino_id: int, porcentaje_coincidencia: float|int|string, observacion?: string|null} $data */
@@ -49,17 +51,18 @@ class AcademicAnalysisService
             $comparison = $this->access->comparison($coordinator, $id);
             $solicitud = $this->access->solicitud($coordinator, $comparison->solicitud_id, true);
             abort_unless($this->workflow->currentState($solicitud) === 'en_proceso', 409, 'La solicitud no está en etapa de análisis académico.');
-            $this->validatedSubjects($solicitud, $data['asignatura_origen_id'], $data['asignatura_destino_id']);
-            abort_if($solicitud->comparacionesAsignaturas()
-                ->where('asignatura_origen_id', $data['asignatura_origen_id'])
-                ->where('asignatura_destino_id', $data['asignatura_destino_id'])
-                ->where('id', '!=', $comparison->id)
-                ->exists(), 409, 'La comparación ya está registrada.');
-            $comparison->update($data);
+            [$origins, $destination] = $this->validatedGroup($solicitud, $data, $comparison->id);
+            $comparison->update([
+                'asignatura_origen_id' => $origins->first()->id,
+                'asignatura_destino_id' => $destination->id,
+                'porcentaje_coincidencia' => $data['porcentaje_coincidencia'],
+                'observacion' => $data['observacion'] ?? null,
+            ]);
+            $comparison->asignaturasOrigen()->sync($origins->modelKeys());
             $this->recalculate($solicitud, $coordinator);
 
             return $comparison;
-        })->load(['asignaturaOrigen.mallaCurricular', 'asignaturaDestino.mallaCurricular']);
+        })->load(['asignaturaOrigen.mallaCurricular', 'asignaturasOrigen.mallaCurricular', 'asignaturaDestino.mallaCurricular']);
     }
 
     /** @param array{conclusion_general?: string, total_creditos_reconocidos?: int} $data Datos antiguos ignorados; el resultado se calcula en el servidor. */
@@ -72,7 +75,7 @@ class AcademicAnalysisService
             abort_unless($locked->comparacionesAsignaturas()->exists(), 409, 'Debe registrar al menos una comparación académica.');
             // El cliente no decide ni la conclusión ni los créditos.
             $result = $this->recalculate($locked, $coordinator);
-            $this->workflow->transition($locked, 'revisado', $coordinator, 'Comparación académica completada. Créditos y resultado calculados automáticamente.');
+            $this->workflow->transition($locked, 'revisado', $coordinator, 'Equivalencias revisadas manualmente. Créditos y cobertura calculados con las materias seleccionadas.');
 
             return $result;
         });
@@ -92,31 +95,9 @@ class AcademicAnalysisService
             $originSubjects = $origin->asignaturas()->orderBy('id')->lockForUpdate()->get();
             $destinationSubjects = $destination->asignaturas()->orderBy('id')->lockForUpdate()->get();
             abort_if($originSubjects->isEmpty() || $destinationSubjects->isEmpty() || $destinationSubjects->sum('numero_creditos') <= 0, 422, 'Las mallas deben tener asignaturas y la de destino debe tener créditos positivos.');
-            $candidates = [];
-            foreach ($originSubjects as $source) {
-                foreach ($destinationSubjects as $target) {
-                    $score = $this->similarity($source->nombre_asignatura, $target->nombre_asignatura);
-                    if ($score >= config('homologacion.coincidencia_minima')) {
-                        $candidates[] = ['origin' => $source->id, 'destination' => $target->id, 'score' => $score];
-                    }
-                }
-            }
-            usort($candidates, fn (array $a, array $b): int => ($b['score'] <=> $a['score']) ?: ($a['origin'] <=> $b['origin']) ?: ($a['destination'] <=> $b['destination']));
-            $locked->comparacionesAsignaturas()->delete();
-            $usedOrigins = $usedDestinations = [];
-            foreach ($candidates as $candidate) {
-                // Emparejamiento uno a uno: evita reconocer dos veces una asignatura.
-                if (isset($usedOrigins[$candidate['origin']]) || isset($usedDestinations[$candidate['destination']])) {
-                    continue;
-                }
-                $locked->comparacionesAsignaturas()->create([
-                    'asignatura_origen_id' => $candidate['origin'], 'asignatura_destino_id' => $candidate['destination'],
-                    'porcentaje_coincidencia' => $candidate['score'], 'observacion' => 'Coincidencia automática por nombre normalizado.',
-                ]);
-                $usedOrigins[$candidate['origin']] = $usedDestinations[$candidate['destination']] = true;
-            }
+            abort_unless($locked->comparacionesAsignaturas()->exists() || filled($data['observacion'] ?? null), 422, 'Registre equivalencias manuales o indique por qué no existen equivalencias antes de finalizar.');
             $result = $this->recalculate($locked, $coordinator, $origin, $destination, $data['observacion'] ?? null);
-            $this->workflow->transition($locked, 'revisado', $coordinator, 'Comparación de mallas completada automáticamente: '.$result->total_creditos_reconocidos.' créditos reconocidos; cobertura '.$result->porcentaje_cobertura.'%.');
+            $this->workflow->transition($locked, 'revisado', $coordinator, 'Comparación manual de mallas completada: '.$result->total_creditos_reconocidos.' créditos reconocidos; cobertura '.$result->porcentaje_cobertura.'%.');
 
             return $result;
         });
@@ -125,7 +106,7 @@ class AcademicAnalysisService
     /** Recalcula el borrador con créditos de destino únicos; conserva una instantánea auditable. */
     public function recalculate(Solicitud $solicitud, User $coordinator, ?MallaCurricular $origin = null, ?MallaCurricular $destination = null, ?string $observation = null): ResultadoSolicitud
     {
-        $comparisons = $solicitud->comparacionesAsignaturas()->with(['asignaturaOrigen', 'asignaturaDestino'])->orderByDesc('porcentaje_coincidencia')->orderBy('id')->get();
+        $comparisons = $solicitud->comparacionesAsignaturas()->with(['asignaturaOrigen.mallaCurricular', 'asignaturasOrigen.mallaCurricular', 'asignaturaDestino.mallaCurricular'])->orderByDesc('porcentaje_coincidencia')->orderBy('id')->get();
         $origin ??= $comparisons->first()?->asignaturaOrigen->mallaCurricular;
         $destination ??= $comparisons->first()?->asignaturaDestino->mallaCurricular;
         $existing = $solicitud->resultado()->first();
@@ -140,11 +121,14 @@ class AcademicAnalysisService
         abort_unless($total > 0, 422, 'La malla de destino debe tener créditos positivos.');
         $usedOrigins = $recognized = [];
         foreach ($comparisons as $comparison) {
-            if ((float) $comparison->porcentaje_coincidencia < config('homologacion.coincidencia_minima') || isset($usedOrigins[$comparison->asignatura_origen_id]) || isset($recognized[$comparison->asignatura_destino_id])) {
+            $sources = $comparison->asignaturasOrigen->isNotEmpty() ? $comparison->asignaturasOrigen : collect([$comparison->asignaturaOrigen]);
+            if ($sources->sum('numero_creditos') < $comparison->asignaturaDestino->numero_creditos || $sources->contains(fn ($subject) => isset($usedOrigins[$subject->id])) || (float) $comparison->porcentaje_coincidencia < config('homologacion.coincidencia_minima') || isset($usedOrigins[$comparison->asignatura_origen_id]) || isset($recognized[$comparison->asignatura_destino_id])) {
                 continue;
             }
             $recognized[$comparison->asignatura_destino_id] = $comparison;
-            $usedOrigins[$comparison->asignatura_origen_id] = true;
+            foreach ($sources as $source) {
+                $usedOrigins[$source->id] = true;
+            }
         }
         $credits = (int) $subjects->whereIn('id', array_keys($recognized))->sum('numero_creditos');
         $coverage = 100 * $credits / $total;
@@ -156,14 +140,14 @@ class AcademicAnalysisService
             'total_creditos_reconocidos' => $credits, 'total_creditos_destino' => $total,
             'porcentaje_cobertura' => round($coverage, 2), 'conclusion_general' => $conclusion, 'observacion' => $observation ?? $existing?->observacion,
             'criterios_aplicados' => [
-                ...config('homologacion'), 'metodo' => 'Nombre normalizado y similitud; emparejamiento único por mejor coincidencia.',
+                ...config('homologacion'), 'metodo' => 'Equivalencias seleccionadas manualmente por el coordinador; suma de créditos de origen y destino reconocido una sola vez.',
                 'malla_origen' => $origin->nombre, 'malla_destino' => $destination->nombre,
                 'asignaturas' => $subjects->map(function ($subject) use ($recognized): array {
                     $comparison = $recognized[$subject->id] ?? null;
 
                     return ['destino' => $subject->codigo_asignatura.' · '.$subject->nombre_asignatura, 'creditos_destino' => $subject->numero_creditos,
-                        'origen' => $comparison ? $comparison->asignaturaOrigen->codigo_asignatura.' · '.$comparison->asignaturaOrigen->nombre_asignatura : 'Sin equivalencia',
-                        'creditos_origen' => $comparison?->asignaturaOrigen->numero_creditos ?? 0,
+                        'origen' => $comparison ? ($comparison->asignaturasOrigen->isNotEmpty() ? $comparison->asignaturasOrigen : collect([$comparison->asignaturaOrigen]))->map(fn ($source) => $source->codigo_asignatura.' · '.$source->nombre_asignatura)->implode(' + ') : 'Sin equivalencia',
+                        'creditos_origen' => $comparison ? ($comparison->asignaturasOrigen->isNotEmpty() ? $comparison->asignaturasOrigen->sum('numero_creditos') : $comparison->asignaturaOrigen->numero_creditos) : 0,
                         'coincidencia' => $comparison ? (float) $comparison->porcentaje_coincidencia : 0,
                         'creditos_reconocidos' => $comparison ? $subject->numero_creditos : 0];
                 })->all(),
@@ -171,26 +155,22 @@ class AcademicAnalysisService
         ]);
     }
 
-    private function similarity(string $origin, string $destination): float
+    /** @return array{Collection<int, AsignaturaCredito>, AsignaturaCredito} */
+    private function validatedGroup(Solicitud $solicitud, array $data, ?int $excluded = null): array
     {
-        $normalize = fn (string $text): string => trim(preg_replace('/[^a-z0-9]+/', ' ', Str::lower(Str::ascii($text))));
-        $a = $normalize($origin);
-        $b = $normalize($destination);
-        if ($a === '' || $b === '') {
-            return 0;
+        $ids = $data['asignaturas_origen_ids'] ?? [$data['asignatura_origen_id']];
+        $origins = AsignaturaCredito::query()->with('mallaCurricular')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+        abort_unless($origins->count() === count($ids), 422, 'Seleccione materias de origen existentes y sin repetir.');
+        $destination = null;
+        foreach ($origins as $origin) {
+            [, $destination] = $this->validatedSubjects($solicitud, $origin->id, $data['asignatura_destino_id']);
         }
-        if ($a === $b) {
-            return 100;
-        }
-        // Niveles distintos (Matemática I / II o 1 / 2) no son una equivalencia automática.
-        preg_match_all('/\b(?:[0-9]+|i{1,3}|iv|v|vi{1,3}|ix|x)\b/', $a, $originLevels);
-        preg_match_all('/\b(?:[0-9]+|i{1,3}|iv|v|vi{1,3}|ix|x)\b/', $b, $destinationLevels);
-        if ($originLevels[0] !== $destinationLevels[0]) {
-            return 0;
-        }
-        similar_text($a, $b, $percentage);
+        abort_unless($origins->pluck('malla_curricular_id')->unique()->count() === 1, 422, 'Las materias de origen deben pertenecer a la misma malla del estudiante.');
+        $others = $solicitud->comparacionesAsignaturas()->when($excluded, fn ($query) => $query->where('id', '!=', $excluded));
+        abort_if((clone $others)->where('asignatura_destino_id', $destination->id)->exists(), 409, 'Esta materia de destino ya tiene una equivalencia. Edite la equivalencia existente.');
+        abort_if((clone $others)->where(fn ($query) => $query->whereIn('asignatura_origen_id', $ids)->orWhereHas('asignaturasOrigen', fn ($sources) => $sources->whereIn('asignaturas_creditos.id', $ids)))->exists(), 409, 'Una materia de origen ya está utilizada en otra equivalencia. No puede reconocer sus créditos dos veces.');
 
-        return round($percentage, 2);
+        return [$origins, $destination];
     }
 
     /** @return array{AsignaturaCredito, AsignaturaCredito} */
@@ -202,6 +182,8 @@ class AcademicAnalysisService
         abort_unless($origin->mallaCurricular->tipo === 'origen' && $origin->mallaCurricular->estudiante_id === $solicitud->estudiante_id, 422, 'La asignatura de origen no corresponde al estudiante de la solicitud.');
         abort_unless($destination->mallaCurricular->tipo === 'institucional', 422, 'La asignatura de destino debe pertenecer a una malla institucional.');
         abort_unless($destination->mallaCurricular->carrera_id === $solicitud->carrera_id, 403, 'La asignatura de destino no corresponde a la carrera autorizada.');
+
+        abort_unless($origin->mallaCurricular->activa && $destination->mallaCurricular->activa, 422, 'Las mallas de origen y destino deben estar activas.');
 
         return [$origin, $destination];
     }

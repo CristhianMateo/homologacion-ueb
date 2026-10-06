@@ -51,6 +51,11 @@ class AutomaticAcademicWorkflowTest extends CoordinatorWorkflowTestCase
                 'carrera_id' => $c['career']->id, 'modalidad_id' => $modality->id, 'tramite_proceso_id' => $process->id,
                 'procedencia' => 'externa', 'universidad_origen' => 'Universidad de Cuenca', 'carrera_origen' => 'Sistemas',
                 'tipo_institucion' => 'publica', 'periodo_cursado' => 'Primer ciclo / semestre'];
+            if ($process->tipoProceso->nombre === 'carreras_facultad') {
+                $payload['procedencia'] = 'interna';
+                $payload['carrera_origen_id'] = $c['career']->id;
+                $payload['universidad_origen'] = 'Universidad Estatal de Bolívar';
+            }
             $id = $this->postJson('/api/v1/coordinator/students', $payload)->assertCreated()->json('data.id');
             $student = User::findOrFail($id);
             $request = $student->solicitudesComoEstudiante()->sole();
@@ -103,14 +108,15 @@ class AutomaticAcademicWorkflowTest extends CoordinatorWorkflowTestCase
     }
 
     #[DataProvider('coverageCases')]
-    public function test_automatic_matching_calculates_credits_coverage_and_outcome(int $matches, int $destinationCount, string $conclusion, int $credits): void
+    public function test_manual_comparisons_calculate_credits_coverage_and_outcome(int $matches, int $destinationCount, string $conclusion, int $credits): void
     {
         $c = $this->scenario();
         $document = $c['solicitud']->documentos()->firstOrFail();
         $this->patchJson('/api/v1/coordinator/documents/'.$document->id.'/review', ['estado' => 'aprobado'])->assertOk();
         [$origin, $destination] = $this->curricula($c, $matches, $destinationCount);
         $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id;
-        $this->postJson($url.'/compare-curricula', ['malla_origen_id' => $origin->id, 'malla_destino_id' => $destination->id, 'conclusion_general' => 'total', 'total_creditos_reconocidos' => 999])
+        $this->registerManual($c, $origin, $destination, $matches);
+        $this->postJson($url.'/compare-curricula', ['malla_origen_id' => $origin->id, 'malla_destino_id' => $destination->id, 'conclusion_general' => 'total', 'total_creditos_reconocidos' => 999, 'observacion' => 'Revisión manual: materias sin equivalencia registradas.'])
             ->assertCreated()->assertJsonPath('data.conclusion_general', $conclusion)
             ->assertJsonPath('data.total_creditos_reconocidos', $credits)->assertJsonPath('data.total_creditos_destino', $destinationCount * 4);
         $request = $c['solicitud']->fresh();
@@ -146,7 +152,7 @@ class AutomaticAcademicWorkflowTest extends CoordinatorWorkflowTestCase
         return [[0, 3, 'rechazada', 0], [1, 4, 'rechazada', 4], [3, 10, 'parcial', 12], [2, 3, 'parcial', 8], [3, 3, 'total', 12]];
     }
 
-    public function test_matching_is_one_to_one_and_uses_normalized_names_without_accent_or_case_dependency(): void
+    public function test_manual_matching_does_not_duplicate_destination_with_same_name(): void
     {
         $c = $this->scenario();
         $this->patchJson('/api/v1/coordinator/documents/'.$c['solicitud']->documentos()->first()->id.'/review', ['estado' => 'aprobado'])->assertOk();
@@ -154,6 +160,7 @@ class AutomaticAcademicWorkflowTest extends CoordinatorWorkflowTestCase
         $origin->asignaturas()->first()->update(['nombre_asignatura' => 'ÁLGEBRA   LINEAL', 'numero_creditos' => 9]);
         $destination->asignaturas()->first()->update(['nombre_asignatura' => 'Algebra lineal']);
         $destination->asignaturas()->create(['codigo_asignatura' => 'DUP', 'nombre_asignatura' => 'Algebra lineal', 'numero_creditos' => 4, 'nivel_ciclo' => 'primero']);
+        $this->registerManual($c, $origin, $destination, 1);
         $this->postJson('/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/compare-curricula', ['malla_origen_id' => $origin->id, 'malla_destino_id' => $destination->id])
             ->assertCreated()->assertJsonPath('data.total_creditos_reconocidos', 4)->assertJsonPath('data.porcentaje_cobertura', 50)->assertJsonPath('data.conclusion_general', 'parcial');
         $this->assertSame(1, $c['solicitud']->comparacionesAsignaturas()->count());
@@ -178,15 +185,17 @@ class AutomaticAcademicWorkflowTest extends CoordinatorWorkflowTestCase
         $this->withToken('invalid')->postJson($url, $payload)->assertUnauthorized();
     }
 
-    public function test_similar_names_with_different_course_levels_are_not_recognized(): void
+    public function test_manual_finalization_without_equivalences_requires_a_reason(): void
     {
         $c = $this->scenario();
         $this->patchJson('/api/v1/coordinator/documents/'.$c['solicitud']->documentos()->first()->id.'/review', ['estado' => 'aprobado'])->assertOk();
         [$origin, $destination] = $this->curricula($c, 1, 1);
         $origin->asignaturas()->first()->update(['nombre_asignatura' => 'Matemática I']);
         $destination->asignaturas()->first()->update(['nombre_asignatura' => 'Matemática II']);
+        $this->postJson('/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/compare-curricula', ['malla_origen_id' => $origin->id, 'malla_destino_id' => $destination->id])->assertUnprocessable();
         $this->postJson('/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/compare-curricula', ['malla_origen_id' => $origin->id, 'malla_destino_id' => $destination->id])
-            ->assertCreated()->assertJsonPath('data.conclusion_general', 'rechazada')->assertJsonPath('data.total_creditos_reconocidos', 0);
+            ->assertUnprocessable();
+        $this->postJson('/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/compare-curricula', ['malla_origen_id' => $origin->id, 'malla_destino_id' => $destination->id, 'observacion' => 'No existen contenidos equivalentes.'])->assertCreated()->assertJsonPath('data.total_creditos_reconocidos', 0);
         $this->assertSame(0, $c['solicitud']->comparacionesAsignaturas()->count());
     }
 
@@ -195,6 +204,7 @@ class AutomaticAcademicWorkflowTest extends CoordinatorWorkflowTestCase
         $c = $this->scenario();
         $this->patchJson('/api/v1/coordinator/documents/'.$c['solicitud']->documentos()->first()->id.'/review', ['estado' => 'aprobado'])->assertOk();
         [$origin, $destination] = $this->curricula($c, 1, 2);
+        $this->registerManual($c, $origin, $destination, 1);
         config(['homologacion.cobertura_parcial_minima' => 60]);
         $this->postJson('/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/compare-curricula', ['malla_origen_id' => $origin->id, 'malla_destino_id' => $destination->id])
             ->assertCreated()->assertJsonPath('data.conclusion_general', 'rechazada')
@@ -209,6 +219,18 @@ class AutomaticAcademicWorkflowTest extends CoordinatorWorkflowTestCase
         $pdf = Storage::disk('local')->get($result->ruta_informe_tecnico);
         $this->assertStringContainsString('60%', $pdf);
         $this->assertStringContainsString('RECHAZADO', $pdf);
+    }
+
+    private function registerManual(array $context, MallaCurricular $origin, MallaCurricular $destination, int $count): void
+    {
+        $sources = $origin->asignaturas()->orderBy('id')->get();
+        $targets = $destination->asignaturas()->orderBy('id')->get();
+        for ($index = 0; $index < $count; $index++) {
+            $this->postJson('/api/v1/coordinator/solicitudes/'.$context['solicitud']->id.'/comparisons', [
+                'asignatura_origen_id' => $sources[$index]->id, 'asignatura_destino_id' => $targets[$index]->id,
+                'porcentaje_coincidencia' => 100, 'observacion' => 'Contenidos revisados manualmente.',
+            ])->assertCreated();
+        }
     }
 
     /** @return array{MallaCurricular, MallaCurricular} */

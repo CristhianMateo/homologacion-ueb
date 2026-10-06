@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['tramite_proceso_id', 'carrera_id', 'nombre_documento', 'descripcion', 'ruta_ejemplo', 'activo', 'obligatorio'])]
+#[Fillable(['origen_configuracion', 'tramite_proceso_id', 'carrera_id', 'nombre_documento', 'descripcion', 'ruta_ejemplo', 'activo', 'obligatorio'])]
 class DocumentoRequeridoProceso extends Model
 {
     protected function casts(): array

@@ -86,7 +86,7 @@ class WorkflowResolutionTest extends CoordinatorWorkflowTestCase
         $history = $context['solicitud']->fresh()->ultimoHistorialEstado;
         $this->assertSame('revisado', $history->estadoSolicitud->nombre);
         $this->assertSame($context['coordinator']->id, $history->usuario_responsable_id);
-        $this->assertStringContainsString('calculados automáticamente', $history->observacion);
+        $this->assertStringContainsString('revisadas manualmente', $history->observacion);
         $this->assertSame('rechazada', $context['solicitud']->fresh()->resultado->conclusion_general);
         $this->assertSame('en_proceso', $history->etapa_origen);
     }

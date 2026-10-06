@@ -20,11 +20,15 @@ class StudentResource extends JsonResource
         return [
             'id' => $this->resource->getKey(),
             'nombres_completos' => $this->resource->nombres_completos,
+            'nombres' => $this->resource->nombres,
+            'apellidos' => $this->resource->apellidos,
             'tipo_identificacion' => $this->resource->tipo_identificacion,
             'cedula' => $this->resource->cedula,
             'email' => $this->resource->email,
             'numero_celular' => $this->resource->numero_celular,
             'cuenta_activa' => $this->resource->cuenta_activa,
+            'tiene_proceso_previo' => (bool) $this->resource->tiene_proceso_previo,
+            'detalle_proceso_previo' => $this->resource->detalle_proceso_previo,
             'creador_id' => $this->resource->creador_id,
             'antecedentes_academicos' => $this->whenLoaded('antecedentesAcademicos'),
             'carreras' => $this->whenLoaded('carrerasComoEstudiante', fn () => $this->resource->carrerasComoEstudiante->map(fn (EstudianteCarrera $assignment): array => [
@@ -38,6 +42,8 @@ class StudentResource extends JsonResource
                 ],
             ])),
             'solicitudes' => SolicitudResource::collection($this->whenLoaded('solicitudesComoEstudiante')),
+            'procesos_registrados' => $this->when(isset($this->resource->procesos_registrados_count), fn () => (int) $this->resource->procesos_registrados_count),
+            'procesos_finalizados' => $this->when(isset($this->resource->procesos_finalizados_count), fn () => (int) $this->resource->procesos_finalizados_count),
             'created_at' => $this->resource->created_at,
         ];
     }

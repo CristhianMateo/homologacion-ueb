@@ -23,6 +23,8 @@ class StudentIndexRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'procedencia' => ['nullable', 'string', 'in:interna,externa'],
+            'sort' => ['nullable', 'string', 'in:nombres,apellidos'],
             'search' => ['nullable', 'string', 'max:255'],
             'cuenta_activa' => ['nullable', 'boolean'],
             'per_page' => ['nullable', 'integer', 'between:1,100'],

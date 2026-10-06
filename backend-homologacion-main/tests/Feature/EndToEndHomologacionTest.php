@@ -32,7 +32,7 @@ class EndToEndHomologacionTest extends TestCase
 
         $coordinatorId = $this->postJson('/api/v1/admin/users', $this->userPayload('coordinador', [
             'nombres_completos' => 'Coordinador Integral', 'cedula' => '0900000100',
-            'email' => 'coordinador.integral@example.com',
+            'email' => 'coordinador.integral@ueb.edu.ec',
         ]))->assertCreated()->json('data.id');
 
         $career = Carrera::query()->create(['nombre' => 'Ingeniería Integral']);
@@ -72,6 +72,10 @@ class EndToEndHomologacionTest extends TestCase
             ->assertCreated()->json('data.id');
         $destinationSubjectId = $this->postJson("/api/v1/coordinator/curricula/{$destinationCurriculumId}/subjects", $this->subjectPayload('DES-101'))
             ->assertCreated()->json('data.id');
+        $this->postJson("/api/v1/coordinator/solicitudes/{$solicitudId}/comparisons", [
+            'asignaturas_origen_ids' => [$originSubjectId], 'asignatura_destino_id' => $destinationSubjectId,
+            'porcentaje_coincidencia' => 100, 'observacion' => 'Contenidos revisados manualmente.',
+        ])->assertCreated();
         $this->postJson("/api/v1/coordinator/solicitudes/{$solicitudId}/compare-curricula", [
             'malla_origen_id' => $originCurriculumId, 'malla_destino_id' => $destinationCurriculumId,
         ])->assertCreated()->assertJsonPath('data.total_creditos_reconocidos', 4);

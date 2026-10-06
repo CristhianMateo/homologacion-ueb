@@ -31,7 +31,7 @@ class ProfileController extends Controller
 
     private function profile(User $student): StudentResource
     {
-        return StudentResource::make($student->load([
+        return StudentResource::make($student->loadCount('solicitudesComoEstudiante as procesos_registrados_count')->load([
             'antecedentesAcademicos',
             'carrerasComoEstudiante.coordinadorCarrera.carrera',
             'carrerasComoEstudiante.coordinadorCarrera.coordinador',

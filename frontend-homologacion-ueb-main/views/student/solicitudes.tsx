@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, ClipboardCheck } from 'lucide-react'
 import { api, Paginated, SolicitudEstudiante } from '@/lib/api'
 import { estadoLabels, formatDate } from '@/lib/format'
 import { href, navigate } from '@/lib/router'
@@ -14,7 +14,7 @@ export function StudentSolicitudes() {
 
   return (
     <>
-      <PageHeader kicker="MIS TRÁMITES" title="Mis solicitudes" subtitle="Consulta el avance de las solicitudes registradas por tu coordinador. Entrega los documentos presencialmente." />
+      <PageHeader icon={ClipboardCheck} kicker="MIS TRÁMITES" title="Mis solicitudes" subtitle="Consulta el avance de las solicitudes registradas por tu coordinador. Entrega los documentos presencialmente." />
       <Panel title="Historial de solicitudes" actions={
         <select className="compact" value={estado} onChange={(e) => { setEstado(e.target.value); setPage(1) }} aria-label="Filtrar por estado">
           <option value="">Todos los estados</option>

@@ -22,6 +22,8 @@ class StudentSolicitudResource extends JsonResource
         return [
             'id' => $this->resource->id,
             'procedencia_estudios' => $this->resource->procedencia_estudios,
+            'carrera_origen' => $this->resource->carrera_origen,
+            'procedencia_origen' => $this->resource->procedencia_origen,
             'carrera' => CareerResource::make($this->whenLoaded('carrera')),
             'coordinador' => $this->whenLoaded('coordinador', fn () => $this->resource->coordinador === null ? null : [
                 'id' => $this->resource->coordinador->id, 'nombres_completos' => $this->resource->coordinador->nombres_completos,

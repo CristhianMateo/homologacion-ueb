@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
@@ -21,7 +22,7 @@ use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 use Throwable;
 
-#[Fillable(['nombres_completos', 'tipo_identificacion', 'cedula', 'email', 'password', 'password_temporal', 'numero_celular', 'cuenta_activa', 'creador_id'])]
+#[Fillable(['nombres', 'apellidos', 'nombres_completos', 'tipo_identificacion', 'cedula', 'email', 'password', 'password_temporal', 'numero_celular', 'cuenta_activa', 'creador_id', 'tiene_proceso_previo', 'detalle_proceso_previo'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -64,6 +65,7 @@ class User extends Authenticatable
     {
         return [
             'cuenta_activa' => 'boolean',
+            'tiene_proceso_previo' => 'boolean',
             'must_change_password' => 'boolean',
             'password_temporal' => 'boolean',
             'password_changed_at' => 'datetime',
@@ -160,6 +162,12 @@ class User extends Authenticatable
     public function usuariosCreados(): HasMany
     {
         return $this->hasMany(self::class, 'creador_id');
+    }
+
+    /** @return HasOne<AntecedenteAcademico, $this> */
+    public function ultimoAntecedenteAcademico(): HasOne
+    {
+        return $this->hasOne(AntecedenteAcademico::class, 'estudiante_id')->latestOfMany();
     }
 
     /** @return HasMany<AntecedenteAcademico, $this> */

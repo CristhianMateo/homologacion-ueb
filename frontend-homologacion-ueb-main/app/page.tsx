@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { FormEvent, useEffect, useState } from 'react'
-import { ArrowRight, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import { ApiUser, getCurrentUser, getToken, loginRequest, logoutRequest, onUnauthorized, primaryRole, UserRole } from '@/lib/api'
 import { useHashRoute } from '@/lib/router'
 import { BrandMark } from '@/components/app/brand'
@@ -12,6 +12,7 @@ import { Loading, PageHeader } from '@/components/app/ui'
 // Descargar cada secci?n cuando se abre, evitando cargar todos los paneles al iniciar.
 const AdminCatalogos = dynamic(() => import('@/views/admin/catalogos').then((module) => module.AdminCatalogos), { loading: () => <Loading text="Cargando secci?n?" /> })
 const CoordinatorStudents = dynamic(() => import('@/views/coordinator/estudiantes').then((module) => module.CoordinatorStudents), { loading: () => <Loading text="Cargando secci?n?" /> })
+const AdminRequirements = dynamic(() => import('@/views/coordinator/requisitos').then(module => module.AdminRequirements))
 const CoordinatorRequirements = dynamic(() => import('@/views/coordinator/requisitos').then((module) => module.CoordinatorRequirements), { loading: () => <Loading text="Cargando secci?n?" /> })
 const PasswordView = dynamic(() => import('@/views/password').then((module) => module.PasswordView), { loading: () => <Loading text="Cargando secci?n?" /> })
 const DashboardView = dynamic(() => import('@/views/dashboard').then((module) => module.DashboardView), { loading: () => <Loading text="Cargando secci?n?" /> })
@@ -66,16 +67,15 @@ function LoginView({ onLogin, notice, onRecover }: { onLogin: (user: ApiUser) =>
         <div className="mountain-badge"><ShieldCheck size={16} /> Plataforma segura UEB</div>
       </div>
       <section className="login-panel">
-        <div className="login-top"><BrandMark /><button className="help-button" aria-label="Ayuda">?</button></div>
         <div className="login-content">
-          <div className="mascot-wrap"><img src="/images/foxi-login.png" alt="Foxi, el zorro mascota de la Universidad Estatal de Bolívar" /></div>
+          <div className="login-top"><BrandMark /><div className="login-brand-actions"><div className="mascot-wrap"><img src="/images/foxi-login.png" alt="Foxi, mascota de la UEB" /></div><button className="help-button" aria-label="Ayuda">?</button></div></div>
           <p className="section-kicker">PORTAL DE HOMOLOGACIÓN</p>
           <h2>Bienvenido de nuevo</h2>
           <p className="login-subtitle">Ingresa tus credenciales para continuar con tu solicitud.</p>
           {notice && <p className="form-notice" role="status">{notice}</p>}
           <form onSubmit={handleSubmit}>
-            <label>Correo institucional<input type="email" placeholder="nombre@ueb.edu.ec" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" required /></label>
-            <label>Contraseña<div className="password-field"><input type={showPassword ? 'text' : 'password'} placeholder="••••••••" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /><button type="button" className="password-toggle" onClick={() => setShowPassword((value) => !value)}>{showPassword ? 'Ocultar' : 'Mostrar'}</button></div></label>
+            <label>Correo electrónico<input type="email" placeholder="nombre@ejemplo.com" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" required /></label>
+            <label>Contraseña<div className="password-field"><input type={showPassword ? 'text' : 'password'} placeholder="••••••••" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /><button type="button" className="password-toggle" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}</button></div></label>
             <div className="form-row"><label className="remember"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> <span>Recordarme</span></label><button type="button" className="link-button" onClick={onRecover}>¿Olvidaste tu contraseña?</button></div>
             {error && <p className="form-error" role="alert">{error}</p>}<button className="primary-button" type="submit" disabled={loading}>{loading ? 'Validando...' : 'Ingresar al sistema'} {!loading && <ArrowRight size={17} />}</button>
           </form>
@@ -115,6 +115,7 @@ function RoleRoutes({ user, role, segments }: { user: ApiUser; role: UserRole; s
   }
 
   if (role === 'administrador') {
+    if (section === 'requisitos') return <AdminRequirements />
     if (section === 'catalogos') return <AdminCatalogos />
     if (section === 'usuarios') return <AdminUsuarios me={user} />
     if (section === 'estudiantes') return <EstudiantesList base="/admin" />

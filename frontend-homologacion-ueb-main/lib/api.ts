@@ -25,6 +25,8 @@ export type ApiUser = {
   password_changed_at?: string | null;
   id: number
   nombres_completos: string
+  nombres?: string | null
+  apellidos?: string | null
   cedula: string | null
   email: string
   numero_celular: string | null

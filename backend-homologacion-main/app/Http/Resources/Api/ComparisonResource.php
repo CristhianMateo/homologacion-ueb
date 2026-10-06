@@ -21,6 +21,8 @@ class ComparisonResource extends JsonResource
             'id' => $this->resource->id,
             'solicitud_id' => $this->resource->solicitud_id,
             'asignatura_origen' => $this->whenLoaded('asignaturaOrigen', fn () => $this->subject($this->resource->asignaturaOrigen)),
+            'asignaturas_origen' => $this->whenLoaded('asignaturasOrigen', fn () => $this->resource->asignaturasOrigen->map(fn ($subject) => $this->subject($subject))),
+            'creditos_origen_total' => $this->whenLoaded('asignaturasOrigen', fn () => $this->resource->asignaturasOrigen->isNotEmpty() ? $this->resource->asignaturasOrigen->sum('numero_creditos') : $this->resource->asignaturaOrigen->numero_creditos),
             'asignatura_destino' => $this->whenLoaded('asignaturaDestino', fn () => $this->subject($this->resource->asignaturaDestino)),
             'porcentaje_coincidencia' => $this->resource->porcentaje_coincidencia,
             'observacion' => $this->resource->observacion,

@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class CatalogManagementController extends Controller
 {
@@ -24,7 +25,7 @@ class CatalogManagementController extends Controller
             'modalidades' => CatalogEntryResource::collection(Modalidad::orderBy('nombre')->get()),
             'carreras' => CatalogEntryResource::collection(Carrera::with(['facultad', 'modalidades'])->orderBy('nombre')->get()),
             'requisitos' => CatalogEntryResource::collection(DocumentoRequeridoProceso::orderBy('nombre_documento')->get()),
-            'tramites' => TramiteProceso::with(['tipoTramite', 'tipoProceso'])->get()->map(fn ($p): array => ['id' => $p->id, 'nombre' => $p->tipoTramite->nombre.' · '.$p->tipoProceso->nombre]),
+            'tramites' => TramiteProceso::with(['tipoTramite', 'tipoProceso'])->get()->map(fn ($p): array => ['id' => $p->id, 'tipo_tramite' => $p->tipoTramite->nombre, 'tipo_proceso' => $p->tipoProceso->nombre, 'nombre' => $p->tipoTramite->nombre.' · '.$p->tipoProceso->nombre]),
         ]]);
     }
 
@@ -35,6 +36,22 @@ class CatalogManagementController extends Controller
 
     public function store(SaveCatalogRequest $request, string $catalog): JsonResponse
     {
+        if ($catalog === 'requisitos' && $request->has('carrera_ids')) {
+            $records = DB::transaction(function () use ($request, $catalog): array {
+                $records = [];
+                foreach ($request->validated('carrera_ids') as $careerId) {
+                    $data = $request->validated();
+                    unset($data['carrera_ids']);
+                    $data['carrera_id'] = $careerId;
+                    $records[] = $this->save($request, $catalog, null, $data);
+                }
+
+                return $records;
+            });
+
+            return response()->json(['success' => true, 'data' => CatalogEntryResource::collection($records)], 201);
+        }
+
         return response()->json(['success' => true, 'data' => new CatalogEntryResource($this->save($request, $catalog))], 201);
     }
 
@@ -43,16 +60,29 @@ class CatalogManagementController extends Controller
         return response()->json(['success' => true, 'data' => new CatalogEntryResource($this->save($request, $catalog, $entry))]);
     }
 
-    private function save(SaveCatalogRequest $request, string $catalog, ?int $entry = null): Model
+    private function save(SaveCatalogRequest $request, string $catalog, ?int $entry = null, ?array $override = null): Model
     {
-        $record = DB::transaction(function () use ($request, $catalog, $entry): Model {
+        $record = DB::transaction(function () use ($request, $catalog, $entry, $override): Model {
             $model = $this->model($catalog);
             $record = $entry ? $model->lockForUpdate()->findOrFail($entry) : $model;
-            $data = $request->validated();
+            $data = $override ?? $request->validated();
+            unset($data['carrera_ids']);
             $modalities = $data['modalidad_ids'] ?? [];
             unset($data['modalidad_ids']);
             if ($catalog === 'requisitos') {
-                $data['nombre_documento'] = $data['nombre'];
+                Carrera::query()->whereKey($data['carrera_id'])->lockForUpdate()->firstOrFail();
+                $duplicates = DocumentoRequeridoProceso::query()->where('carrera_id', $data['carrera_id'])
+                    ->where('tramite_proceso_id', $data['tramite_proceso_id'])
+                    ->whereRaw('LOWER(TRIM(nombre_documento)) = ?', [mb_strtolower(trim($data['nombre']))])
+                    ->when($entry, fn ($query) => $query->whereKeyNot($entry))->exists();
+                if ($duplicates) {
+                    throw ValidationException::withMessages(['nombre' => 'Este requisito ya existe para una de las carreras y el trámite seleccionados.']);
+                }
+                if ($entry) {
+                    abort_if($record->documentosPresentados()->exists() && ($record->carrera_id !== (int) $data['carrera_id'] || $record->tramite_proceso_id !== (int) $data['tramite_proceso_id']), 409, 'Un requisito utilizado no puede trasladarse a otra carrera o trámite.');
+                }
+                $data['origen_configuracion'] = 'administrador';
+                $data['nombre_documento'] = trim($data['nombre']);
                 $data['activo'] = $data['activa'];
                 unset($data['nombre'],$data['activa']);
             }

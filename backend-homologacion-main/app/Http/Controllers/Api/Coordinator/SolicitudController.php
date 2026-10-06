@@ -34,8 +34,10 @@ class SolicitudController extends Controller
             'documentos.estadoDocumento', 'documentos.observaciones', 'documentos.verificaciones.coordinador',
             'historialEstados.estadoSolicitud', 'historialEstados.usuarioResponsable', 'ultimoHistorialEstado.estadoSolicitud',
             'oficios', 'comparacionesAsignaturas.asignaturaOrigen.mallaCurricular',
-            'comparacionesAsignaturas.asignaturaDestino.mallaCurricular', 'resultado.coordinador', 'resolucion.coordinador',
+            'comparacionesAsignaturas.asignaturasOrigen.mallaCurricular', 'comparacionesAsignaturas.asignaturaDestino.mallaCurricular', 'resultado.coordinador', 'resolucion.coordinador',
         ]);
+
+        $record->estudiante->loadCount(['solicitudesComoEstudiante as procesos_anteriores_count' => fn ($query) => $query->where('id', '<', $record->id)]);
 
         return response()->json(['success' => true, 'data' => SolicitudResource::make($record)]);
     }

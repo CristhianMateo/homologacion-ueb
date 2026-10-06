@@ -23,11 +23,17 @@ class SolicitudResource extends JsonResource
             'id' => $this->resource->getKey(),
             'carrera' => CareerResource::make($this->whenLoaded('carrera')),
             'procedencia_estudios' => $this->resource->procedencia_estudios,
+            'carrera_origen' => $this->resource->carrera_origen,
+            'procedencia_origen' => $this->resource->procedencia_origen,
             'estudiante' => $this->whenLoaded('estudiante', fn () => [
                 'id' => $this->resource->estudiante->getKey(),
                 'nombres_completos' => $this->resource->estudiante->nombres_completos,
                 'cedula' => $this->resource->estudiante->cedula,
                 'email' => $this->resource->estudiante->email,
+                'tiene_proceso_previo' => (bool) $this->resource->estudiante->tiene_proceso_previo,
+                'detalle_proceso_previo' => $this->resource->estudiante->detalle_proceso_previo,
+                'procesos_anteriores' => $this->when(isset($this->resource->estudiante->procesos_anteriores_count), fn () => (int) $this->resource->estudiante->procesos_anteriores_count),
+                'antecedente_academico' => $this->when($this->resource->estudiante->relationLoaded('antecedentesAcademicos'), fn () => $this->resource->estudiante->antecedentesAcademicos->sortByDesc('id')->first()),
             ]),
             'coordinador' => $this->whenLoaded('coordinador', fn () => $this->resource->coordinador === null ? null : [
                 'id' => $this->resource->coordinador->getKey(),

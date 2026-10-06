@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 #[Fillable(['solicitud_id', 'asignatura_origen_id', 'asignatura_destino_id', 'porcentaje_coincidencia', 'observacion'])]
 class ComparacionAsignatura extends Model
@@ -27,6 +28,12 @@ class ComparacionAsignatura extends Model
     public function asignaturaDestino(): BelongsTo
     {
         return $this->belongsTo(AsignaturaCredito::class, 'asignatura_destino_id');
+    }
+
+    /** @return BelongsToMany<AsignaturaCredito, $this> */
+    public function asignaturasOrigen(): BelongsToMany
+    {
+        return $this->belongsToMany(AsignaturaCredito::class, 'comparacion_asignatura_origen', 'comparacion_id', 'asignatura_id')->orderBy('asignaturas_creditos.id');
     }
 
     /** @return array<string, string> */

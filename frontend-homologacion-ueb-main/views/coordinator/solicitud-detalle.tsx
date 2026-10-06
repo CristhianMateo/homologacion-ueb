@@ -10,9 +10,10 @@ import { Malla } from './catalogo'
 
 type Detalle = {
   id: number
+  carrera_origen?: string | null
   procedencia_estudios: string
   carrera?: { id: number; nombre: string } | null
-  estudiante?: { id: number; nombres_completos: string; cedula: string; email: string }
+  estudiante?: { id: number; nombres_completos: string; cedula: string; email: string; tiene_proceso_previo?: boolean; detalle_proceso_previo?: string | null; procesos_anteriores?: number; antecedente_academico?: {universidad_origen: string; carrera_origen: string} }
   tramite?: { tipo_tramite: { nombre: string }; tipo_proceso: { nombre: string } }
   estado_actual?: { id: number; nombre: string } | null
   historial_estados?: { id: number; estado: { nombre: string }; observacion: string | null; etapa_origen: string | null; usuario_responsable: { nombres_completos: string } | null; created_at: string }[]
@@ -34,8 +35,8 @@ type Documento = {
   verificaciones?: { id: number; estado: boolean; coordinador: { nombres_completos: string } | null; updated_at: string }[]
 }
 
-type SubjectRef = { id: number; codigo: string; nombre: string; creditos: number; nivel_ciclo: string; malla?: { nombre: string } }
-type Comparacion = { id: number; asignatura_origen?: SubjectRef; asignatura_destino?: SubjectRef; porcentaje_coincidencia: number; observacion: string | null }
+type SubjectRef = { id: number; codigo: string; nombre: string; creditos: number; nivel_ciclo: string; malla?: { id: number; nombre: string } }
+type Comparacion = { id: number; asignatura_origen?: SubjectRef; asignaturas_origen?: SubjectRef[]; creditos_origen_total?: number; asignatura_destino?: SubjectRef; porcentaje_coincidencia: number; observacion: string | null }
 
 // ---------------------------------------------------------------------------
 
@@ -75,7 +76,6 @@ function Documentos({ solicitudId, estado, onChanged }: { solicitudId: number; e
               </div>
               <span className={`status ${d.estado === 'aprobado' ? 'approved' : d.estado === 'observado' ? '' : 'received'}`}><i />{docEstadoLabels[d.estado ?? ''] ?? d.estado}</span>
               <div className="doc-actions">
-                {d.download_url && <button className="btn btn-ghost" onClick={() => action.run(() => download(d.download_url!, `${d.requisito?.nombre ?? 'documento'}.pdf`))}><Download size={14} /> Ver</button>}
                 {editable && <>
                   {(!d.recibido_at || d.estado==='observado') && <button className="btn btn-outline" disabled={action.busy} onClick={()=>review(d,'presentado')}>{d.estado==='observado'?'Recibir corrección':'Registrar entrega'}</button>}
                   {d.recibido_at && d.estado==='presentado' && <button className="btn btn-primary" disabled={action.busy} onClick={()=>review(d,'aprobado')}><Check size={14}/>Validar documento</button>}
@@ -105,37 +105,73 @@ function Analisis({ s, onChanged }: { s: Detalle; onChanged: () => void }) {
   const curricula = useAsync(async () => {
     if (!editable || !s.estudiante || !s.carrera) return { origen: [], destino: [] }
     const [origen, destino] = await Promise.all([
-      loadCurricula({ tipo: 'origen', estudiante: s.estudiante.id, activa: 1 }),
-      loadCurricula({ tipo: 'institucional', carrera: s.carrera.id, activa: 1 }),
+      loadCurricula({ tipo: 'origen', estudiante: s.estudiante.id, activa: 1, include_subjects: 1 }),
+      loadCurricula({ tipo: 'institucional', carrera: s.carrera.id, activa: 1, include_subjects: 1 }),
     ])
-    return { origen, destino }
+    return { origen: origen.filter(m => m.asignaturas?.length), destino: destino.filter(m => m.asignaturas?.some(a => a.numero_creditos > 0)) }
   }, [s.id, editable])
   const action = useAction()
-  const [form, setForm] = useState({ malla_origen_id: '', malla_destino_id: '', observacion: '' })
-  async function compare(event: FormEvent) {
+  const [pair, setPair] = useState({ origen: '', destino: '' })
+  const [editing, setEditing] = useState<number | null>(null)
+  const [origins, setOrigins] = useState<number[]>([])
+  const [target, setTarget] = useState('')
+  const [percentage, setPercentage] = useState('')
+  const [note, setNote] = useState('')
+  const [conclusionNote, setConclusionNote] = useState('')
+  const rows = comps.data ?? []
+  const sourcesOf = (c: Comparacion) => c.asignaturas_origen?.length ? c.asignaturas_origen : c.asignatura_origen ? [c.asignatura_origen] : []
+  const selectedOrigin = pair.origen || String(rows[0]?.asignatura_origen?.malla?.id ?? '')
+  const selectedDestination = pair.destino || String(rows[0]?.asignatura_destino?.malla?.id ?? '')
+  const originCurriculum = curricula.data?.origen.find(m => m.id === Number(selectedOrigin))
+  const destinationCurriculum = curricula.data?.destino.find(m => m.id === Number(selectedDestination))
+  const sources = originCurriculum?.asignaturas ?? []
+  const destinations = destinationCurriculum?.asignaturas ?? []
+  const otherRows = rows.filter(c => c.id !== editing)
+  const usedOrigins = new Set(otherRows.flatMap(c => sourcesOf(c).map(a => a.id)))
+  const usedTargets = new Set(otherRows.map(c => c.asignatura_destino?.id))
+  const credits = sources.filter(a => origins.includes(a.id)).reduce((sum, a) => sum + Number(a.numero_creditos), 0)
+  const destinationCredits = Number(destinations.find(a => a.id === Number(target))?.numero_creditos ?? 0)
+  function clearForm() { setEditing(null); setOrigins([]); setTarget(''); setPercentage(''); setNote('') }
+  async function save(event: FormEvent) {
     event.preventDefault()
-    const ok = await action.run(() => api(`/coordinator/solicitudes/${s.id}/compare-curricula`, { method: 'POST', body: { malla_origen_id: Number(form.malla_origen_id), malla_destino_id: Number(form.malla_destino_id), observacion: form.observacion || null } }), 'Comparación completada. Resultado y créditos calculados automáticamente.')
-    if (ok) { void comps.reload(); onChanged() }
+    const ok = await action.run(() => api(editing ? `/coordinator/comparisons/${editing}` : `/coordinator/solicitudes/${s.id}/comparisons`, { method: editing ? 'PUT' : 'POST', body: { asignaturas_origen_ids: origins, asignatura_destino_id: Number(target), porcentaje_coincidencia: Number(percentage), observacion: note || null } }), 'Equivalencia manual guardada. La revisión continúa abierta.')
+    if (ok) { clearForm(); await comps.reload(); onChanged() }
+  }
+  async function remove(id: number) {
+    const ok = await action.run(() => api(`/coordinator/comparisons/${id}`, { method: 'DELETE' }), 'Equivalencia eliminada.')
+    if (ok) { clearForm(); await comps.reload(); onChanged() }
+  }
+  async function finish(event: FormEvent) {
+    event.preventDefault()
+    const ok = await action.run(() => api(`/coordinator/solicitudes/${s.id}/compare-curricula`, { method: 'POST', body: { malla_origen_id: Number(selectedOrigin), malla_destino_id: Number(selectedDestination), observacion: conclusionNote || null } }), 'Análisis manual finalizado. Ya puedes generar el informe académico.')
+    if (ok) { await comps.reload(); onChanged() }
   }
   async function generateReport() {
     const ok = await action.run(() => api(`/coordinator/solicitudes/${s.id}/technical-report`, { method: 'POST' }), 'Informe académico generado. Solicitud terminada.')
     if (ok) onChanged()
   }
-  const origen = curricula.data?.origen ?? []
-  const destino = curricula.data?.destino ?? []
-  if (!editable && !s.resultado && !comps.data?.length) return null
-  return <Panel title="Análisis académico y comparación de mallas">
+  if (!editable && !s.resultado && !rows.length) return null
+  return <Panel title="Análisis académico manual">
     <Alert error={comps.error ?? curricula.error ?? action.error} message={action.message} />
-    {editable && (curricula.loading ? <Loading text="Cargando mallas..." /> : !origen.length || !destino.length ? <div className="api-info">Registra una malla de origen del estudiante y una malla institucional activa de la carrera de destino, con sus asignaturas. <a href={href('mallas')}>Ir a Mallas curriculares</a></div> : <form className="form-grid" onSubmit={compare}>
-      <Field label="Malla de origen del estudiante" error={fieldError(action.error, 'malla_origen_id')}><select required value={form.malla_origen_id} onChange={e => setForm({ ...form, malla_origen_id: e.target.value })}><option value="">Selecciona la malla</option>{origen.map(m => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></Field>
-      <Field label="Malla de destino UEB" error={fieldError(action.error, 'malla_destino_id')}><select required value={form.malla_destino_id} onChange={e => setForm({ ...form, malla_destino_id: e.target.value })}><option value="">Selecciona la malla</option>{destino.map(m => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></Field>
-      <Field label="Observación académica (opcional)"><textarea maxLength={2000} value={form.observacion} onChange={e => setForm({ ...form, observacion: e.target.value })} /></Field>
-      <p className="muted form-note">Se comparan los nombres de las asignaturas y se suman los créditos de destino de las equivalencias. Cada asignatura se reconoce una sola vez. Revisa las mallas antes de confirmar: la comparación completa la etapa académica.</p>
-      <div className="form-actions"><button className="btn btn-primary" disabled={action.busy || !form.malla_origen_id || !form.malla_destino_id}>Comparar mallas automáticamente</button></div>
-    </form>)}
-    {comps.data?.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>Asignatura de origen</th><th>Asignatura UEB</th><th>Créditos origen / destino</th><th>Coincidencia</th></tr></thead><tbody>{comps.data.map(c => <tr key={c.id}><td>{c.asignatura_origen?.codigo} · {c.asignatura_origen?.nombre}</td><td>{c.asignatura_destino?.codigo} · {c.asignatura_destino?.nombre}</td><td>{c.asignatura_origen?.creditos} / {c.asignatura_destino?.creditos}</td><td>{Number(c.porcentaje_coincidencia)}%</td></tr>)}</tbody></table></div> : s.resultado && <Empty>No se encontraron asignaturas equivalentes.</Empty>}
+    {editable && (curricula.loading ? <Loading text="Cargando mallas..." /> : !curricula.data?.origen.length || !curricula.data.destino.length ? <div className="api-info">Antes de proceder, carga una malla de origen del estudiante y una malla institucional de destino, ambas activas y con materias y créditos. <a href={href('mallas')}>Ir a Mallas curriculares</a></div> : <>
+      <div className="analysis-guide"><strong>1. Selecciona las mallas · 2. Registra equivalencias · 3. Finaliza la revisión</strong><p>El coordinador evalúa contenidos y asigna el porcentaje de coincidencia. Puedes combinar varias materias de origen para una de destino. No se decide por el nombre de las materias.</p></div>
+      <div className="form-grid">
+        <Field label="Malla de origen"><select required disabled={rows.length > 0} value={selectedOrigin} onChange={e => { setPair({ ...pair, origen: e.target.value }); clearForm() }}><option value="">Selecciona una malla</option>{curricula.data?.origen.map(m => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></Field>
+        <Field label="Malla de destino UEB"><select required disabled={rows.length > 0} value={selectedDestination} onChange={e => { setPair({ ...pair, destino: e.target.value }); clearForm() }}><option value="">Selecciona una malla</option>{curricula.data?.destino.map(m => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></Field>
+      </div>
+      {selectedOrigin && selectedDestination && <form className="form-grid manual-comparison-form" onSubmit={save}>
+        <fieldset className="origin-subjects"><legend>Materias de origen <span className="required-mark">*</span></legend><p className="field-hint">Selecciona una o varias. Los créditos se suman; una materia no puede utilizarse dos veces.</p>{sources.map(a => <label key={a.id}><input type="checkbox" disabled={usedOrigins.has(a.id)} checked={origins.includes(a.id)} onChange={e => setOrigins(e.target.checked ? [...origins, a.id] : origins.filter(id => id !== a.id))} /><span><strong>{a.codigo_asignatura} · {a.nombre_asignatura}</strong><small>{a.numero_creditos} créditos{usedOrigins.has(a.id) ? ' · Ya utilizada' : ''}</small></span></label>)}</fieldset>
+        <Field label="Materia de destino"><select required value={target} onChange={e => setTarget(e.target.value)}><option value="">Selecciona una materia</option>{destinations.map(a => <option key={a.id} value={a.id} disabled={usedTargets.has(a.id)}>{a.codigo_asignatura} · {a.nombre_asignatura} ({a.numero_creditos} créditos){usedTargets.has(a.id) ? ' ? Ya comparada' : ''}</option>)}</select></Field>
+        <Field label="Coincidencia de contenidos (%)" hint="Valor evaluado por el coordinador, entre 0 y 100." error={fieldError(action.error, 'porcentaje_coincidencia')}><input required type="number" min={0} max={100} step="0.01" value={percentage} onChange={e => setPercentage(e.target.value)} /></Field>
+        <Field label="Justificación de la equivalencia"><textarea maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder="Describe los contenidos revisados y el motivo de tu decisión." /></Field>
+        <div className="analysis-credit-summary">Créditos de origen: <strong>{credits}</strong> · Destino: <strong>{destinationCredits}</strong>{target && credits < destinationCredits && <p>Los créditos de origen son insuficientes. Puedes añadir otra materia; si guardas así, esta equivalencia no reconocer? créditos.</p>}</div>
+        <div className="form-actions">{editing && <button type="button" className="btn btn-outline" onClick={clearForm}>Cancelar edición</button>}<button className="btn btn-primary" disabled={action.busy || !origins.length || !target}>{editing ? 'Guardar equivalencia' : 'Añadir equivalencia'}</button></div>
+      </form>}
+    </>)}
+    {rows.length > 0 && <div className="table-wrap"><table className="data-table"><thead><tr><th>Materias de origen</th><th>Materia UEB</th><th>Créditos origen / destino</th><th>Coincidencia</th><th>Justificación</th>{editable && <th>Acciones</th>}</tr></thead><tbody>{rows.map(c => <tr key={c.id}><td>{sourcesOf(c).map(a => <div key={a.id}>{a.codigo} · {a.nombre}</div>)}</td><td>{c.asignatura_destino?.nombre}</td><td>{c.creditos_origen_total ?? c.asignatura_origen?.creditos} / {c.asignatura_destino?.creditos}</td><td>{Number(c.porcentaje_coincidencia)}%</td><td>{c.observacion || 'Sin observación'}</td>{editable && <td><div className="row-actions"><button className="btn btn-ghost" disabled={action.busy} onClick={() => { setEditing(c.id); setOrigins(sourcesOf(c).map(a => a.id)); setTarget(String(c.asignatura_destino?.id ?? '')); setPercentage(String(Number(c.porcentaje_coincidencia))); setNote(c.observacion ?? '') }}>Editar</button><button className="btn btn-danger" disabled={action.busy} onClick={() => remove(c.id)}>Eliminar</button></div></td>}</tr>)}</tbody></table></div>}
+    {editable && selectedOrigin && selectedDestination && <form className="analysis-finalize" onSubmit={finish}><Field label="Conclusión de la revisión" hint={!rows.length ? 'Explica por qué no existen equivalencias; este texto es obligatorio si no registraste ninguna.' : 'Puedes resumir los criterios revisados y las materias que no tienen equivalencia.'}><textarea required={!rows.length} maxLength={2000} value={conclusionNote} onChange={e => setConclusionNote(e.target.value)} /></Field><p>Finalizar cerrará la edición. El sistema sumará únicamente los créditos de destino respaldados por las equivalencias y el porcentaje mínimo configurado.</p><button className="btn btn-primary" disabled={action.busy || editing !== null}>Finalizar análisis manual</button></form>}
     {s.resultado && <div className="result-summary"><KeyValue items={[
-      ['Resultado', conclusionLabels[s.resultado.conclusion_general] ?? s.resultado.conclusion_general],
+      [editable ? 'Resultado provisional' : 'Resultado', conclusionLabels[s.resultado.conclusion_general] ?? s.resultado.conclusion_general],
       ['Créditos reconocidos', s.resultado.total_creditos_reconocidos],
       ['Créditos de destino', s.resultado.total_creditos_destino],
       ['Cobertura de destino', s.resultado.porcentaje_cobertura != null ? s.resultado.porcentaje_cobertura + '%' : 'Sin registro'],
@@ -182,14 +218,16 @@ export function CoordinatorSolicitudDetalle({ id }: { id: number }) {
   const refresh = () => { void detail.reload() }
 
   if (detail.loading && !detail.data) return <Loading />
-  if (!detail.data) return <><PageHeader title={`Solicitud #${id}`} back="solicitudes" /><Alert error={detail.error instanceof ApiError && detail.error.status === 404 ? new Error('La solicitud no existe o no pertenece a tu coordinación.') : detail.error} onRetry={detail.reload} /></>
+  if (!detail.data) return <><PageHeader icon={FileText} title={`Solicitud #${id}`} back="solicitudes" /><Alert error={detail.error instanceof ApiError && detail.error.status === 404 ? new Error('La solicitud no existe o no pertenece a tu coordinación.') : detail.error} onRetry={detail.reload} /></>
   const s = detail.data
   const estado = s.estado_actual?.nombre ?? ''
 
   return (
     <>
-      <PageHeader back="solicitudes" kicker={`SOLICITUD #${s.id}`} title={s.estudiante?.nombres_completos ?? `Solicitud #${s.id}`} subtitle={s.tramite ? `${s.tramite.tipo_tramite.nombre} · ${s.tramite.tipo_proceso.nombre}` : undefined} actions={<StatusPill estado={estado} />} />
+      <PageHeader icon={FileText} back="solicitudes" kicker={`SOLICITUD #${s.id}`} title={s.estudiante?.nombres_completos ?? `Solicitud #${s.id}`} subtitle={s.tramite ? `${s.tramite.tipo_tramite.nombre} · ${s.tramite.tipo_proceso.nombre}` : undefined} actions={<StatusPill estado={estado} />} />
       <Alert error={detail.error} onRetry={detail.reload} />
+      {(s.estudiante?.procesos_anteriores ?? 0) > 0 && <div className="api-info">Este estudiante registra {s.estudiante?.procesos_anteriores} proceso(s) anterior(es). Consulta su historial en Estudiantes → Procesos.</div>}
+      {s.carrera_origen && <Panel title="Origen de los estudios"><KeyValue items={[["Universidad de origen", s.procedencia_estudios], ["Carrera de origen", s.carrera_origen], ["Carrera de destino UEB", s.carrera?.nombre]]} /></Panel>}
       {detail.refreshing && <p className="muted" role="status">Actualizando expediente…</p>}
       {estado === 'pendiente' && <div className="api-info">La revisión iniciará al registrar la entrega presencial de los documentos.</div>}
       <div className="grid-2">

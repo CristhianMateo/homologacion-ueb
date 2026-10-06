@@ -10,3 +10,8 @@ export function cedulaEcuatorianaError(value: string): string | null {
   }, 0)
   return (10 - sum % 10) % 10 === Number(value[9]) ? null : 'El dígito verificador de la cédula es incorrecto. Revise el número ingresado.'
 }
+export function identificationError(type: string, value: string): string | null {
+  if (!value) return type === 'pasaporte' ? 'Ingrese el número de pasaporte.' : 'Ingrese el número de cédula.'
+  if (type === 'cedula') return cedulaEcuatorianaError(value)
+  return value.length >= 5 && value.length <= 20 && !/[^A-Z0-9]/.test(value) ? null : 'El pasaporte debe contener entre 5 y 20 letras o números, sin espacios ni símbolos.'
+}

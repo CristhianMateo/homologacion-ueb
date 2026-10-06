@@ -1,19 +1,19 @@
 'use client'
 
 import { FormEvent, useState } from 'react'
-import { Check, GraduationCap, Info, Pencil, Plus, Search } from 'lucide-react'
-import { api, ApiUser, Paginated } from '@/lib/api'
+import { Check, GraduationCap, Info, Pencil, Plus, Search, Users } from 'lucide-react'
+import { api, ApiError, ApiUser, Paginated } from '@/lib/api'
 import { formatDate } from '@/lib/format'
 import { Alert, Empty, Field, fieldError, Loading, PageHeader, Pager, Panel, useAction, useAsync } from '@/components/app/ui'
 import { roleLabels } from '@/components/app/shell'
 import { href } from '@/lib/router'
-import { cedulaEcuatorianaError } from '@/lib/cedula'
+import { identificationError } from '@/lib/cedula'
 
 type Usuario = Omit<ApiUser, 'roles'> & { roles?: string[]; creador?: { id: number; nombres_completos: string } | null; carreras?: { id: number; nombre: string }[]; created_at: string }
 type Rol = { id: number; nombre: string }
 type Career = { id: number; nombre: string; activa: boolean; facultad_id: number | null; facultad: string | null; modalidades: { id: number; nombre: string; activa: boolean }[] }
 
-const emptyForm = { tipo_identificacion: 'cedula', nombres_completos: '', cedula: '', email: '', numero_celular: '', password: '', rol_id: '' }
+const emptyForm = { tipo_identificacion: 'cedula', nombres: '', apellidos: '', cedula: '', email: '', numero_celular: '', password: '', rol_id: '' }
 
 function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: Usuario; onDone: (message?: string) => void; onCancel: () => void }) {
   const action = useAction()
@@ -21,16 +21,15 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
   const catalogs = useAsync(() => api<{ data: { carreras: Career[]; facultades: { id: number; activa: boolean }[] } }>('/admin/catalogs').then(r => r.data), [])
   const [careerIds, setCareerIds] = useState<number[]>(user?.carreras?.map(c => c.id) ?? [])
   const [careerSearch, setCareerSearch] = useState('')
-  const [form, setForm] = useState(user ? { tipo_identificacion: user.tipo_identificacion ?? 'cedula', nombres_completos: user.nombres_completos, cedula: user.cedula ?? '', email: user.email, numero_celular: user.numero_celular ?? '', password: '', rol_id: String(currentRole?.id ?? '') } : emptyForm)
+  const [form, setForm] = useState(user ? { tipo_identificacion: user.tipo_identificacion ?? 'cedula', nombres: user.nombres ?? '', apellidos: user.apellidos ?? '', cedula: user.cedula ?? '', email: user.email, numero_celular: user.numero_celular ?? '', password: '', rol_id: String(currentRole?.id ?? '') } : emptyForm)
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value })
   const isCoordinator = roles.find(r => String(r.id) === form.rol_id)?.nombre === 'coordinador'
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (form.tipo_identificacion === 'cedula') {
-      const error = cedulaEcuatorianaError(form.cedula)
-      if (error) { action.setError(new Error(error)); return }
-    }
+    const identityError = identificationError(form.tipo_identificacion, form.cedula)
+    if (identityError) { action.setError(new ApiError(identityError,422,{cedula:[identityError]})); return }
+    if (isCoordinator && !form.email.trim().toLowerCase().endsWith('@ueb.edu.ec')) { action.setError(new ApiError('Correo institucional requerido.',422,{email:['El coordinador debe usar su correo institucional terminado en @ueb.edu.ec.']})); return }
     if (isCoordinator && (catalogs.loading || catalogs.error || !catalogs.data)) { action.setError(new Error('Carga los catálogos antes de guardar las carreras.')); return }
     if (isCoordinator && !user && !careerIds.length) { action.setError(new Error('Selecciona al menos una carrera para el coordinador.')); return }
     const body: Record<string, unknown> = { ...form, rol_id: Number(form.rol_id) }
@@ -42,12 +41,15 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
 
   return (
     <Panel title={user ? `Editar: ${user.nombres_completos}` : 'Nuevo usuario'} actions={<button className="btn btn-ghost" disabled={action.busy} onClick={onCancel}>Cerrar</button>}>
-      <Alert error={action.error} />
+      <Alert error={action.error} inlineFields />
       <form className="form-grid management-form admin-user-form" onSubmit={submit}>
+        <p className="required-fields-note"><span className="required-mark" aria-hidden="true">*</span> Campos obligatorios.</p>
         <div className="admin-form-heading"><span>Datos de la cuenta</span><small>Completa la identificación y el rol de acceso.</small></div>
-        <Field label="Nombres completos" error={fieldError(action.error, 'nombres_completos')}><input required maxLength={255} value={form.nombres_completos} onChange={set('nombres_completos')} /></Field>
-        <Field label="Tipo de identificación"><select value={form.tipo_identificacion} onChange={e=>setForm({...form,tipo_identificacion:e.target.value,cedula:''})}><option value="cedula">Cédula</option><option value="pasaporte">Pasaporte</option></select></Field><Field label="Número de identificación" error={fieldError(action.error, 'cedula')}><input required minLength={form.tipo_identificacion==='cedula'?10:5} maxLength={form.tipo_identificacion==='cedula'?10:20} pattern={form.tipo_identificacion==='cedula'?'[0-9]{10}':'[A-Z0-9]{5,20}'} onInvalid={e=>{if(form.tipo_identificacion==='cedula')e.currentTarget.setCustomValidity(cedulaEcuatorianaError(e.currentTarget.value)??'')}} onInput={e=>e.currentTarget.setCustomValidity('')} value={form.cedula} onChange={e=>setForm({...form,cedula:e.target.value.toUpperCase()})}/></Field>
-        <Field label="Correo" error={fieldError(action.error, 'email')}><input required type="email" value={form.email} onChange={set('email')} /></Field>
+        {user && !user.nombres && <p className="muted">Registro anterior: {user.nombres_completos}. Completa sus nombres y apellidos por separado.</p>}
+        <Field label="Nombres" error={fieldError(action.error, 'nombres')}><input required maxLength={120} autoComplete="given-name" value={form.nombres} onChange={set('nombres')} /></Field>
+        <Field label="Apellidos" error={fieldError(action.error, 'apellidos')}><input required maxLength={120} autoComplete="family-name" value={form.apellidos} onChange={set('apellidos')} /></Field>
+        <Field required label="Tipo de identificación"><select value={form.tipo_identificacion} onChange={e=>{setForm({...form,tipo_identificacion:e.target.value,cedula:''});action.setError(null)}}><option value="cedula">Cédula</option><option value="pasaporte">Pasaporte</option></select></Field><Field label={form.tipo_identificacion==='cedula'?'Número de cédula':'Número de pasaporte'} hint={form.tipo_identificacion==='cedula'?'Cédula ecuatoriana: exactamente 10 dígitos, sin letras ni espacios.':'Pasaporte: entre 5 y 20 letras o números, sin espacios ni símbolos.'} error={fieldError(action.error, 'cedula')}><input key={form.tipo_identificacion} required inputMode={form.tipo_identificacion==='cedula'?'numeric':'text'} minLength={form.tipo_identificacion==='cedula'?10:5} maxLength={form.tipo_identificacion==='cedula'?10:20} pattern={form.tipo_identificacion==='cedula'?'[0-9]{10}':'[A-Z0-9]{5,20}'} onInvalid={e=>e.currentTarget.setCustomValidity(identificationError(form.tipo_identificacion,e.currentTarget.value)??'')} onInput={e=>e.currentTarget.setCustomValidity('')} value={form.cedula} onChange={e=>setForm({...form,cedula:e.target.value.toUpperCase()})}/></Field>
+        <Field label="Correo" hint={isCoordinator ? 'Utiliza el correo institucional, por ejemplo juanperez@ueb.edu.ec.' : undefined} error={fieldError(action.error, 'email')}><input required type="email" value={form.email} onChange={set('email')} /></Field>
         <Field label="Celular" error={fieldError(action.error, 'numero_celular')}><input required inputMode="numeric" minLength={10} maxLength={10} pattern="[0-9]{10}" value={form.numero_celular} onChange={set('numero_celular')} /></Field>
           <Field label="Rol" error={fieldError(action.error, 'rol_id')}>
           <select required value={form.rol_id} onChange={set('rol_id')}><option value="">Selecciona…</option>{roles.map((r) => <option key={r.id} value={r.id}>{roleLabels[r.nombre as keyof typeof roleLabels] ?? r.nombre}</option>)}</select>
@@ -78,7 +80,7 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
 
 export function AdminUsuarios({ me }: { me: ApiUser }) {
   const roles = useAsync(() => api<{ data: Rol[] }>('/roles').then((r) => r.data), [])
-  const [filters, setFilters] = useState({ search: '', rol: '', tipo_identificacion: '' })
+  const [filters, setFilters] = useState({ search: '', order_by: 'apellidos', direction: 'asc', rol: '', tipo_identificacion: '' })
   const [draft, setDraft] = useState('')
   const [page, setPage] = useState(1)
   const list = useAsync(() => api<Paginated<Usuario>>('/admin/users', { query: { ...filters, page } }), [filters, page])
@@ -105,7 +107,7 @@ export function AdminUsuarios({ me }: { me: ApiUser }) {
 
   return (
     <>
-      <PageHeader kicker="ADMINISTRACIÓN" title="Usuarios" subtitle="Crea cuentas, asigna roles y controla el acceso. No existe autorregistro." actions={!mode && <button className="btn btn-primary" onClick={() => setMode({ type: 'new' })}><Plus size={15} /> Nuevo usuario</button>} />
+      <PageHeader icon={Users} kicker="ADMINISTRACIÓN" title="Usuarios" subtitle="Crea cuentas, asigna roles y controla el acceso. No existe autorregistro." actions={!mode && <button className="btn btn-primary" onClick={() => setMode({ type: 'new' })}><Plus size={15} /> Nuevo usuario</button>} />
       <Alert error={roles.error ?? action.error} message={action.message} />
       {removing && <div className="confirm-banner" role="alert"><p>¿Eliminar definitivamente la cuenta de <strong>{removing.nombres_completos}</strong>? Si tiene historial académico, deberás desactivarla.</p><button className="btn btn-outline" disabled={action.busy} onClick={() => setRemoving(null)}>Cancelar</button><button className="btn btn-primary" disabled={action.busy} onClick={removeUser}>Confirmar eliminación</button></div>}
       {mode?.type === 'new' && roles.data && <UsuarioForm roles={roles.data} onDone={done} onCancel={() => setMode(null)} />}
@@ -114,17 +116,18 @@ export function AdminUsuarios({ me }: { me: ApiUser }) {
         <form className="toolbar" onSubmit={(e) => { e.preventDefault(); setFilters({ ...filters, search: draft }); setPage(1) }}>
           <div className="search-input"><Search size={15} /><input placeholder="Nombre, identificación o correo" value={draft} onChange={(e) => setDraft(e.target.value)} /></div>
           <select aria-label="Tipo de identificación" value={filters.tipo_identificacion} onChange={e=>{setFilters({...filters,tipo_identificacion:e.target.value});setPage(1)}}><option value="">Cédula y pasaporte</option><option value="cedula">Cédula</option><option value="pasaporte">Pasaporte</option></select><select value={filters.rol} onChange={(e) => { setFilters({ ...filters, rol: e.target.value }); setPage(1) }} aria-label="Rol"><option value="">Todos los roles</option>{roles.data?.map((r) => <option key={r.id} value={r.nombre}>{roleLabels[r.nombre as keyof typeof roleLabels] ?? r.nombre}</option>)}</select>
+          <select aria-label="Orden alfabético" value={filters.order_by} onChange={e=>{setFilters({...filters,order_by:e.target.value});setPage(1)}}><option value="apellidos">Apellidos A-Z</option><option value="nombres">Nombres A-Z</option><option value="nombres_completos">Nombre completo A-Z</option></select>
           <button className="btn btn-outline">Buscar</button>
         </form>
         <Alert error={list.error} onRetry={list.reload} />
         {list.loading && !list.data ? <Loading /> : list.data?.data.length ? (
           <div className="table-wrap"><table className="data-table">
-            <thead><tr><th>Usuario</th><th>Identificación</th><th>Rol</th><th>Creado</th><th>Cuenta</th><th /></tr></thead>
+            <thead><tr><th>Nombres</th><th>Apellidos</th><th>Identificación</th><th>Rol</th><th>Creado</th><th>Cuenta</th><th /></tr></thead>
             <tbody>{list.data.data.map((u) => {
               const isCoord = u.roles?.includes('coordinador')
               return (
                 <tr key={u.id}>
-                  <td><strong>{u.nombres_completos}</strong><small className="cell-sub">{u.email}</small></td>
+                  <td><strong>{u.nombres ?? u.nombres_completos}</strong><small className="cell-sub">{u.email}</small></td><td>{u.apellidos ?? 'Pendiente de completar'}</td>
                   <td>{u.cedula}</td>
                   <td>{u.roles?.map((r) => roleLabels[r as keyof typeof roleLabels] ?? r).join(', ') || '—'}{isCoord && u.carreras?.length ? <small className="cell-sub">{u.carreras.map((c) => c.nombre).join(', ')}</small> : null}</td>
                   <td>{formatDate(u.created_at)}{u.creador && <small className="cell-sub">por {u.creador.nombres_completos}</small>}</td>

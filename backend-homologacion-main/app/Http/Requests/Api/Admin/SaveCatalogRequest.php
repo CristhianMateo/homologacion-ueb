@@ -34,7 +34,10 @@ class SaveCatalogRequest extends FormRequest
             'modalidad_ids' => [$career, Rule::requiredIf($catalog === 'carreras'), 'array', 'min:1'],
             'modalidad_ids.*' => [$career, 'integer', 'distinct', $modalityExists],
             'tramite_proceso_id' => [$requirement, Rule::requiredIf($catalog === 'requisitos'), 'integer', 'exists:tramite_proceso,id'],
-            'carrera_id' => [$requirement, 'nullable', 'integer', 'exists:carreras,id'],
+            'carrera_ids' => [$requirement, Rule::prohibitedIf($this->route('entry') !== null), 'sometimes', 'array', 'min:1'],
+            'carrera_ids.*' => [$requirement, 'integer', 'distinct', 'exists:carreras,id'],
+            'ejemplo' => ['prohibited'], 'archivo' => ['prohibited'],
+            'carrera_id' => [$requirement, Rule::requiredIf($catalog === 'requisitos' && (! $this->has('carrera_ids') || $this->route('entry') !== null)), 'integer', 'exists:carreras,id'],
             'descripcion' => [$requirement, 'nullable', 'string', 'max:2000'],
             'obligatorio' => [$requirement, Rule::requiredIf($catalog === 'requisitos'), 'boolean'],
         ];
@@ -43,5 +46,22 @@ class SaveCatalogRequest extends FormRequest
         }
 
         return $rules;
+    }
+
+    public function messages(): array
+    {
+        return [
+            'carrera_id.required' => 'Seleccione la carrera a la que se asignará el requisito.',
+            'carrera_ids.min' => 'Seleccione al menos una carrera para asignar el requisito.',
+            'ejemplo.prohibited' => 'Los requisitos se registran sin archivos PDF.',
+            'archivo.prohibited' => 'Los requisitos se registran sin archivos PDF.',
+            'nombre.required' => 'Ingrese el nombre del registro que desea crear.',
+            'nombre.unique' => 'Este nombre ya est? registrado. Busque el registro existente para editarlo.',
+            'facultad_id.required' => 'Seleccione primero la facultad a la que pertenecer? la carrera.',
+            'facultad_id.exists' => 'Seleccione una facultad activa. Si no existe, créela antes de registrar la carrera.',
+            'modalidad_ids.required' => 'Seleccione al menos una modalidad para la carrera.',
+            'modalidad_ids.min' => 'Seleccione al menos una modalidad para la carrera.',
+            'modalidad_ids.*.exists' => 'Una modalidad seleccionada no está disponible. Actualice los catálogos y seleccione una modalidad activa.',
+        ];
     }
 }

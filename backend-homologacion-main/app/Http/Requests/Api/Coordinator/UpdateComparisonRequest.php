@@ -4,6 +4,7 @@ namespace App\Http\Requests\Api\Coordinator;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateComparisonRequest extends FormRequest
 {
@@ -23,10 +24,29 @@ class UpdateComparisonRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'asignatura_origen_id' => ['required', 'integer', 'exists:asignaturas_creditos,id'],
+            'asignatura_origen_id' => ['required_without:asignaturas_origen_ids', Rule::prohibitedIf($this->has('asignaturas_origen_ids')), 'integer', 'exists:asignaturas_creditos,id'],
+            'asignaturas_origen_ids' => ['required_without:asignatura_origen_id', 'array', 'min:1', 'max:10'],
+            'asignaturas_origen_ids.*' => ['required', 'integer', 'distinct', 'exists:asignaturas_creditos,id'],
             'asignatura_destino_id' => ['required', 'integer', 'different:asignatura_origen_id', 'exists:asignaturas_creditos,id'],
             'porcentaje_coincidencia' => ['required', 'numeric', 'between:0,100'],
             'observacion' => ['nullable', 'string', 'max:2000'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'asignatura_origen_id.required_without' => 'Seleccione al menos una materia de origen.',
+            'asignatura_origen_id.prohibited' => 'Envíe una materia individual o un grupo de materias, no ambos campos.',
+            'asignaturas_origen_ids.required_without' => 'Seleccione al menos una materia de origen.',
+            'asignaturas_origen_ids.min' => 'Seleccione al menos una materia de origen.',
+            'asignaturas_origen_ids.max' => 'Puede agrupar hasta 10 materias de origen por equivalencia.',
+            'asignaturas_origen_ids.*.distinct' => 'La misma materia de origen no puede repetirse en el grupo.',
+            'asignaturas_origen_ids.*.exists' => 'Una de las materias seleccionadas ya no existe. Actualice la lista.',
+            'asignatura_destino_id.required' => 'Seleccione la materia de destino que desea evaluar.',
+            'porcentaje_coincidencia.required' => 'Indique el porcentaje de coincidencia evaluado por el coordinador.',
+            'porcentaje_coincidencia.between' => 'El porcentaje de coincidencia debe estar entre 0 y 100.',
+            'observacion.max' => 'La justificación puede contener hasta 2000 caracteres.',
         ];
     }
 }

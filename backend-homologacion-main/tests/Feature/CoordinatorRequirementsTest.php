@@ -130,6 +130,41 @@ class CoordinatorRequirementsTest extends CoordinatorWorkflowTestCase
         }
     }
 
+    public function test_admin_assigns_independent_requirements_and_coordinator_can_adjust_only_their_career(): void
+    {
+        $context = $this->scenario();
+        $admin = User::factory()->create();
+        $admin->assignRole('administrador');
+        $this->asUser($admin);
+        $payload = $this->payload($context, ['nombre' => 'Requisito asignado']);
+        unset($payload['carrera_id']);
+        $payload['carrera_ids'] = [$context['career']->id, $context['otherCareer']->id];
+        $records = $this->postJson('/api/v1/admin/catalogs/requisitos', $payload)->assertCreated()
+            ->assertJsonCount(2, 'data')->assertJsonPath('data.0.origen_configuracion', 'administrador')->json('data');
+        $this->asUser($context['coordinator']);
+        $this->getJson('/api/v1/coordinator/requirements')->assertOk();
+        $this->putJson('/api/v1/coordinator/requirements/'.$records[0]['id'], $this->payload($context, ['nombre' => 'Requisito ajustado']))->assertOk();
+        $this->assertDatabaseHas('documentos_requeridos_proceso', ['id' => $records[0]['id'], 'nombre_documento' => 'Requisito ajustado']);
+        $this->assertDatabaseHas('documentos_requeridos_proceso', ['id' => $records[1]['id'], 'nombre_documento' => 'Requisito asignado']);
+        $this->putJson('/api/v1/coordinator/requirements/'.$records[1]['id'], $this->payload($context))->assertNotFound();
+    }
+
+    public function test_admin_requires_careers_and_multi_assignment_is_atomic_on_duplicate(): void
+    {
+        $context = $this->scenario();
+        $admin = User::factory()->create();
+        $admin->assignRole('administrador');
+        $this->asUser($admin);
+        $payload = $this->payload($context);
+        $this->postJson('/api/v1/admin/catalogs/requisitos', [...$payload, 'carrera_id' => null])
+            ->assertUnprocessable()->assertJsonValidationErrors('carrera_id');
+        $this->postJson('/api/v1/admin/catalogs/requisitos', $payload)->assertCreated();
+        unset($payload['carrera_id']);
+        $this->postJson('/api/v1/admin/catalogs/requisitos', [...$payload, 'carrera_ids' => [$context['otherCareer']->id, $context['career']->id]])
+            ->assertUnprocessable()->assertJsonValidationErrors('nombre');
+        $this->assertDatabaseMissing('documentos_requeridos_proceso', ['carrera_id' => $context['otherCareer']->id, 'nombre_documento' => $payload['nombre']]);
+    }
+
     /** @param array<string, mixed> $context @param array<string, mixed> $overrides @return array<string, mixed> */
     private function payload(array $context, array $overrides = []): array
     {
