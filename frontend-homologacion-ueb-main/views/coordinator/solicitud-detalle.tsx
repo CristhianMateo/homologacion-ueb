@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from 'react'
 import { Check, Download, FileText, X } from 'lucide-react'
+import { tramiteLabel } from '@/lib/requirements'
 import { api, ApiError, download, Paginated, upload } from '@/lib/api'
 import { academicConclusion, docEstadoLabels, estadoLabel, formatDate } from '@/lib/format'
 import { href } from '@/lib/router'
@@ -215,7 +216,7 @@ export function CoordinatorSolicitudDetalle({ id }: { id: number }) {
 
   return (
     <>
-      <PageHeader icon={FileText} back="solicitudes" kicker={`SOLICITUD #${s.id}`} title={s.estudiante?.nombres_completos ?? `Solicitud #${s.id}`} subtitle={s.tramite ? `${s.tramite.tipo_tramite.nombre} · ${s.tramite.tipo_proceso.nombre}` : undefined} actions={<StatusPill estado={estado} />} />
+      <PageHeader icon={FileText} back="solicitudes" kicker={`SOLICITUD #${s.id}`} title={s.estudiante?.nombres_completos ?? `Solicitud #${s.id}`} subtitle={s.tramite ? tramiteLabel(s.tramite) : undefined} actions={<StatusPill estado={estado} />} />
       <Alert error={detail.error} onRetry={detail.reload} />
       {(s.estudiante?.procesos_anteriores ?? 0) > 0 && <div className="api-info">Este estudiante registra {s.estudiante?.procesos_anteriores} proceso(s) anterior(es). Consulta su historial en Estudiantes → Procesos.</div>}
       {s.carrera_origen && <Panel title="Origen de los estudios"><KeyValue items={[["Universidad de origen", s.procedencia_estudios], ["Carrera de origen", s.carrera_origen], ["Carrera de destino UEB", s.carrera?.nombre]]} /></Panel>}

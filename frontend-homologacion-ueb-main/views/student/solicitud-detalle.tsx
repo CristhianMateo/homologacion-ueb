@@ -1,6 +1,7 @@
 'use client'
 
 import { Download, Check, FileText, CircleAlert, Clock3 } from 'lucide-react'
+import { tramiteLabel } from '@/lib/requirements'
 import { api, download } from '@/lib/api'
 import { academicConclusion, docEstadoLabels, formatDate } from '@/lib/format'
 import { Alert, Empty, KeyValue, Loading, PageHeader, Panel, StatusPill, Timeline, useAction, useAsync } from '@/components/app/ui'
@@ -50,7 +51,7 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
 
   return (
     <>
-      <PageHeader icon={FileText} back="solicitudes" kicker={`SOLICITUD #${s.id}`} title={s.tramite ? `${s.tramite.tipo_tramite.replaceAll('_', ' ')} · ${s.tramite.tipo_proceso.replaceAll('_', ' ')}` : `Solicitud #${s.id}`}
+      <PageHeader icon={FileText} back="solicitudes" kicker={`SOLICITUD #${s.id}`} title={s.tramite ? tramiteLabel(s.tramite) : `Solicitud #${s.id}`}
         actions={<>
           <StatusPill estado={s.estado_actual} />
         </>} />

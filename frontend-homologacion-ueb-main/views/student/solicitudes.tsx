@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { ArrowRight, ClipboardCheck } from 'lucide-react'
+import { tramiteLabel } from '@/lib/requirements'
 import { api, Paginated, SolicitudEstudiante } from '@/lib/api'
 import { estadoLabels, formatDate } from '@/lib/format'
 import { href, navigate } from '@/lib/router'
@@ -27,7 +28,7 @@ export function StudentSolicitudes() {
             <thead><tr><th>#</th><th>Trámite</th><th>Carrera</th><th>Procedencia</th><th>Creada</th><th>Estado</th><th /></tr></thead>
             <tbody>{list.data.data.map((s) => (
               <tr key={s.id} onClick={() => navigate(`solicitudes/${s.id}`)} className="clickable">
-                <td>{s.id}</td><td>{s.tramite ? `${s.tramite.tipo_tramite} · ${s.tramite.tipo_proceso}` : '—'}</td><td>{s.carrera?.nombre ?? '—'}</td><td>{s.procedencia_estudios}</td><td>{formatDate(s.created_at)}</td><td><StatusPill estado={s.estado_actual} /></td>
+                <td>{s.id}</td><td>{s.tramite ? tramiteLabel(s.tramite) : '—'}</td><td>{s.carrera?.nombre ?? '—'}</td><td>{s.procedencia_estudios}</td><td>{formatDate(s.created_at)}</td><td><StatusPill estado={s.estado_actual} /></td>
                 <td><a className="row-arrow" href={href(`solicitudes/${s.id}`)} aria-label={`Abrir solicitud ${s.id}`}><ArrowRight size={16} /></a></td>
               </tr>
             ))}</tbody>

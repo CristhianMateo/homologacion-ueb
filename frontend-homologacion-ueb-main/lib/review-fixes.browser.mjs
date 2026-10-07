@@ -9,7 +9,7 @@ import { once } from 'node:events'
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 // Probar la interfaz compilada con API simulada sin modificar cuentas ni datos reales.
-test('formularios sin solapamientos y checklist con alertas temporales', { timeout: 60000 }, async () => {
+test('formularios, checklist y panel conservan controles en móvil y escritorio', { timeout: 60000 }, async () => {
   const base = process.env.UEB_TEST_FRONTEND_URL ?? 'http://localhost:3000'
   const binaries = [process.env.CHROME_BIN, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].filter(Boolean)
   let executable
@@ -75,6 +75,7 @@ test('formularios sin solapamientos y checklist con alertas temporales', { timeo
           const path = parsed.pathname.split('/api/v1')[1];
           if (path === '/login') return Response.json({success: true, token: 'token-estudiante', user: {id: 5, nombres_completos: 'Estudiante', email: 'estudiante@example.test', roles: ['estudiante'], cuenta_activa: true}});
           if (path === '/student/solicitudes/40') return Response.json({data: {id: 40, estado_actual: 'en_revision', documentos: [], historial_estados: [], created_at: '2026-10-07T12:00:00Z'}});
+          if (path === '/coordinator/reports/solicitudes') return Response.json({data: {total: 7, por_estado: [{estado: 'en_revision', total: 3}, {estado: 'terminado', total: 4}], registros: [{id: 40, estudiante: {nombres_completos: 'Estudiante de prueba'}, carrera: {nombre: 'Software'}, procedencia_estudios: 'UEB', estado_actual: {nombre: 'en_revision'}}]}});
           if (path === '/me') return Response.json({user: {id: 4, nombres_completos: 'Coordinador de prueba', email: 'coordinador@example.test', roles: ['coordinador'], cuenta_activa: true}});
           if (path === '/coordinator/solicitudes/40') return Response.json({data: {id: 40, estudiante: {id: 5, nombres_completos: 'Estudiante de prueba'}, carrera: {id: 1, nombre: 'Software'}, estado_actual: {nombre: 'en_revision'}, historial_estados: [], created_at: '2026-10-07T12:00:00Z'}});
           if (path.endsWith('/documents/validate')) {
@@ -109,6 +110,15 @@ test('formularios sin solapamientos y checklist con alertas temporales', { timeo
       await send('Page.reload')
       await until("document.querySelector('.coordinator-checklist')")
       assert.equal(await evaluate("document.querySelector('.api-alert') === null"), true, 'La recarga elimina el error anterior')
+    }
+    for (const width of [390, 1440]) {
+      await send('Emulation.setDeviceMetricsOverride', {width, height: 1000, deviceScaleFactor: 1, mobile: width < 600})
+      await send('Page.navigate', {url: `${base}/?coordinator=1`})
+      await until("document.querySelectorAll('.metric-card strong').length === 3")
+      assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.metric-card strong')).map(e => e.textContent)"), ['07', '03', '04'], 'El panel conserva las métricas de la API')
+      assert.equal(await evaluate("document.querySelector('.request-person strong').textContent"), 'Estudiante de prueba')
+      assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true, 'El panel no desborda la pantalla')
+      assert.equal(await evaluate("document.querySelector('.quick-actions-grid') === null"), true)
     }
     await send('Page.navigate', {url: `${base}/?student=1#/solicitudes/40`})
     await until("document.querySelector('.login-content')")
