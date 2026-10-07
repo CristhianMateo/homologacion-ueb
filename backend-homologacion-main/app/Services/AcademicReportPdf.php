@@ -16,90 +16,127 @@ class AcademicReportPdf
 
     private int $requestId = 0;
 
-    /** Informe A4 con fuentes estándar PDF: compatible con Windows sin librerías adicionales. */
+    private string $reportTitle = '';
+
+    /** Memorando académico A4; los datos ausentes no se sustituyen por información ficticia. */
     public function render(Solicitud $solicitud): string
     {
         $this->pages = [];
         $this->content = '';
         $this->requestId = $solicitud->id;
+        $recognition = $solicitud->tramiteProceso->tipoTramite->nombre === 'reconocimiento';
+        $this->reportTitle = $recognition ? 'ESTUDIO DE RECONOCIMIENTO POR CAMBIO DE MALLA' : 'ESTUDIO DE HOMOLOGACIÓN';
         $this->newPage();
         $result = $solicitud->resultado;
         $background = $solicitud->estudiante->antecedentesAcademicos->sortByDesc('id')->first();
-        $this->section('1. Datos del expediente');
-        foreach ([
-            'Estudiante' => $solicitud->estudiante->nombres_completos,
-            'Identificación' => $solicitud->estudiante->cedula,
-            'Institución de origen' => $solicitud->procedencia_estudios,
-            'Carrera de origen' => $background?->carrera_origen ?? 'No registrada',
-            'Carrera de destino' => $solicitud->carrera->nombre,
-            'Trámite' => $solicitud->tramiteProceso->tipoTramite->nombre.' / '.$solicitud->tramiteProceso->tipoProceso->nombre,
-        ] as $label => $value) {
-            $this->paragraph($label.': '.$value);
+        $student = $solicitud->estudiante->nombres_completos;
+        $career = $solicitud->carrera->nombre;
+        $criteria = $result->criterios_aplicados ?? [];
+        $subjects = $result->mallaDestino?->asignaturas ?? collect();
+        $rows = $criteria['asignaturas'] ?? $solicitud->comparacionesAsignaturas->map(function ($comparison): array {
+            $sources = $comparison->asignaturasOrigen->isNotEmpty() ? $comparison->asignaturasOrigen : collect([$comparison->asignaturaOrigen]);
+            $credits = $sources->sum('numero_creditos');
+
+            return [
+                'origen' => $sources->map(fn ($source) => $source->codigo_asignatura.' · '.$source->nombre_asignatura)->implode(' + '),
+                'destino' => $comparison->asignaturaDestino->codigo_asignatura.' · '.$comparison->asignaturaDestino->nombre_asignatura,
+                'creditos_origen' => $credits, 'creditos_destino' => $comparison->asignaturaDestino->numero_creditos,
+                'coincidencia' => (float) $comparison->porcentaje_coincidencia,
+                'ciclo' => $comparison->asignaturaDestino->nivel_ciclo,
+                'creditos_reconocidos' => (float) $comparison->porcentaje_coincidencia > config('homologacion.coincidencia_minima') && $credits >= $comparison->asignaturaDestino->numero_creditos ? $comparison->asignaturaDestino->numero_creditos : 0,
+            ];
+        })->all();
+        foreach ($rows as &$row) {
+            $subject = $subjects->first(fn ($subject) => $subject->codigo_asignatura.' · '.$subject->nombre_asignatura === $row['destino']);
+            $row['ciclo'] ??= $subject?->nivel_ciclo ?? 'No registrado';
         }
-        $criteria = $result->criterios_aplicados;
-        if ($criteria) {
-            $this->paragraph('Mallas evaluadas: '.$criteria['malla_origen'].' / '.$criteria['malla_destino']);
+        unset($row);
+        $recognized = array_values(array_filter($rows, fn ($row) => $row['creditos_reconocidos'] > 0));
+        $pending = array_values(array_filter($rows, fn ($row) => $row['creditos_reconocidos'] <= 0));
+        $this->paragraph('Memorando No. EJEMPLO-UEB-'.now()->year.'-'.$solicitud->id.' (numeración provisional)', 10);
+        $this->paragraph('Guaranda, '.now()->locale('es')->translatedFormat('j \d\e F \d\e Y'), 10);
+        $this->y -= 12;
+        $this->paragraph('Señor/a Decano/a', 11);
+        $this->paragraph($solicitud->carrera->facultad?->nombre ?? 'Facultad de la carrera de destino', 10);
+        $this->paragraph('En su despacho.', 10);
+        $this->section('ASUNTO: '.($recognition ? 'Estudio de reconocimiento de ' : 'Estudio de homologación de ').$student);
+        $originCareer = $solicitud->carrera_origen ?: ($background?->carrera_origen ?? 'No registrada');
+        $institution = $solicitud->procedencia_estudios ?: ($background?->universidad_origen ?? 'No registrada');
+        $this->paragraph('De mi consideración:');
+        $this->paragraph('Remito el informe del estudio académico de '.$student.', identificación '.$solicitud->estudiante->cedula.', correspondiente al expediente No. '.$solicitud->id.'.');
+        if ($recognition) {
+            $this->paragraph('El estudio corresponde al reconocimiento por cambio de malla para la carrera de '.$career.'. Se contrastan las asignaturas de la malla de origen con las de la malla de destino registradas en el expediente.');
+        } else {
+            $this->paragraph('El estudiante registra estudios de origen en '.$institution.', carrera de '.$originCareer.', y solicita homologación para la carrera de '.$career.' de la Universidad Estatal de Bolívar.');
         }
-        $this->section('2. Comparación de asignaturas y créditos');
-        $this->tableHeader();
-        $rows = $criteria['asignaturas'] ?? $solicitud->comparacionesAsignaturas->map(fn ($comparison): array => [
-            'origen' => $comparison->asignaturaOrigen->codigo_asignatura.' · '.$comparison->asignaturaOrigen->nombre_asignatura,
-            'destino' => $comparison->asignaturaDestino->codigo_asignatura.' · '.$comparison->asignaturaDestino->nombre_asignatura,
-            'creditos_origen' => $comparison->asignaturaOrigen->numero_creditos,
-            'creditos_destino' => $comparison->asignaturaDestino->numero_creditos,
-            'coincidencia' => $comparison->porcentaje_coincidencia,
-            'creditos_reconocidos' => (float) $comparison->porcentaje_coincidencia >= config('homologacion.coincidencia_minima') ? $comparison->asignaturaDestino->numero_creditos : 0,
-        ])->all();
-        foreach ($rows as $index => $row) {
-            $cells = [$this->wrap($row['origen'], 140, 8.5), $this->wrap($row['destino'], 145, 8.5), [(string) $row['creditos_origen']], [(string) $row['creditos_destino']], [number_format((float) $row['coincidencia'], 1).'%'], [(string) $row['creditos_reconocidos']]];
-            $height = 12 * max(array_map('count', $cells)) + 14;
-            if ($this->y - $height < 76) {
-                $this->newPage();
-                $this->tableHeader();
+        $this->paragraph('Período o ciclo de origen registrado: '.($background?->periodo_cursado ?? 'No registrado').'.');
+        $this->paragraph('Malla de origen: '.($criteria['malla_origen'] ?? $result->mallaOrigen?->nombre ?? 'No registrada').'.');
+        $this->paragraph('Malla de destino: '.($criteria['malla_destino'] ?? $result->mallaDestino?->nombre ?? 'No registrada').'.');
+        $this->section('Antecedentes y criterio del estudio');
+        $this->paragraph('La comparación corresponde a las equivalencias registradas y revisadas por la coordinación académica. Cada equivalencia debe tener similitud mayor al 75 % y créditos de origen suficientes para cubrir la asignatura de destino.');
+        $this->paragraph('Base normativa y resolución institucional aplicable: pendiente de configuración.', 9);
+        if ($rows !== [] && (! $recognition || $recognized !== [] || $solicitud->comparacionesAsignaturas->isNotEmpty())) {
+            $this->section('Cuadro comparativo de asignaturas');
+            $tableRows = array_map(fn ($row, $index) => [
+                (string) ($index + 1), $row['origen'], (string) $row['creditos_origen'], 'N/R',
+                $row['ciclo'], $row['destino'], (string) $row['creditos_destino'], 'N/R', number_format((float) $row['coincidencia'], 2, ',', '.').'%',
+            ], $rows, array_keys($rows));
+            $this->table(['No.', 'Asignatura de origen', 'Cr.', 'Calif.', 'Ciclo', 'Asignatura de destino', 'Cr.', 'Calif.', 'Coincid.'], [23, 127, 25, 35, 45, 127, 25, 35, 65], $tableRows, 7.5);
+            $this->paragraph('N/R: calificación no registrada en el expediente.', 9);
+        }
+        $this->section('Conclusiones y recomendaciones');
+        $this->paragraph('Créditos reconocidos: '.$result->total_creditos_reconocidos);
+        if ($result->total_creditos_destino !== null) {
+            $this->paragraph('Créditos de la malla de destino: '.$result->total_creditos_destino.'. Cobertura: '.number_format((float) $result->porcentaje_cobertura, 2, ',', '.').'%.');
+        }
+        $conclusion = $recognition
+            ? ($recognized === [] ? 'Sin asignaturas reconocidas' : 'Reconocimiento por cambio de malla')
+            : ['total' => 'Homologación total', 'parcial' => 'Homologación parcial', 'rechazada' => 'Sin cobertura suficiente para homologación'][$result->conclusion_general];
+        $this->paragraph('RESULTADO: '.$conclusion.'.');
+        if ($recognized !== [] && isset($criteria['cobertura_parcial_minima'], $criteria['cobertura_total_minima'])) {
+            $this->paragraph('Criterios de cobertura aplicados: parcial desde '.$criteria['cobertura_parcial_minima'].'%; total desde '.$criteria['cobertura_total_minima'].'% con todas las asignaturas cubiertas.', 9);
+            if ($result->conclusion_general === 'rechazada' && $recognized !== []) {
+                $this->paragraph('La cobertura registrada no alcanza el mínimo aplicado al resultado general. Las equivalencias válidas se detallan individualmente.');
             }
-            if ($index % 2 === 0) {
-                $this->rectangle(44, $this->y - $height, 507, $height, '0.95 0.97 0.99');
-            }
-            foreach ($cells as $column => $lines) {
-                foreach ($lines as $line => $text) {
-                    $this->text([49, 199, 354, 399, 444, 499][$column], $this->y - 15 - $line * 12, $text, 8.5);
-                }
-            }
-            $this->y -= $height;
-            $this->line(44, $this->y, 551, $this->y);
         }
-        $this->section('3. Resultado del análisis académico');
-        $this->paragraph('Créditos reconocidos: '.$result->total_creditos_reconocidos.' / '.($result->total_creditos_destino ?? 'No registrado'));
-        $this->paragraph('Cobertura de la malla de destino: '.($result->porcentaje_cobertura === null ? 'No registrada' : number_format($result->porcentaje_cobertura, 2).'%'));
-        $this->ensureSpace(50);
-        $this->rectangle(44, $this->y - 40, 507, 36, '0.90 0.94 0.98');
-        $label = ['total' => 'HOMOLOGACIÓN TOTAL', 'parcial' => 'HOMOLOGACIÓN PARCIAL', 'rechazada' => 'RECHAZADO'][$result->conclusion_general];
-        $this->text(57, $this->y - 26, 'RESULTADO: '.$label, 12, true);
-        $this->y -= 52;
-        if ($criteria) {
-            $this->paragraph('Criterios aplicados: coincidencia mínima '.$criteria['coincidencia_minima'].'%; cobertura parcial desde '.$criteria['cobertura_parcial_minima'].'%; total desde '.$criteria['cobertura_total_minima'].'% y todas las asignaturas cubiertas.', 9);
-            $this->paragraph('Las equivalencias se estiman por similitud de nombres. El informe documenta el análisis y no sustituye una resolución institucional.', 9);
+        if ($recognized === []) {
+            $this->paragraph($recognition
+                ? 'No existen equivalencias aprobadas. Se emite este estudio para orientar la matrícula en la malla de destino.'
+                : 'No se registran asignaturas con equivalencia válida para homologación en este estudio.');
+        } else {
+            $this->ensureSpace(120);
+            $this->paragraph('Las siguientes asignaturas cuentan con equivalencias válidas en el análisis registrado:');
+            $this->table(['No.', 'Ciclo', 'Asignaturas reconocidas'], [32, 80, 395], array_map(fn ($row, $index) => [(string) ($index + 1), $row['ciclo'], $row['destino']], $recognized, array_keys($recognized)));
         }
-        $this->section('4. Observaciones');
-        $this->paragraph($result->observacion ?: 'Sin observaciones adicionales.');
+        if ($pending !== []) {
+            $this->ensureSpace(140);
+            $this->paragraph('Se recomienda revisar la matrícula de las siguientes asignaturas pendientes, según los prerrequisitos y la programación académica.');
+            $this->table(['Ciclo', 'Asignaturas pendientes para matrícula'], [80, 427], array_map(fn ($row) => [$row['ciclo'], $row['destino']], $pending));
+        } elseif ($rows === []) {
+            $this->paragraph('No existe detalle de asignaturas de destino en el resultado registrado; no se genera una lista de matrícula sin esos datos.');
+        }
+        if ($result->observacion) {
+            $this->paragraph('Observaciones de la coordinación:');
+            $this->paragraph($result->observacion);
+        }
         foreach ($solicitud->comparacionesAsignaturas as $comparison) {
             if ($comparison->observacion && $comparison->observacion !== 'Coincidencia automática por nombre normalizado.') {
                 $this->paragraph($comparison->asignaturaDestino->codigo_asignatura.': '.$comparison->observacion, 9);
             }
         }
-        $this->section('5. Responsables y fecha');
-        $this->paragraph('Fecha de emisión: '.now()->format('d/m/Y H:i'));
-        $signatureLines = $this->wrap($result->coordinador->nombres_completos, 210, 9);
-        $this->ensureSpace(88 + count($signatureLines) * 12);
-        $this->y -= 48;
-        $this->line(54, $this->y, 274, $this->y);
-        $this->line(320, $this->y, 540, $this->y);
-        foreach ($signatureLines as $index => $name) {
-            $this->text(54, $this->y - 16 - $index * 12, $name, 9);
+        $signature = [
+            [$result->coordinador->nombres_completos, 11],
+            ['Coordinador/a de la carrera de '.$career, 10],
+            ['Adjunto: expediente y análisis académico registrados en el sistema.', 9],
+        ];
+        $signatureHeight = 35 + array_sum(array_map(fn ($line) => 15 * count($this->wrap($line[0], 507, $line[1])), $signature));
+        $this->ensureSpace($signatureHeight);
+        $this->y -= 10;
+        $this->paragraph('Atentamente,');
+        $this->y -= 10;
+        foreach ($signature as [$text, $size]) {
+            $this->paragraph($text, $size);
         }
-        $this->text(54, $this->y - 20 - count($signatureLines) * 12, 'Coordinación académica', 9, true);
-        $this->text(320, $this->y - 16, 'Autoridad académica', 9, true);
-        $this->text(320, $this->y - 32, 'Firma y sello institucional', 9);
         $this->pages[] = $this->content;
 
         return $this->document();
@@ -111,12 +148,58 @@ class AcademicReportPdf
             $this->pages[] = $this->content;
         }
         $this->content = '';
-        $this->rectangle(44, 750, 507, 48, '0.09 0.22 0.39');
-        $this->text(56, 776, 'UNIVERSIDAD ESTATAL DE BOLÍVAR', 13, true, '1 1 1');
-        $this->text(56, 759, 'INFORME ACADÉMICO DE HOMOLOGACIÓN', 10, true, '1 1 1');
-        $this->text(44, 732, 'Expediente N.º '.$this->requestId.'  |  Coordinación académica', 9);
-        $this->line(44, 723, 551, 723);
-        $this->y = 704;
+        $this->text(44, 792, 'UNIVERSIDAD ESTATAL DE BOLÍVAR', 13, true);
+        $this->text(44, 774, $this->reportTitle, 9, true);
+        $this->line(44, 763, 551, 763);
+        $this->y = 744;
+    }
+
+    /** @param list<string> $headers @param list<int> $widths @param list<list<string>> $rows */
+    private function table(array $headers, array $widths, array $rows, float $size = 9): void
+    {
+        $draw = function (array $cells, bool $header = false) use ($widths, $size): void {
+            $height = 12 * max(array_map('count', $cells)) + 12;
+            $x = 44;
+            foreach ($cells as $column => $lines) {
+                if ($header) {
+                    $this->rectangle($x, $this->y - $height, $widths[$column], $height, '0.94 0.94 0.94');
+                }
+                $this->line($x, $this->y, $x, $this->y - $height);
+                foreach ($lines as $index => $text) {
+                    $this->text($x + 5, $this->y - 14 - $index * 12, $text, $size, $header);
+                }
+                $x += $widths[$column];
+            }
+            $this->line($x, $this->y, $x, $this->y - $height);
+            $this->line(44, $this->y, $x, $this->y);
+            $this->y -= $height;
+            $this->line(44, $this->y, $x, $this->y);
+        };
+        $headerCells = array_map(fn ($value, $width) => $this->wrap($value, $width - 10, $size), $headers, $widths);
+        $headerHeight = 12 * max(array_map('count', $headerCells)) + 12;
+        $this->ensureSpace($headerHeight + 60);
+        $draw($headerCells, true);
+        foreach ($rows as $row) {
+            $cells = array_map(fn ($value, $width) => $this->wrap($value, $width - 10, $size), $row, $widths);
+            $lineCount = max(array_map('count', $cells));
+            $height = 12 * $lineCount + 12;
+            if ($this->y - min($height, 744 - $headerHeight - 76) < 76) {
+                $this->newPage();
+                $draw($headerCells, true);
+            }
+            for ($offset = 0; $offset < $lineCount;) {
+                $availableLines = (int) floor(($this->y - 76 - 12) / 12);
+                if ($availableLines < 1) {
+                    $this->newPage();
+                    $draw($headerCells, true);
+                    $availableLines = (int) floor(($this->y - 76 - 12) / 12);
+                }
+                $length = min($availableLines, $lineCount - $offset);
+                $draw(array_map(fn ($lines) => array_slice($lines, $offset, $length), $cells));
+                $offset += $length;
+            }
+        }
+        $this->y -= 12;
     }
 
     private function ensureSpace(float $height): void
@@ -130,8 +213,12 @@ class AcademicReportPdf
     {
         $this->ensureSpace(100);
         $this->y -= 12;
-        $this->text(44, $this->y, $title, 11, true);
-        $this->y -= 22;
+        foreach ($this->wrap($title, 507, 11) as $line) {
+            $this->ensureSpace(15);
+            $this->text(44, $this->y, $line, 11, true);
+            $this->y -= 15;
+        }
+        $this->y -= 7;
     }
 
     private function paragraph(string $text, float $size = 10): void
@@ -188,19 +275,6 @@ class AcademicReportPdf
         }
 
         return $units * $size / 1000;
-    }
-
-    private function tableHeader(): void
-    {
-        $this->ensureSpace(60);
-        $this->rectangle(44, $this->y - 32, 507, 32, '0.09 0.22 0.39');
-        foreach (['Asignatura de origen', 'Asignatura de destino', 'Créd.', 'Créd.', 'Coincid.', 'Recon.'] as $index => $label) {
-            $this->text([49, 199, 354, 399, 444, 499][$index], $this->y - 13, $label, 8, true, '1 1 1');
-        }
-        $this->text(354, $this->y - 25, 'origen', 7, false, '1 1 1');
-        $this->text(399, $this->y - 25, 'destino', 7, false, '1 1 1');
-        $this->text(499, $this->y - 25, 'créditos', 7, false, '1 1 1');
-        $this->y -= 32;
     }
 
     private function text(float $x, float $y, string $text, float $size, bool $bold = false, string $color = '0.09 0.16 0.25'): void

@@ -160,7 +160,7 @@ class AcademicAnalysisService
                 'asignaturas' => $subjects->map(function ($subject) use ($recognized): array {
                     $comparison = $recognized[$subject->id] ?? null;
 
-                    return ['destino' => $subject->codigo_asignatura.' · '.$subject->nombre_asignatura, 'creditos_destino' => $subject->numero_creditos,
+                    return ['ciclo' => $subject->nivel_ciclo, 'destino' => $subject->codigo_asignatura.' · '.$subject->nombre_asignatura, 'creditos_destino' => $subject->numero_creditos,
                         'origen' => $comparison ? ($comparison->asignaturasOrigen->isNotEmpty() ? $comparison->asignaturasOrigen : collect([$comparison->asignaturaOrigen]))->map(fn ($source) => $source->codigo_asignatura.' · '.$source->nombre_asignatura)->implode(' + ') : 'Sin equivalencia',
                         'creditos_origen' => $comparison ? ($comparison->asignaturasOrigen->isNotEmpty() ? $comparison->asignaturasOrigen->sum('numero_creditos') : $comparison->asignaturaOrigen->numero_creditos) : 0,
                         'coincidencia' => $comparison ? (float) $comparison->porcentaje_coincidencia : 0,

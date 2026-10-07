@@ -2,7 +2,7 @@
 
 import { Download, Check, FileText, CircleAlert, Clock3 } from 'lucide-react'
 import { api, download } from '@/lib/api'
-import { conclusionLabels, docEstadoLabels, formatDate } from '@/lib/format'
+import { academicConclusion, docEstadoLabels, formatDate } from '@/lib/format'
 import { Alert, Empty, KeyValue, Loading, PageHeader, Panel, StatusPill, Timeline, useAction, useAsync } from '@/components/app/ui'
 
 type Documento = {
@@ -68,7 +68,7 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
           ]} />
         </Panel>
         <Panel title="Resultado">
-          {s.resultado ? <KeyValue items={[['Conclusión', conclusionLabels[s.resultado.conclusion_general] ?? s.resultado.conclusion_general], ['Créditos reconocidos', s.resultado.total_creditos_reconocidos]]} /> : <Empty>El análisis académico aún no tiene resultado.</Empty>}
+          {s.resultado ? <KeyValue items={[['Conclusión', academicConclusion(s.tramite?.tipo_tramite, s.resultado.conclusion_general, s.resultado.total_creditos_reconocidos)], ['Créditos reconocidos', s.resultado.total_creditos_reconocidos]]} /> : <Empty>El análisis académico aún no tiene resultado.</Empty>}
           {s.resultado?.informe_download_url && <button className="btn btn-outline" onClick={() => action.run(() => download(s.resultado!.informe_download_url!, `informe-academico-${s.id}.pdf`))}><Download size={15} /> Descargar informe académico</button>}
           {s.resolucion && (
             <div className="resolution-box">

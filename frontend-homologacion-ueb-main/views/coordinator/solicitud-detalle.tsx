@@ -3,7 +3,7 @@
 import { FormEvent, useState } from 'react'
 import { Check, Download, FileText, X } from 'lucide-react'
 import { api, ApiError, download, Paginated, upload } from '@/lib/api'
-import { conclusionLabels, docEstadoLabels, estadoLabel, formatDate } from '@/lib/format'
+import { academicConclusion, docEstadoLabels, estadoLabel, formatDate } from '@/lib/format'
 import { href } from '@/lib/router'
 import { Alert, Empty, Field, fieldError, KeyValue, Loading, PageHeader, Panel, StatusPill, Timeline, useAction, useAsync } from '@/components/app/ui'
 import { Malla } from './catalogo'
@@ -162,7 +162,7 @@ function Analisis({ s, onChanged }: { s: Detalle; onChanged: () => void }) {
     {rows.length > 0 && <div className="table-wrap"><table className="data-table"><thead><tr><th>Materias de origen</th><th>Materia UEB</th><th>Créditos origen / destino</th><th>Coincidencia</th><th>Justificación</th>{editable && <th>Acciones</th>}</tr></thead><tbody>{rows.map(c => <tr key={c.id}><td>{sourcesOf(c).map(a => <div key={a.id}>{a.codigo} · {a.nombre}</div>)}</td><td>{c.asignatura_destino?.nombre}</td><td>{c.creditos_origen_total ?? c.asignatura_origen?.creditos} / {c.asignatura_destino?.creditos}</td><td>{Number(c.porcentaje_coincidencia)}%</td><td>{c.observacion || 'Sin observación'}</td>{editable && <td><div className="row-actions"><button className="btn btn-ghost" disabled={action.busy} onClick={() => { setEditing(c.id); setOrigins(sourcesOf(c).map(a => a.id)); setTarget(String(c.asignatura_destino?.id ?? '')); setPercentage(String(Number(c.porcentaje_coincidencia))); setNote(c.observacion ?? '') }}>Editar</button><button className="btn btn-danger" disabled={action.busy} onClick={() => remove(c.id)}>Eliminar</button></div></td>}</tr>)}</tbody></table></div>}
     {editable && selectedOrigin && selectedDestination && <form className="analysis-finalize" onSubmit={finish}><Field label="Conclusión de la revisión" hint={!rows.length ? 'Explica por qué no existen equivalencias; este texto es obligatorio si no registraste ninguna.' : 'Puedes resumir los criterios revisados y las materias que no tienen equivalencia.'}><textarea required={!rows.length} maxLength={2000} value={conclusionNote} onChange={e => setConclusionNote(e.target.value)} /></Field><p>Finalizar cerrará la edición. El sistema sumará únicamente los créditos de destino respaldados por las equivalencias y el porcentaje mínimo configurado.</p><button className="btn btn-primary" disabled={action.busy || editing !== null}>Finalizar análisis manual</button></form>}
     {s.resultado && <div className="result-summary"><KeyValue items={[
-      [editable ? 'Resultado provisional' : 'Resultado', conclusionLabels[s.resultado.conclusion_general] ?? s.resultado.conclusion_general],
+      [editable ? 'Resultado provisional' : 'Resultado', academicConclusion(s.tramite?.tipo_tramite.nombre, s.resultado.conclusion_general, s.resultado.total_creditos_reconocidos)],
       ['Créditos reconocidos', s.resultado.total_creditos_reconocidos],
       ['Créditos de destino', s.resultado.total_creditos_destino],
       ['Cobertura de destino', s.resultado.porcentaje_cobertura != null ? s.resultado.porcentaje_cobertura + '%' : 'Sin registro'],

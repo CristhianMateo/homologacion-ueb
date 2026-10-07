@@ -218,7 +218,7 @@ class AutomaticAcademicWorkflowTest extends CoordinatorWorkflowTestCase
         $this->assertSame(60, $result->criterios_aplicados['cobertura_parcial_minima']);
         $pdf = Storage::disk('local')->get($result->ruta_informe_tecnico);
         $this->assertStringContainsString('60%', $pdf);
-        $this->assertStringContainsString('RECHAZADO', $pdf);
+        $this->assertStringContainsString('La cobertura registrada no alcanza', $pdf);
     }
 
     private function registerManual(array $context, MallaCurricular $origin, MallaCurricular $destination, int $count): void

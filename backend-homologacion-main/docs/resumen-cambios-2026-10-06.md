@@ -84,3 +84,19 @@ Antes de integrar la rama de mejoras:
 4. Acordar el momento del despliegue, ya que actualizar `main` podría activarlo automáticamente.
 
 El servicio `migrate` de Compose ejecuta las migraciones pendientes con `php artisan migrate --force --no-interaction`. No usar `migrate:fresh` en producción. Volver al código anterior no revierte automáticamente la base de datos; algunas migraciones transforman datos y requieren un plan de restauración.
+
+
+## Actualización del 7 de octubre: correcciones e informes por proceso
+
+- Las cuentas con historial académico o referencias que deben conservarse permiten desactivación, pero no eliminación. La interfaz oculta la acción y el backend conserva la protección ante llaves foráneas.
+- El checklist de coordinación usa una casilla de validación por documento, conserva las observaciones e incorpora validación conjunta. La recepción y el avance del estado se registran automáticamente cuando corresponde.
+- Las equivalencias requieren similitud estrictamente mayor al 75 %. Se valida al registrar, editar y finalizar el análisis, incluidos registros antiguos que no cumplan la regla.
+- Se corrigieron las alertas temporales, la distribución de los iconos en formularios y los enlaces de las notificaciones hacia la solicitud. Se mejoró el formato del correo de seguimiento.
+- El PDF académico usa formatos diferenciados de homologación y reconocimiento, basados en los dos memorandos facilitados. El modelo de homologación sirve tanto para carreras de la UEB como para otra universidad, con la procedencia real del expediente.
+- El informe completa estudiante, identificación, institución y carrera de origen, carrera y facultad de destino, mallas evaluadas, créditos, coincidencias, ciclos y coordinación. Las materias reconocidas y pendientes provienen del análisis; los ciclos también se conservan en su instantánea.
+- Se permite emitir el informe de reconocimiento sin equivalencias cuando existe una revisión documentada. Esto no acredita asignaturas ni elimina la validación de similitud de las equivalencias registradas.
+- El archivo y su fecha se guardan al generar el informe. Las descargas posteriores conservan el PDF emitido, aunque después se editen datos. Los documentos emitidos anteriormente no se sobrescriben.
+- La numeración del memorando es provisional y está marcada como ejemplo. El nombre del decano y las referencias normativas específicas siguen pendientes de configuración; las notas ausentes se muestran como N/R. No se copian nombres, notas ni resoluciones particulares de los estudiantes de ejemplo.
+- Estos cambios no requieren nuevas migraciones ni dependencias. Se mantiene por separado el registro del PDF firmado de resolución institucional.
+
+Verificación de esta actualización: suite completa del backend con 292 pruebas y 2085 aserciones aprobadas; frontend con 9 pruebas aprobadas, TypeScript sin errores y compilación de producción correcta. Se revisaron visualmente ambos PDF con datos de prueba y se verificó la paginación de equivalencias extensas.

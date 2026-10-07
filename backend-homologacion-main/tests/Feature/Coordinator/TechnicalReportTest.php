@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Coordinator;
 
+use App\Models\EstadoDocumento;
 use App\Models\MallaCurricular;
+use App\Models\TramiteProceso;
 use Illuminate\Support\Facades\Storage;
 
 class TechnicalReportTest extends CoordinatorWorkflowTestCase
@@ -53,6 +55,92 @@ class TechnicalReportTest extends CoordinatorWorkflowTestCase
         $this->postJson($url)->assertCreated();
         $this->assertSame($pdf, Storage::disk('local')->get($result->ruta_informe_tecnico));
         $this->assertSame($result->informe_generado_at->toISOString(), $result->fresh()->informe_generado_at->toISOString());
+    }
+
+    public function test_recognition_without_equivalences_generates_and_preserves_enrollment_report(): void
+    {
+        $context = $this->scenario('en_proceso');
+        $solicitud = $context['solicitud'];
+        $solicitud->update(['tramite_proceso_id' => TramiteProceso::query()->whereHas('tipoTramite', fn ($query) => $query->where('nombre', 'reconocimiento'))->firstOrFail()->id]);
+        $document = $solicitud->documentos()->firstOrFail();
+        $document->update(['estado_documento_id' => EstadoDocumento::query()->where('nombre', 'aprobado')->firstOrFail()->id, 'validez' => true]);
+        $document->verificaciones()->create(['coordinador_id' => $context['coordinator']->id, 'estado' => true]);
+        $origin = MallaCurricular::query()->create(['nombre' => 'Malla anterior ocho ciclos', 'tipo' => 'origen', 'estudiante_id' => $context['student']->id, 'creador_id' => $context['coordinator']->id]);
+        $destination = MallaCurricular::query()->create(['nombre' => 'Malla vigente nueve ciclos', 'tipo' => 'institucional', 'carrera_id' => $context['career']->id, 'creador_id' => $context['coordinator']->id]);
+        $origin->asignaturas()->create(['codigo_asignatura' => 'CAL-ANT', 'nombre_asignatura' => 'Cálculo anterior', 'numero_creditos' => 4, 'nivel_ciclo' => 'primero']);
+        $destination->asignaturas()->create(['codigo_asignatura' => 'CAL-1', 'nombre_asignatura' => 'Cálculo I', 'numero_creditos' => 4, 'nivel_ciclo' => 'primero']);
+        $url = '/api/v1/coordinator/solicitudes/'.$solicitud->id;
+        $this->postJson($url.'/compare-curricula', ['malla_origen_id' => $origin->id, 'malla_destino_id' => $destination->id, 'observacion' => 'No existen materias aprobadas de origen.'])
+            ->assertCreated()->assertJsonPath('data.total_creditos_reconocidos', 0);
+        $this->postJson($url.'/technical-report')->assertCreated();
+        $pdf = $this->get($url.'/technical-report', ['Accept' => 'application/json'])->assertOk()->streamedContent();
+        $this->assertStringContainsString('ESTUDIO DE RECONOCIMIENTO POR CAMBIO DE MALLA', $pdf);
+        $this->assertStringNotContainsString('ESTUDIO DE HOMOLOGACI', $pdf);
+        $this->assertStringNotContainsString('RECHAZADO', $pdf);
+        $this->assertStringContainsString('Malla anterior ocho ciclos', $pdf);
+        $this->assertStringContainsString('Malla vigente nueve ciclos', $pdf);
+        $this->assertStringContainsString('CAL-1', $pdf);
+        $this->assertStringContainsString(mb_convert_encoding('Cálculo I', 'Windows-1252', 'UTF-8'), $pdf);
+        $this->assertStringContainsString('primero', $pdf);
+        $this->assertStringContainsString('No existen materias aprobadas de origen.', $pdf);
+        $this->assertStringContainsString('EJEMPLO-UEB-', $pdf);
+        $this->assertSame('terminado', $solicitud->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
+        $result = $solicitud->fresh()->resultado;
+        Storage::disk('local')->assertExists($result->ruta_informe_tecnico);
+        $destination->asignaturas()->first()->update(['nombre_asignatura' => 'Cambio posterior']);
+        $this->postJson($url.'/technical-report')->assertCreated();
+        $this->assertSame($pdf, Storage::disk('local')->get($result->ruta_informe_tecnico));
+    }
+
+    public function test_homologation_uses_origin_snapshot_and_separates_recognized_from_pending_subjects(): void
+    {
+        $context = $this->scenario('revisado');
+        $solicitud = $context['solicitud'];
+        $solicitud->update(['carrera_origen' => 'Administración de Empresas', 'procedencia_estudios' => 'Universidad externa', 'tramite_proceso_id' => TramiteProceso::query()->whereHas('tipoProceso', fn ($query) => $query->where('nombre', 'otra_universidad'))->firstOrFail()->id]);
+        $context['student']->antecedentesAcademicos()->create(['universidad_origen' => 'Otra universidad posterior', 'carrera_origen' => 'Carrera posterior', 'tipo_institucion' => 'publica', 'periodo_cursado' => '2025']);
+        $solicitud->resultado()->create([
+            'coordinador_id' => $context['coordinator']->id, 'conclusion_general' => 'parcial', 'total_creditos_reconocidos' => 3,
+            'criterios_aplicados' => ['malla_origen' => 'Malla previa', 'malla_destino' => 'Malla destino', 'asignaturas' => [
+                ['origen' => 'LENG-ORI', 'destino' => 'LENG-DES', 'creditos_origen' => 3, 'creditos_destino' => 3, 'coincidencia' => 90, 'creditos_reconocidos' => 3, 'ciclo' => 'primero'],
+                ['origen' => 'Sin equivalencia', 'destino' => 'ALG-DES', 'creditos_origen' => 0, 'creditos_destino' => 4, 'coincidencia' => 0, 'creditos_reconocidos' => 0, 'ciclo' => 'segundo'],
+            ]],
+        ]);
+        $url = '/api/v1/coordinator/solicitudes/'.$solicitud->id.'/technical-report';
+        $this->postJson($url)->assertCreated();
+        $pdf = $this->get($url, ['Accept' => 'application/json'])->assertOk()->streamedContent();
+        $this->assertStringContainsString(mb_convert_encoding('ESTUDIO DE HOMOLOGACIÓN', 'Windows-1252', 'UTF-8'), $pdf);
+        $this->assertStringNotContainsString('ESTUDIO DE RECONOCIMIENTO', $pdf);
+        $this->assertStringContainsString('Universidad externa', $pdf);
+        $this->assertStringContainsString(mb_convert_encoding('Administración', 'Windows-1252', 'UTF-8'), $pdf);
+        $this->assertStringContainsString('de Empresas', $pdf);
+        $this->assertStringNotContainsString('Carrera posterior', $pdf);
+        $this->assertSame(2, substr_count($pdf, 'LENG-DES'));
+        $this->assertSame(2, substr_count($pdf, 'ALG-DES'));
+        $this->assertStringContainsString('N/R', $pdf);
+        $this->assertStringContainsString('90,00%', $pdf);
+        $this->assertStringNotContainsString('MAYCO', $pdf);
+        $this->assertStringNotContainsString('ANTHONY', $pdf);
+    }
+
+    public function test_large_grouped_equivalence_continues_across_pages_without_losing_text(): void
+    {
+        $context = $this->scenario('revisado');
+        $solicitud = $context['solicitud'];
+        $solicitud->resultado()->create([
+            'coordinador_id' => $context['coordinator']->id, 'conclusion_general' => 'total', 'total_creditos_reconocidos' => 4,
+            'criterios_aplicados' => ['asignaturas' => [[
+                'origen' => 'INICIOGRUPO '.str_repeat('ASIGNATURALARGA ', 180).'FINGRUPO', 'destino' => 'DESTINO',
+                'creditos_origen' => 4, 'creditos_destino' => 4, 'coincidencia' => 90, 'creditos_reconocidos' => 4, 'ciclo' => 'primero',
+            ]]],
+        ]);
+        $url = '/api/v1/coordinator/solicitudes/'.$solicitud->id.'/technical-report';
+        $this->postJson($url)->assertCreated();
+        $pdf = $this->get($url, ['Accept' => 'application/json'])->assertOk()->streamedContent();
+        $this->assertStringContainsString('INICIOGRUPO', $pdf);
+        $this->assertStringContainsString('FINGRUPO', $pdf);
+        $this->assertSame(180, substr_count($pdf, 'ASIGNATURALARGA'));
+        preg_match_all('/Tf [0-9.]+ ([0-9.]+) Td/', $pdf, $positions);
+        $this->assertGreaterThanOrEqual(76, min(array_filter(array_map('floatval', $positions[1]), fn ($y) => $y !== 43.0)));
     }
 
     public function test_returns_409_without_recreating_a_missing_report_after_council_submission(): void

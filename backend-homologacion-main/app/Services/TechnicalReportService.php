@@ -20,8 +20,9 @@ class TechnicalReportService
             return DB::transaction(function () use ($coordinator, $solicitud, &$newPath): string {
                 $locked = $this->access->solicitud($coordinator, $solicitud->id, true);
                 $locked->load([
-                    'estudiante.antecedentesAcademicos', 'carrera', 'tramiteProceso.tipoTramite', 'tramiteProceso.tipoProceso',
-                    'comparacionesAsignaturas.asignaturaOrigen', 'comparacionesAsignaturas.asignaturaDestino', 'resultado.coordinador',
+                    'estudiante.antecedentesAcademicos', 'carrera.facultad', 'tramiteProceso.tipoTramite', 'tramiteProceso.tipoProceso',
+                    'comparacionesAsignaturas.asignaturaOrigen', 'comparacionesAsignaturas.asignaturasOrigen', 'comparacionesAsignaturas.asignaturaDestino', 'resultado.coordinador',
+                    'resultado.mallaOrigen', 'resultado.mallaDestino.asignaturas',
                 ]);
                 abort_unless($locked->resultado !== null, 409, 'La solicitud todavía no tiene resultado académico.');
                 $existingPath = $locked->resultado->ruta_informe_tecnico;

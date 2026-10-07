@@ -25,6 +25,18 @@ class ResultadoSolicitud extends Model
         return $this->belongsTo(User::class, 'coordinador_id');
     }
 
+    /** @return BelongsTo<MallaCurricular, $this> */
+    public function mallaOrigen(): BelongsTo
+    {
+        return $this->belongsTo(MallaCurricular::class, 'malla_origen_id');
+    }
+
+    /** @return BelongsTo<MallaCurricular, $this> */
+    public function mallaDestino(): BelongsTo
+    {
+        return $this->belongsTo(MallaCurricular::class, 'malla_destino_id');
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {

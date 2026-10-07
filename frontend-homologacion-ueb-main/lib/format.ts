@@ -27,6 +27,13 @@ export const conclusionLabels: Record<string, string> = {
   rechazada: 'Rechazada',
 }
 
+export function academicConclusion(tipoTramite: string | undefined, conclusion: string, credits: number) {
+  if (tipoTramite === 'reconocimiento') {
+    return credits === 0 ? 'Sin asignaturas reconocidas' : 'Reconocimiento de asignaturas por cambio de malla'
+  }
+  return conclusionLabels[conclusion] ?? conclusion
+}
+
 export function estadoLabel(estado?: string | null) {
   if (!estado) return 'Sin estado'
   return estadoLabels[estado] ?? docEstadoLabels[estado] ?? estado
