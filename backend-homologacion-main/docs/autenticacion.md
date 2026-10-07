@@ -1,13 +1,23 @@
-# Prueba de autenticación y cambio obligatorio
+# Autenticación, contraseñas y pruebas locales
 
-## Preparar y reiniciar las cuentas
+## Acceso y contraseñas
+
+`POST /api/v1/login` recibe correo y contraseña y devuelve un token Bearer. El registro público está deshabilitado; administración y coordinación crean cuentas dentro de sus permisos. La identificación validada se usa como contraseña inicial en el flujo de alta y obliga a cambiarla antes de acceder al módulo.
+
+`GET /me` representa la sesión. Los middleware exigen cuenta activa y cambio de contraseña; `/change-password` y `/logout` se permiten para completar o abandonar la sesión inicial. Al cambiar la contraseña se revocan accesos anteriores y se utiliza el nuevo token de la respuesta. La recuperación se solicita por `/forgot-password`; `/reset-password` verifica el token y exige iniciar sesión nuevamente.
+
+Las contraseñas nuevas requieren al menos ocho caracteres, mayúscula, minúscula, número y símbolo; no pueden coincidir con identificación o contraseña actual. Desactivar la cuenta impide el acceso y revoca tokens. La identificación se valida por formato y unicidad, sin consultar el Registro Civil.
+
+Los siguientes comandos son una receta de pruebas locales, no instrucciones para reiniciar cuentas de producción.
+
+## Preparación de cuentas exclusivamente locales
 
 El backend usa Laravel 13, PostgreSQL y Sanctum con tokens Bearer. El frontend conserva Next.js y el formulario existente. Solo se agrega `users.password_changed_at`; `must_change_password` ya existe y se mantiene sincronizado con `password_temporal` por compatibilidad. La migración no cambia las contraseñas de cuentas existentes.
 
 Desde PowerShell:
 
 ```powershell
-cd C:\PROYECTOS\homologacion-ueb\backend-homologacion-main
+cd backend-homologacion-main
 php artisan migrate --no-interaction
 php artisan auth:reset-demo --no-interaction
 ```

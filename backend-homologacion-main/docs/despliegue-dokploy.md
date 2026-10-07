@@ -245,10 +245,12 @@ Cambiar `DB_PASSWORD` en Environment después de inicializar PostgreSQL **no cam
 - No pulses Delete Volumes ni ejecutes `docker compose down -v`. Volver a una imagen antigua no revierte cambios en base de datos: evalúa la migración y restaura respaldos solo si procede.
 - Conserva la instalación local como copia de consulta hasta aceptar la entrega. La copia inicial preparada debe repetirse si hubo nuevas escrituras antes del cambio definitivo.
 
-## Validación y límites de esta preparación
+## Comprobación de cada despliegue
 
-La configuración Compose se validó localmente con variables ficticias; la exportación real local se realizó sin alterar el origen y `pg_restore --list` y `tar -tf` comprobaron sus formatos. Pasaron 271 pruebas backend con 1882 comprobaciones, Pint, TypeScript y la compilación standalone del frontend. Docker Desktop no está iniciado en esta máquina, por lo que no se ha construido ni arrancado el conjunto completo de contenedores localmente. Los logs del primer build y las pruebas funcionales del servidor son obligatorios antes de aceptar el despliegue.
+En General, comprueba repositorio `CristhianMateo/homologacion-ueb`, rama `main` y Compose Path `./compose.production.yml`. Guarda Environment y usa Deploy si no existe un despliegue automático confirmado. En Deployments exige `Done` y el SHA del commit que quieres publicar; un despliegue anterior en verde no confirma la versión nueva.
 
-No hay una sesión autorizada del panel ni acceso SSH/DNS del servidor en esta conversación: preparar estos archivos no publica automáticamente la aplicación. Los dominios de ejemplo necesitan confirmación del administrador.
+Comprueba que database y backend estén saludables, que migrate termine sin errores y que worker y frontend estén iniciados. Prueba login, revisión documental, informe final y correo. El informe del estudiante solo se descarga en `terminado` o `listo`; los PDF antiguos conservan su contenido guardado.
 
-Referencias oficiales: [Docker Compose en Dokploy](https://docs.dokploy.com/docs/core/docker-compose), [dominios Compose](https://docs.dokploy.com/docs/core/docker-compose/domains), [despliegue Laravel](https://laravel.com/framework/docs/13.x/deployment), [imagen PostgreSQL](https://hub.docker.com/_/postgres). La documentación de Next.js standalone utilizada corresponde a la versión instalada en el proyecto.
+El webhook debe estar configurado en el proveedor Git para que AutoDeploy publique cambios sin intervención. Activar el interruptor por sí solo no acredita la conexión. Este procedimiento actualiza el servicio Compose seleccionado; no modifica por intención los demás proyectos del servidor.
+
+Conserva los volúmenes y la APP_KEY. Para volver a una versión anterior utiliza un commit conocido y evalúa la compatibilidad de sus migraciones; el rollback del código no restaura por sí mismo datos o PDF.

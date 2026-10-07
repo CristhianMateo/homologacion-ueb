@@ -263,7 +263,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Antecedente acad\u00e9mico registrado correctamente."
+                                            "const": "Antecedente académico registrado correctamente."
                                         },
                                         "data": {
                                             "$ref": "#/components/schemas/AcademicBackgroundResource"
@@ -371,7 +371,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Antecedente acad\u00e9mico actualizado correctamente."
+                                            "const": "Antecedente académico actualizado correctamente."
                                         },
                                         "data": {
                                             "$ref": "#/components/schemas/AcademicBackgroundResource"
@@ -489,7 +489,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Resultado acad\u00e9mico registrado correctamente."
+                                            "const": "Resultado académico registrado correctamente."
                                         },
                                         "data": {
                                             "allOf": [
@@ -545,7 +545,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "El registro p\u00fablico no est\u00e1 habilitado. Solicite su cuenta al Administrador."
+                                            "const": "El registro público no está habilitado. Solicite su cuenta al Administrador."
                                         }
                                     },
                                     "required": [
@@ -859,7 +859,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Sesi\u00f3n cerrada."
+                                            "const": "Sesión cerrada."
                                         }
                                     },
                                     "required": [
@@ -1129,7 +1129,7 @@
                                                 },
                                                 "universidad_interna": {
                                                     "type": "string",
-                                                    "const": "Universidad Estatal de Bol\u00edvar"
+                                                    "const": "Universidad Estatal de Bolívar"
                                                 },
                                                 "carreras_origen": {
                                                     "type": "array",
@@ -1462,12 +1462,20 @@
                                                             "id": {
                                                                 "type": "integer"
                                                             },
+                                                            "tipo_tramite": {
+                                                                "type": "string"
+                                                            },
+                                                            "tipo_proceso": {
+                                                                "type": "string"
+                                                            },
                                                             "nombre": {
                                                                 "type": "string"
                                                             }
                                                         },
                                                         "required": [
                                                             "id",
+                                                            "tipo_tramite",
+                                                            "tipo_proceso",
                                                             "nombre"
                                                         ]
                                                     }
@@ -1673,7 +1681,7 @@
                                             "type": "string",
                                             "description": "Error overview.",
                                             "examples": [
-                                                "El registro est\u00e1 en uso. Puede desactivarlo para conservar las referencias."
+                                                "El registro está en uso. Puede desactivarlo para conservar las referencias."
                                             ]
                                         }
                                     },
@@ -1722,18 +1730,40 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "success": {
-                                            "type": "boolean"
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "success": {
+                                                    "type": "boolean"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/CatalogEntryResource"
+                                                }
+                                            },
+                                            "required": [
+                                                "success",
+                                                "data"
+                                            ]
                                         },
-                                        "data": {
-                                            "$ref": "#/components/schemas/CatalogEntryResource"
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "success": {
+                                                    "type": "boolean"
+                                                },
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/CatalogEntryResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "success",
+                                                "data"
+                                            ]
                                         }
-                                    },
-                                    "required": [
-                                        "success",
-                                        "data"
                                     ]
                                 }
                             }
@@ -1790,6 +1820,8 @@
                                                         "type": "object",
                                                         "required": [
                                                             "asignatura_origen",
+                                                            "asignaturas_origen",
+                                                            "creditos_origen_total",
                                                             "asignatura_destino"
                                                         ]
                                                     }
@@ -1849,7 +1881,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Comparaci\u00f3n registrada correctamente."
+                                            "const": "Comparación registrada correctamente."
                                         },
                                         "data": {
                                             "allOf": [
@@ -1860,6 +1892,8 @@
                                                     "type": "object",
                                                     "required": [
                                                         "asignatura_origen",
+                                                        "asignaturas_origen",
+                                                        "creditos_origen_total",
                                                         "asignatura_destino"
                                                     ]
                                                 }
@@ -1889,7 +1923,7 @@
         },
         "/v1/coordinator/solicitudes/{solicitud}/compare-curricula": {
             "post": {
-                "operationId": "coordinator.solicitudes.comparisons.automatic",
+                "operationId": "coordinator.solicitudes.comparisons.finalize",
                 "tags": [
                     "Comparison"
                 ],
@@ -1926,7 +1960,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Mallas comparadas. Resultado calculado y revisi\u00f3n completada."
+                                            "const": "Análisis manual finalizado. Créditos calculados a partir de las equivalencias registradas."
                                         },
                                         "data": {
                                             "allOf": [
@@ -2003,7 +2037,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Comparaci\u00f3n actualizada correctamente."
+                                            "const": "Comparación actualizada correctamente."
                                         },
                                         "data": {
                                             "allOf": [
@@ -2014,6 +2048,8 @@
                                                     "type": "object",
                                                     "required": [
                                                         "asignatura_origen",
+                                                        "asignaturas_origen",
+                                                        "creditos_origen_total",
                                                         "asignatura_destino"
                                                     ]
                                                 }
@@ -2069,7 +2105,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Comparaci\u00f3n eliminada correctamente."
+                                            "const": "Comparación eliminada correctamente."
                                         }
                                     },
                                     "required": [
@@ -2286,8 +2322,8 @@
                                         "message": {
                                             "type": "string",
                                             "enum": [
-                                                "Nuevas credenciales enviadas. La contrase\u00f1a anterior dej\u00f3 de ser v\u00e1lida.",
-                                                "Se gener\u00f3 una nueva contrase\u00f1a temporal, pero el correo no pudo enviarse. Reintente el env\u00edo o utilice Recuperar contrase\u00f1a."
+                                                "Nuevas credenciales enviadas. La contraseña anterior dejó de ser válida.",
+                                                "Se generó una nueva contraseña temporal, pero el correo no pudo enviarse. Reintente el envío o utilice Recuperar contraseña."
                                             ]
                                         }
                                     },
@@ -2342,8 +2378,8 @@
                                         "message": {
                                             "type": "string",
                                             "enum": [
-                                                "Nuevas credenciales enviadas. La contrase\u00f1a anterior dej\u00f3 de ser v\u00e1lida.",
-                                                "Se gener\u00f3 una nueva contrase\u00f1a temporal, pero el correo no pudo enviarse. Reintente el env\u00edo o utilice Recuperar contrase\u00f1a."
+                                                "Nuevas credenciales enviadas. La contraseña anterior dejó de ser válida.",
+                                                "Se generó una nueva contraseña temporal, pero el correo no pudo enviarse. Reintente el envío o utilice Recuperar contraseña."
                                             ]
                                         }
                                     },
@@ -3235,6 +3271,68 @@
                 }
             }
         },
+        "/v1/coordinator/solicitudes/{solicitud}/documents/validate": {
+            "post": {
+                "operationId": "document.validateMany",
+                "tags": [
+                    "Document"
+                ],
+                "parameters": [
+                    {
+                        "name": "solicitud",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ValidateDocumentsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "const": "Documentos validados. El estado de la solicitud se actualizó automáticamente."
+                                        }
+                                    },
+                                    "required": [
+                                        "success",
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                }
+            }
+        },
         "/v1/coordinator/documents/{documento}/review": {
             "patch": {
                 "operationId": "coordinator.documents.review",
@@ -3276,8 +3374,8 @@
                                             "type": "string",
                                             "enum": [
                                                 "Documento validado.",
-                                                "Recepci\u00f3n presencial registrada.",
-                                                "Observaci\u00f3n registrada."
+                                                "Recepción presencial registrada.",
+                                                "Observación registrada."
                                             ]
                                         },
                                         "data": {
@@ -3344,7 +3442,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Verificaci\u00f3n registrada correctamente."
+                                            "const": "Verificación registrada correctamente."
                                         },
                                         "data": {
                                             "$ref": "#/components/schemas/CoordinatorDocumentResource"
@@ -3634,7 +3732,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Si el correo corresponde a una cuenta activa, recibir\u00e1 un enlace para recuperar su contrase\u00f1a."
+                                            "const": "Si el correo corresponde a una cuenta activa, recibirá un enlace para recuperar su contraseña."
                                         }
                                     },
                                     "required": [
@@ -3702,7 +3800,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Contrase\u00f1a recuperada. Inicie sesi\u00f3n nuevamente."
+                                            "const": "Contraseña recuperada. Inicie sesión nuevamente."
                                         }
                                     },
                                     "required": [
@@ -3765,7 +3863,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Contrase\u00f1a actualizada."
+                                            "const": "Contraseña actualizada."
                                         },
                                         "token": {
                                             "type": "string"
@@ -4403,7 +4501,7 @@
                 "requestBody": {
                     "required": true,
                     "content": {
-                        "multipart/form-data": {
+                        "application/json": {
                             "schema": {
                                 "$ref": "#/components/schemas/SaveRequirementRequest"
                             }
@@ -4464,7 +4562,7 @@
                 "requestBody": {
                     "required": true,
                     "content": {
-                        "multipart/form-data": {
+                        "application/json": {
                             "schema": {
                                 "$ref": "#/components/schemas/SaveRequirementRequest"
                             }
@@ -4550,16 +4648,164 @@
                 }
             }
         },
-        "/v1/student/requirements/{requirement}/example": {
+        "/v1/admin/requirement-templates": {
             "get": {
-                "operationId": "student.requirements.example",
-                "summary": "Handle the incoming request",
+                "operationId": "requirementTemplate.index",
                 "tags": [
-                    "RequirementExample"
+                    "RequirementTemplate"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/RequirementTemplate"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "success",
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "requirementTemplate.store",
+                "tags": [
+                    "RequirementTemplate"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveRequirementTemplateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/RequirementTemplate"
+                                        }
+                                    },
+                                    "required": [
+                                        "success",
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                }
+            }
+        },
+        "/v1/admin/requirement-templates/{template}": {
+            "put": {
+                "operationId": "requirementTemplate.update",
+                "tags": [
+                    "RequirementTemplate"
                 ],
                 "parameters": [
                     {
-                        "name": "requirement",
+                        "name": "template",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveRequirementTemplateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/RequirementTemplate"
+                                        }
+                                    },
+                                    "required": [
+                                        "success",
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "requirementTemplate.destroy",
+                "tags": [
+                    "RequirementTemplate"
+                ],
+                "parameters": [
+                    {
+                        "name": "template",
                         "in": "path",
                         "required": true,
                         "schema": {
@@ -4571,27 +4817,25 @@
                     "200": {
                         "description": "",
                         "content": {
-                            "application/pdf": {
+                            "application/json": {
                                 "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                }
-                            }
-                        },
-                        "headers": {
-                            "Transfer-Encoding": {
-                                "required": true,
-                                "schema": {
-                                    "type": "string",
-                                    "enum": [
-                                        "chunked"
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "const": "Requisito eliminado de la biblioteca. Las listas asignadas se conservan."
+                                        }
+                                    },
+                                    "required": [
+                                        "success",
+                                        "message"
                                     ]
                                 }
                             }
                         }
-                    },
-                    "404": {
-                        "$ref": "#/components/responses/ModelNotFoundException"
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
@@ -4599,51 +4843,138 @@
                 }
             }
         },
-        "/v1/coordinator/requirements/{requirement}/example": {
-            "get": {
-                "operationId": "coordinator.requirements.example",
-                "summary": "Handle the incoming request",
+        "/v1/admin/requirement-templates/prepare": {
+            "post": {
+                "operationId": "requirementTemplate.prepare",
                 "tags": [
-                    "RequirementExample"
+                    "RequirementTemplate"
                 ],
-                "parameters": [
-                    {
-                        "name": "requirement",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "integer"
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "tipo_tramite": {
+                                        "type": "string",
+                                        "enum": [
+                                            "homologacion",
+                                            "reconocimiento"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "tipo_tramite"
+                                ]
+                            }
                         }
                     }
-                ],
+                },
                 "responses": {
                     "200": {
                         "description": "",
                         "content": {
-                            "application/pdf": {
+                            "application/json": {
                                 "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                }
-                            }
-                        },
-                        "headers": {
-                            "Transfer-Encoding": {
-                                "required": true,
-                                "schema": {
-                                    "type": "string",
-                                    "enum": [
-                                        "chunked"
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/RequirementTemplate"
+                                            }
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "const": "Precargados incorporados al proceso elegido. Revise cuáles corresponden antes de asignarlos."
+                                        }
+                                    },
+                                    "required": [
+                                        "success",
+                                        "data",
+                                        "message"
                                     ]
                                 }
                             }
                         }
                     },
-                    "404": {
-                        "$ref": "#/components/responses/ModelNotFoundException"
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/v1/admin/requirement-templates/assign": {
+            "post": {
+                "operationId": "requirementTemplate.assign",
+                "tags": [
+                    "RequirementTemplate"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AssignRequirementTemplatesRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "const": "Requisitos asignados. El coordinador puede consultarlos y ajustarlos en su carrera."
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "asignados": {
+                                                    "type": "integer"
+                                                },
+                                                "existentes": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "asignados",
+                                                "existentes"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "success",
+                                        "message",
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
                     }
                 }
             }
@@ -4698,7 +5029,7 @@
                                             "type": "string",
                                             "description": "Error overview.",
                                             "examples": [
-                                                "La resoluci\u00f3n todav\u00eda no est\u00e1 disponible para descarga."
+                                                "La resolución todavía no está disponible para descarga."
                                             ]
                                         }
                                     },
@@ -4757,13 +5088,36 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview.",
+                                            "examples": [
+                                                "El informe estará disponible cuando el proceso esté finalizado."
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
                     "404": {
                         "$ref": "#/components/responses/ModelNotFoundException"
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
                     }
-                }
+                },
+                "description": "La solicitud debe estar en estado terminado o listo; en otro estado responde 409. El archivo pertenece al estudiante autenticado."
             }
         },
         "/v1/admin/solicitudes/{solicitud}/resolucion": {
@@ -4806,7 +5160,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Resoluci\u00f3n registrada correctamente."
+                                            "const": "Resolución registrada correctamente."
                                         },
                                         "data": {
                                             "$ref": "#/components/schemas/ResolucionResource"
@@ -4833,7 +5187,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "La solicitud ya tiene una resoluci\u00f3n registrada."
+                                            "const": "La solicitud ya tiene una resolución registrada."
                                         }
                                     },
                                     "required": [
@@ -4944,7 +5298,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Resoluci\u00f3n registrada correctamente."
+                                            "const": "Resolución registrada correctamente."
                                         },
                                         "data": {
                                             "$ref": "#/components/schemas/ResolucionResource"
@@ -4972,7 +5326,7 @@
                                                     "type": "string",
                                                     "description": "Error overview.",
                                                     "examples": [
-                                                        "La solicitud no est\u00e1 pendiente de resoluci\u00f3n."
+                                                        "La solicitud no está pendiente de resolución."
                                                     ]
                                                 }
                                             },
@@ -4987,7 +5341,7 @@
                                                     "type": "string",
                                                     "description": "Error overview.",
                                                     "examples": [
-                                                        "La solicitud ya tiene una resoluci\u00f3n registrada."
+                                                        "La solicitud ya tiene una resolución registrada."
                                                     ]
                                                 }
                                             },
@@ -5459,7 +5813,7 @@
                                             "type": "string",
                                             "description": "Error overview.",
                                             "examples": [
-                                                "La revisi\u00f3n y los cambios de estado los gestiona el coordinador."
+                                                "La revisión y los cambios de estado los gestiona el coordinador."
                                             ]
                                         }
                                     },
@@ -6180,7 +6534,7 @@
                                             "type": "string",
                                             "description": "Error overview.",
                                             "examples": [
-                                                "El estado avanza autom\u00e1ticamente al revisar documentos, comparar mallas y generar el informe."
+                                                "El estado avanza automáticamente al revisar documentos, comparar mallas y generar el informe."
                                             ]
                                         }
                                     },
@@ -6210,6 +6564,36 @@
                     "Student"
                 ],
                 "parameters": [
+                    {
+                        "name": "procedencia",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "enum": [
+                                "interna",
+                                "externa",
+                                null
+                            ]
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "enum": [
+                                "nombres",
+                                "apellidos",
+                                null
+                            ]
+                        }
+                    },
                     {
                         "name": "search",
                         "in": "query",
@@ -6468,6 +6852,120 @@
                 }
             }
         },
+        "/v1/coordinator/students/validate": {
+            "post": {
+                "operationId": "coordinator.student.validateIdentity_60",
+                "tags": [
+                    "Student"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ValidateStudentIdentityRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "const": "Los datos del estudiante están disponibles."
+                                        }
+                                    },
+                                    "required": [
+                                        "success",
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                }
+            }
+        },
+        "/v1/coordinator/students/{student}/validate": {
+            "post": {
+                "operationId": "coordinator.student.validateIdentity_61",
+                "tags": [
+                    "Student"
+                ],
+                "parameters": [
+                    {
+                        "name": "student",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ValidateStudentIdentityRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "const": "Los datos del estudiante están disponibles."
+                                        }
+                                    },
+                                    "required": [
+                                        "success",
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                }
+            }
+        },
         "/v1/coordinator/students": {
             "post": {
                 "operationId": "student.store",
@@ -6499,7 +6997,7 @@
                                             "type": "string",
                                             "enum": [
                                                 "Estudiante registrado. Credenciales enviadas por correo.",
-                                                "Estudiante registrado, pero no se pudo enviar el correo. Puede ingresar con su correo y n\u00famero de identificaci\u00f3n; deber\u00e1 cambiar la contrase\u00f1a."
+                                                "Estudiante registrado, pero no se pudo enviar el correo. Puede ingresar con su correo y número de identificación; deberá cambiar la contraseña."
                                             ]
                                         },
                                         "credentials_email_sent": {
@@ -6558,6 +7056,36 @@
                             "enum": [
                                 "cedula",
                                 "pasaporte",
+                                null
+                            ]
+                        }
+                    },
+                    {
+                        "name": "procedencia",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "enum": [
+                                "interna",
+                                "externa",
+                                null
+                            ]
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "enum": [
+                                "nombres",
+                                "apellidos",
                                 null
                             ]
                         }
@@ -6755,6 +7283,80 @@
                                         "links",
                                         "meta",
                                         "success"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                }
+            }
+        },
+        "/v1/coordinator/students/{student}/solicitudes": {
+            "post": {
+                "operationId": "student.newSolicitud",
+                "tags": [
+                    "Student"
+                ],
+                "parameters": [
+                    {
+                        "name": "student",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StoreStudentSolicitudRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "const": "Nuevo proceso registrado. Los procesos anteriores se conservan."
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "id"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "success",
+                                        "message",
+                                        "data"
                                     ]
                                 }
                             }
@@ -7250,7 +7852,7 @@
                                             "type": "string",
                                             "description": "Error overview.",
                                             "examples": [
-                                                "El c\u00f3digo de asignatura ya existe en la malla."
+                                                "El código de asignatura ya existe en la malla."
                                             ]
                                         }
                                     },
@@ -7403,7 +8005,7 @@
                                             "type": "string",
                                             "description": "Error overview.",
                                             "examples": [
-                                                "El c\u00f3digo de asignatura ya existe en la malla."
+                                                "El código de asignatura ya existe en la malla."
                                             ]
                                         }
                                     },
@@ -7511,7 +8113,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Tema de s\u00edlabo registrado correctamente."
+                                            "const": "Tema de sílabo registrado correctamente."
                                         },
                                         "data": {
                                             "$ref": "#/components/schemas/TemaSilaboAsignatura"
@@ -7576,7 +8178,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Tema de s\u00edlabo actualizado correctamente."
+                                            "const": "Tema de sílabo actualizado correctamente."
                                         },
                                         "data": {
                                             "$ref": "#/components/schemas/TemaSilaboAsignatura"
@@ -7632,7 +8234,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Informe t\u00e9cnico generado correctamente."
+                                            "const": "Informe técnico generado correctamente."
                                         },
                                         "data": {
                                             "allOf": [
@@ -8000,7 +8602,7 @@
                                             "type": "string",
                                             "enum": [
                                                 "Usuario registrado. Credenciales enviadas por correo.",
-                                                "Usuario registrado, pero no se pudo enviar el correo. Puede ingresar con su correo y n\u00famero de identificaci\u00f3n; deber\u00e1 cambiar la contrase\u00f1a."
+                                                "Usuario registrado, pero no se pudo enviar el correo. Puede ingresar con su correo y número de identificación; deberá cambiar la contraseña."
                                             ]
                                         },
                                         "credentials_email_sent": {
@@ -8652,6 +9254,38 @@
                 ],
                 "title": "AssignCoordinatorCareersRequest"
             },
+            "AssignRequirementTemplatesRequest": {
+                "type": "object",
+                "properties": {
+                    "tramite_proceso_id": {
+                        "type": "integer"
+                    },
+                    "carrera_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1,
+                        "maxItems": 100,
+                        "uniqueItems": true
+                    },
+                    "template_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1,
+                        "maxItems": 100,
+                        "uniqueItems": true
+                    }
+                },
+                "required": [
+                    "tramite_proceso_id",
+                    "carrera_ids",
+                    "template_ids"
+                ],
+                "title": "AssignRequirementTemplatesRequest"
+            },
             "CareerResource": {
                 "type": "object",
                 "properties": {
@@ -8757,7 +9391,7 @@
                     "obligatorio": {
                         "type": "boolean"
                     },
-                    "ejemplo_download_url": {
+                    "origen_configuracion": {
                         "type": [
                             "string",
                             "null"
@@ -8775,7 +9409,7 @@
                     "carrera_id",
                     "descripcion",
                     "obligatorio",
-                    "ejemplo_download_url"
+                    "origen_configuracion"
                 ],
                 "title": "CatalogEntryResource"
             },
@@ -8879,6 +9513,62 @@
                             "nivel_ciclo",
                             "malla"
                         ]
+                    },
+                    "asignaturas_origen": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "codigo": {
+                                    "type": "string"
+                                },
+                                "nombre": {
+                                    "type": "string"
+                                },
+                                "creditos": {
+                                    "type": "integer"
+                                },
+                                "nivel_ciclo": {
+                                    "type": "string"
+                                },
+                                "malla": {
+                                    "type": [
+                                        "object",
+                                        "null"
+                                    ],
+                                    "properties": {
+                                        "id": {
+                                            "type": "integer"
+                                        },
+                                        "nombre": {
+                                            "type": "string"
+                                        },
+                                        "tipo": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "nombre",
+                                        "tipo"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "codigo",
+                                "nombre",
+                                "creditos",
+                                "nivel_ciclo",
+                                "malla"
+                            ]
+                        }
+                    },
+                    "creditos_origen_total": {
+                        "type": "integer"
                     },
                     "asignatura_destino": {
                         "type": "object",
@@ -9288,6 +9978,9 @@
                     },
                     "obligatorio": {
                         "type": "boolean"
+                    },
+                    "origen_configuracion": {
+                        "type": "string"
                     }
                 },
                 "required": [
@@ -9300,7 +9993,8 @@
                     "created_at",
                     "updated_at",
                     "activo",
-                    "obligatorio"
+                    "obligatorio",
+                    "origen_configuracion"
                 ],
                 "title": "DocumentoRequeridoProceso"
             },
@@ -9423,6 +10117,60 @@
                     "updated_at"
                 ],
                 "title": "ObservacionDocumentacion"
+            },
+            "RequirementTemplate": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "nombre": {
+                        "type": "string"
+                    },
+                    "descripcion": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "obligatorio": {
+                        "type": "boolean"
+                    },
+                    "activo": {
+                        "type": "boolean"
+                    },
+                    "created_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "tipo_tramite": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "nombre",
+                    "descripcion",
+                    "obligatorio",
+                    "activo",
+                    "created_at",
+                    "updated_at",
+                    "tipo_tramite"
+                ],
+                "title": "RequirementTemplate"
             },
             "ResolucionResource": {
                 "type": "object",
@@ -9550,11 +10298,24 @@
                     "tramite_proceso_id": {
                         "type": "integer"
                     },
+                    "carrera_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1,
+                        "uniqueItems": true
+                    },
+                    "ejemplo": {
+                        "not": {},
+                        "description": "Campo prohibido: no enviarlo."
+                    },
+                    "archivo": {
+                        "not": {},
+                        "description": "Campo prohibido: no enviarlo."
+                    },
                     "carrera_id": {
-                        "type": [
-                            "integer",
-                            "null"
-                        ]
+                        "type": "integer"
                     },
                     "descripcion": {
                         "type": [
@@ -9576,6 +10337,18 @@
             "SaveRequirementRequest": {
                 "type": "object",
                 "properties": {
+                    "ejemplo": {
+                        "not": {},
+                        "description": "Campo prohibido: no enviarlo."
+                    },
+                    "archivo": {
+                        "not": {},
+                        "description": "Campo prohibido: no enviarlo."
+                    },
+                    "eliminar_ejemplo": {
+                        "not": {},
+                        "description": "Campo prohibido: no enviarlo."
+                    },
                     "nombre": {
                         "type": "string",
                         "maxLength": 150
@@ -9598,18 +10371,6 @@
                     },
                     "obligatorio": {
                         "type": "boolean"
-                    },
-                    "ejemplo": {
-                        "type": [
-                            "string",
-                            "null"
-                        ],
-                        "format": "binary",
-                        "contentMediaType": "application/octet-stream",
-                        "description": "Maximum file size: 2048 kilobytes."
-                    },
-                    "eliminar_ejemplo": {
-                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -9621,12 +10382,63 @@
                 ],
                 "title": "SaveRequirementRequest"
             },
+            "SaveRequirementTemplateRequest": {
+                "type": "object",
+                "properties": {
+                    "tipo_tramite": {
+                        "type": "string",
+                        "enum": [
+                            "homologacion",
+                            "reconocimiento"
+                        ]
+                    },
+                    "nombre": {
+                        "type": "string",
+                        "maxLength": 150
+                    },
+                    "descripcion": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 2000
+                    },
+                    "obligatorio": {
+                        "type": "boolean"
+                    },
+                    "activo": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "tipo_tramite",
+                    "nombre",
+                    "obligatorio"
+                ],
+                "title": "SaveRequirementTemplateRequest"
+            },
             "SaveStudentRequest": {
                 "type": "object",
                 "properties": {
+                    "nombres": {
+                        "type": "string",
+                        "maxLength": 120
+                    },
+                    "apellidos": {
+                        "type": "string",
+                        "maxLength": 120
+                    },
                     "nombres_completos": {
                         "type": "string",
                         "maxLength": 255
+                    },
+                    "tiene_proceso_previo": {
+                        "not": {},
+                        "description": "Campo prohibido: no enviarlo."
+                    },
+                    "detalle_proceso_previo": {
+                        "not": {},
+                        "description": "Campo prohibido: no enviarlo."
                     },
                     "tipo_identificacion": {
                         "type": "string",
@@ -9681,25 +10493,26 @@
                     },
                     "periodo_cursado": {
                         "type": "string",
-                        "pattern": "^(?:(?:Primer|Segundo|Tercer|Cuarto|Quinto|Sexto|S\u00e9ptimo|Octavo|Noveno|D\u00e9cimo) ciclo \\/ semestre|[0-9]{4}(?:-[0-9]{4})?)$"
+                        "pattern": "^(?:(?:Primer|Segundo|Tercer|Cuarto|Quinto|Sexto|Séptimo|Octavo|Noveno|Décimo) ciclo \\/ semestre|[0-9]{4}(?:-[0-9]{4})?)$"
                     },
                     "modalidad_id": {
                         "type": "integer"
                     },
                     "rol_id": {
-                        "type": "integer"
+                        "not": {},
+                        "description": "Campo prohibido: no enviarlo."
                     },
                     "roles": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        }
+                        "not": {},
+                        "description": "Campo prohibido: no enviarlo."
                     },
                     "password": {
-                        "type": "string"
+                        "not": {},
+                        "description": "Campo prohibido: no enviarlo."
                     },
                     "cuenta_activa": {
-                        "type": "boolean"
+                        "not": {},
+                        "description": "Campo prohibido: no enviarlo."
                     }
                 },
                 "required": [
@@ -9709,14 +10522,11 @@
                     "email",
                     "numero_celular",
                     "carrera_id",
-                    "carrera_origen_id",
-                    "carrera_origen",
-                    "universidad_origen",
-                    "tipo_institucion",
                     "periodo_cursado",
                     "modalidad_id"
                 ],
-                "title": "SaveStudentRequest"
+                "title": "SaveStudentRequest",
+                "description": "Los campos de origen dependen de procedencia: interna exige carrera_origen_id; externa exige carrera_origen, universidad_origen y tipo_institucion. nombres y apellidos pueden generar nombres_completos al preparar la petición. Consultar SaveStudentRequest para las reglas de compatibilidad."
             },
             "SolicitudResource": {
                 "type": "object",
@@ -9735,6 +10545,18 @@
                     "procedencia_estudios": {
                         "type": "string"
                     },
+                    "carrera_origen": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "procedencia_origen": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "estudiante": {
                         "type": "object",
                         "properties": {
@@ -9750,13 +10572,37 @@
                             },
                             "email": {
                                 "type": "string"
+                            },
+                            "tiene_proceso_previo": {
+                                "type": "boolean"
+                            },
+                            "detalle_proceso_previo": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "procesos_anteriores": {
+                                "type": "integer"
+                            },
+                            "antecedente_academico": {
+                                "anyOf": [
+                                    {
+                                        "$ref": "#/components/schemas/AntecedenteAcademico"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
                             }
                         },
                         "required": [
                             "id",
                             "nombres_completos",
                             "cedula",
-                            "email"
+                            "email",
+                            "tiene_proceso_previo",
+                            "detalle_proceso_previo"
                         ]
                     },
                     "coordinador": {
@@ -9955,6 +10801,8 @@
                 "required": [
                     "id",
                     "procedencia_estudios",
+                    "carrera_origen",
+                    "procedencia_origen",
                     "created_at",
                     "updated_at"
                 ],
@@ -9989,7 +10837,7 @@
                     },
                     "periodo_cursado": {
                         "type": "string",
-                        "pattern": "^(?:(?:Primer|Segundo|Tercer|Cuarto|Quinto|Sexto|S\u00e9ptimo|Octavo|Noveno|D\u00e9cimo) ciclo \\/ semestre|[0-9]{4}(?:-[0-9]{4})?)$"
+                        "pattern": "^(?:(?:Primer|Segundo|Tercer|Cuarto|Quinto|Sexto|Séptimo|Octavo|Noveno|Décimo) ciclo \\/ semestre|[0-9]{4}(?:-[0-9]{4})?)$"
                     }
                 },
                 "required": [
@@ -10003,6 +10851,14 @@
             "StoreAdminUserRequest": {
                 "type": "object",
                 "properties": {
+                    "nombres": {
+                        "type": "string",
+                        "maxLength": 120
+                    },
+                    "apellidos": {
+                        "type": "string",
+                        "maxLength": 120
+                    },
                     "nombres_completos": {
                         "type": "string",
                         "maxLength": 255
@@ -10070,13 +10926,22 @@
                     "asignatura_origen_id": {
                         "type": "integer"
                     },
+                    "asignaturas_origen_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1,
+                        "maxItems": 10,
+                        "uniqueItems": true
+                    },
                     "asignatura_destino_id": {
                         "type": "integer"
                     },
                     "porcentaje_coincidencia": {
                         "type": "number",
-                        "minimum": 0,
-                        "maximum": 100
+                        "maximum": 100,
+                        "exclusiveMinimum": 75
                     },
                     "observacion": {
                         "type": [
@@ -10087,7 +10952,6 @@
                     }
                 },
                 "required": [
-                    "asignatura_origen_id",
                     "asignatura_destino_id",
                     "porcentaje_coincidencia"
                 ],
@@ -10149,6 +11013,22 @@
                     "archivo"
                 ],
                 "title": "StoreResolutionRequest"
+            },
+            "StoreStudentSolicitudRequest": {
+                "type": "object",
+                "properties": {
+                    "carrera_id": {
+                        "type": "integer"
+                    },
+                    "tramite_proceso_id": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "carrera_id",
+                    "tramite_proceso_id"
+                ],
+                "title": "StoreStudentSolicitudRequest"
             },
             "StoreSubjectRequest": {
                 "type": "object",
@@ -10215,19 +11095,12 @@
                                     "string",
                                     "null"
                                 ]
-                            },
-                            "ejemplo_download_url": {
-                                "type": [
-                                    "string",
-                                    "null"
-                                ]
                             }
                         },
                         "required": [
                             "id",
                             "nombre",
-                            "descripcion",
-                            "ejemplo_download_url"
+                            "descripcion"
                         ]
                     },
                     "estado": {
@@ -10329,6 +11202,18 @@
                     "nombres_completos": {
                         "type": "string"
                     },
+                    "nombres": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "apellidos": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "tipo_identificacion": {
                         "type": "string"
                     },
@@ -10349,6 +11234,15 @@
                     },
                     "cuenta_activa": {
                         "type": "boolean"
+                    },
+                    "tiene_proceso_previo": {
+                        "type": "boolean"
+                    },
+                    "detalle_proceso_previo": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "creador_id": {
                         "type": [
@@ -10415,6 +11309,12 @@
                             "$ref": "#/components/schemas/SolicitudResource"
                         }
                     },
+                    "procesos_registrados": {
+                        "type": "integer"
+                    },
+                    "procesos_finalizados": {
+                        "type": "integer"
+                    },
                     "created_at": {
                         "type": [
                             "string",
@@ -10426,11 +11326,15 @@
                 "required": [
                     "id",
                     "nombres_completos",
+                    "nombres",
+                    "apellidos",
                     "tipo_identificacion",
                     "cedula",
                     "email",
                     "numero_celular",
                     "cuenta_activa",
+                    "tiene_proceso_previo",
+                    "detalle_proceso_previo",
                     "creador_id",
                     "created_at"
                 ],
@@ -10444,6 +11348,18 @@
                     },
                     "procedencia_estudios": {
                         "type": "string"
+                    },
+                    "carrera_origen": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "procedencia_origen": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "carrera": {
                         "anyOf": [
@@ -10630,6 +11546,8 @@
                 "required": [
                     "id",
                     "procedencia_estudios",
+                    "carrera_origen",
+                    "procedencia_origen",
                     "estado_actual",
                     "puede_editar",
                     "puede_editar_procedencia",
@@ -10821,7 +11739,7 @@
                     },
                     "periodo_cursado": {
                         "type": "string",
-                        "pattern": "^(?:(?:Primer|Segundo|Tercer|Cuarto|Quinto|Sexto|S\u00e9ptimo|Octavo|Noveno|D\u00e9cimo) ciclo \\/ semestre|[0-9]{4}(?:-[0-9]{4})?)$"
+                        "pattern": "^(?:(?:Primer|Segundo|Tercer|Cuarto|Quinto|Sexto|Séptimo|Octavo|Noveno|Décimo) ciclo \\/ semestre|[0-9]{4}(?:-[0-9]{4})?)$"
                     }
                 },
                 "title": "UpdateAcademicBackgroundRequest"
@@ -10829,6 +11747,14 @@
             "UpdateAdminUserRequest": {
                 "type": "object",
                 "properties": {
+                    "nombres": {
+                        "type": "string",
+                        "maxLength": 120
+                    },
+                    "apellidos": {
+                        "type": "string",
+                        "maxLength": 120
+                    },
                     "nombres_completos": {
                         "type": "string",
                         "maxLength": 255
@@ -10874,13 +11800,22 @@
                     "asignatura_origen_id": {
                         "type": "integer"
                     },
+                    "asignaturas_origen_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1,
+                        "maxItems": 10,
+                        "uniqueItems": true
+                    },
                     "asignatura_destino_id": {
                         "type": "integer"
                     },
                     "porcentaje_coincidencia": {
                         "type": "number",
-                        "minimum": 0,
-                        "maximum": 100
+                        "maximum": 100,
+                        "exclusiveMinimum": 75
                     },
                     "observacion": {
                         "type": [
@@ -10891,7 +11826,6 @@
                     }
                 },
                 "required": [
-                    "asignatura_origen_id",
                     "asignatura_destino_id",
                     "porcentaje_coincidencia"
                 ],
@@ -10986,6 +11920,18 @@
                     "nombres_completos": {
                         "type": "string"
                     },
+                    "nombres": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "apellidos": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "tipo_identificacion": {
                         "type": "string"
                     },
@@ -11005,6 +11951,9 @@
                         ]
                     },
                     "cuenta_activa": {
+                        "type": "boolean"
+                    },
+                    "puede_eliminar": {
                         "type": "boolean"
                     },
                     "roles": {
@@ -11051,11 +12000,14 @@
                 "required": [
                     "id",
                     "nombres_completos",
+                    "nombres",
+                    "apellidos",
                     "tipo_identificacion",
                     "cedula",
                     "email",
                     "numero_celular",
                     "cuenta_activa",
+                    "puede_eliminar",
                     "created_at",
                     "updated_at"
                 ],
@@ -11064,6 +12016,8 @@
             "UserSortField": {
                 "type": "string",
                 "enum": [
+                    "nombres",
+                    "apellidos",
                     "id",
                     "nombres_completos",
                     "cedula",
@@ -11071,6 +12025,68 @@
                     "created_at"
                 ],
                 "title": "UserSortField"
+            },
+            "ValidateDocumentsRequest": {
+                "type": "object",
+                "properties": {
+                    "documentos_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1,
+                        "maxItems": 100,
+                        "uniqueItems": true
+                    }
+                },
+                "required": [
+                    "documentos_ids"
+                ],
+                "title": "ValidateDocumentsRequest"
+            },
+            "ValidateStudentIdentityRequest": {
+                "type": "object",
+                "properties": {
+                    "nombres": {
+                        "type": "string",
+                        "maxLength": 120
+                    },
+                    "apellidos": {
+                        "type": "string",
+                        "maxLength": 120
+                    },
+                    "nombres_completos": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "tipo_identificacion": {
+                        "type": "string",
+                        "enum": [
+                            "cedula",
+                            "pasaporte"
+                        ]
+                    },
+                    "cedula": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "maxLength": 255
+                    },
+                    "numero_celular": {
+                        "type": "string",
+                        "pattern": "^[0-9]{10}$"
+                    }
+                },
+                "required": [
+                    "nombres_completos",
+                    "tipo_identificacion",
+                    "cedula",
+                    "email",
+                    "numero_celular"
+                ],
+                "title": "ValidateStudentIdentityRequest"
             },
             "VerificacionDocumento": {
                 "type": "object",
@@ -11175,8 +12191,8 @@
                     }
                 }
             },
-            "ModelNotFoundException": {
-                "description": "Not found",
+            "AuthorizationException": {
+                "description": "Authorization error",
                 "content": {
                     "application/json": {
                         "schema": {
@@ -11194,8 +12210,8 @@
                     }
                 }
             },
-            "AuthorizationException": {
-                "description": "Authorization error",
+            "ModelNotFoundException": {
+                "description": "Not found",
                 "content": {
                     "application/json": {
                         "schema": {

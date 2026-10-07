@@ -10,7 +10,7 @@ El idioma del dominio es español. Se conservan términos técnicos y sufijos de
 |---|---|
 | Clases PHP | PascalCase. |
 | Métodos y variables | camelCase. |
-| Tablas y columnas | snake_case; nombres concretos pendientes de revisión de la base. |
+| Tablas y columnas | snake_case; mantener nombres y relaciones existentes. |
 | Endpoints funcionales | Plural, minúsculas y kebab-case cuando sea necesario. |
 | Controllers | Sufijo `Controller`. |
 | Form Requests | `Store...Request` y `Update...Request` para creación y actualización. |
@@ -20,7 +20,7 @@ El idioma del dominio es español. Se conservan términos técnicos y sufijos de
 
 ## Responsabilidades
 
-Usar Form Requests para validar entradas de operaciones funcionales y API Resources para representar sus respuestas. Mantener Controllers delgados. Usar Services solamente cuando exista lógica de negocio que centralizar; no crear uno por cada tabla. Models representan entidades y relaciones, y Policies concentran autorización.
+Usar Form Requests para validar entradas de operaciones funcionales y API Resources para representar sus respuestas. Mantener Controllers delgados. Usar Services solamente cuando exista lógica de negocio que centralizar; no crear uno por cada tabla. Models representan entidades y relaciones. La autorización actual se reparte entre middleware, Form Requests y servicios de alcance.
 
 La ruta de salud usa una función y una respuesta JSON directa como excepción aceptada por su simplicidad. No necesita validación de entrada, Service ni Resource propio. El contrato vigente está en [API](api.md).
 
@@ -35,7 +35,7 @@ Verificaciones mínimas antes de integrar cambios:
 
 ```sh
 php artisan test
-vendor/bin/pint --test
+php vendor/bin/pint --dirty --format agent
 git diff --check
 ```
 
@@ -54,10 +54,17 @@ Usar Conventional Commits: `tipo(alcance): descripción`, con alcance opcional.
 
 No subir `.env`, claves ni credenciales. `.env.example` debe contener solo configuración de ejemplo sin secretos. Revisar el contenido preparado con `git diff --cached` antes de confirmar cambios.
 
-Flujo de ramas acordado:
+Trabaja en una rama de cambios, revisa el diff y registra el commit. La publicación o integración en `main` sigue la autorización del responsable; puede activar un despliegue cuando el webhook esté conectado. No asumir que hay una rama `develop` o protecciones remotas si no se han comprobado.
 
-```text
-main → develop → feature/*
+## Documentación
+
+Actualiza las guías afectadas cuando cambie un contrato o una regla. El índice `docs/README.md` explica dónde encontrar cada tema; evita duplicar un historial de cambios como fuente de verdad del sistema.
+
+Para actualizar rutas y OpenAPI:
+
+```sh
+php artisan route:list --path=api --except-vendor --json
+php artisan scramble:export --path=docs/openapi.json --no-interaction
 ```
 
-Las ramas `feature/*` nacen desde `develop`. Los Pull Requests de funcionalidades se dirigen hacia `develop`. La integración de `develop` en `main` se realiza únicamente después de revisión. No subir directamente a `main`. Este flujo describe la convención de trabajo; no acredita que existan protecciones automáticas configuradas en el remoto, pues no fueron verificadas.
+Scramble no infiere todas las reglas dinámicas, campos prohibidos o propiedades calculadas. Revisa el JSON exportado frente a Form Requests y Resources antes de guardarlo; la especificación versionada incluye correcciones de esos tipos. La documentación de API distingue rutas activas y rutas históricas deshabilitadas. Verifica también enlaces relativos y que no se hayan publicado secretos.

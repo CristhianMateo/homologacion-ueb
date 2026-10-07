@@ -15,7 +15,7 @@ El frontend se comunica con el backend por HTTP (`/api/v1`) usando tokens Bearer
 
 Instalar antes de empezar:
 
-- **PHP 8.5** con las extensiones `pdo_pgsql` y `pgsql` activadas en `php.ini`
+- **PHP 8.4 o superior compatible con `composer.lock`** con las extensiones `pdo_pgsql` y `pgsql` activadas en `php.ini`
 - **Composer**
 - **PostgreSQL** (y conocer la contraseña del usuario `postgres`)
 - **Node.js 20 o superior** (incluye `npm`)
@@ -35,7 +35,7 @@ npm -v
 ## 2. Clonar el repositorio
 
 ```powershell
-git clone https://github.com/vicentegrant/homologacion-ueb.git
+git clone https://github.com/CristhianMateo/homologacion-ueb.git
 cd homologacion-ueb
 ```
 
@@ -152,7 +152,7 @@ Después de ejecutar `php artisan db:seed --class=PresentialDemoSeeder`:
 
 Estos valores iniciales corresponden a cuentas nuevas. El seeder está restringido a local/testing, es repetible y no reemplaza contraseñas existentes; las cuentas de demostración anteriores conservan su contraseña. Las cuentas nuevas ingresan con su correo y su identificación y deben cambiarla al ingresar. Configurar SMTP para envío real; las credenciales no se envían al transporte de logs.
 
-Para probar desde cero los tres roles sin reiniciar cuentas existentes, ejecutar `php artisan auth:reset-demo` desde el backend. Crea tres cuentas independientes y permite repetir el cambio obligatorio. Credenciales, validaciones y guía completa: [Prueba de autenticación](backend-homologacion-main/docs/prueba-autenticacion.md).
+Para probar desde cero los tres roles sin reiniciar cuentas existentes, ejecutar `php artisan auth:reset-demo` desde el backend. Crea tres cuentas independientes y permite repetir el cambio obligatorio. Credenciales, validaciones y guía completa: [Prueba de autenticación](backend-homologacion-main/docs/autenticacion.md).
 
 ## 7. Flujo de prueba sugerido
 
@@ -160,7 +160,7 @@ Para probar desde cero los tres roles sin reiniciar cuentas existentes, ejecutar
 2. Coordinador: abrir **Estudiantes** para registrar una cuenta, elegir cédula/pasaporte y asignar carrera y modalidad de destino.
 3. Estudiante: abrir **Mis solicitudes** y consultar el expediente de demostración, su barra de avance y la observación. Los documentos se entregan presencialmente; no hay subida de PDF.
 4. Coordinador: abrir ese expediente, **Registrar entrega**, **Validar documento** u **Observar** indicando el motivo. Para una observación, usar **Recibir corrección** y después validar.
-5. Al completar los obligatorios, el expediente pasa automáticamente a análisis académico. Seguir con mallas, comparaciones, resultado e informe técnico, Consejo y resolución. El 100 % documental no aprueba la homologación.
+5. Al completar los obligatorios, el expediente pasa automáticamente a análisis académico. Seguir con mallas, equivalencias manuales, resultado e informe académico. Generar el informe finaliza el proceso; Consejo y resolución se conservan para expedientes históricos. El 100 % documental no aprueba la homologación.
 
 Los cambios de catálogos no modifican requisitos de expedientes existentes. Los registros usados no se eliminan: se desactivan. Los archivos históricos, informes y resoluciones conservan descarga privada.
 
@@ -211,3 +211,7 @@ php artisan scramble:export --path=docs/openapi.json --fail-on-unknown
 node node_modules/typescript/bin/tsc --noEmit
 npm run build
 ```
+
+## Documentación técnica
+
+El [índice del backend](backend-homologacion-main/docs/README.md) reúne arquitectura, flujo académico, API, base de datos, autenticación, integración frontend, correo y despliegue.

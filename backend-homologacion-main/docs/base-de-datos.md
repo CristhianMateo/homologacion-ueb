@@ -37,3 +37,32 @@ Los seeders idempotentes crean roles, tipos de trámite/proceso, estados documen
 ## Archivos y respaldo
 
 La base guarda metadatos y rutas privadas; los binarios viven en `storage/app/private`. Un respaldo operativo debe incluir PostgreSQL y ese almacenamiento en un punto temporal coherente. Deben probarse restauraciones antes de producción.
+
+## Entidades del dominio
+
+| Grupo | Tablas principales | Relación y función |
+| --- | --- | --- |
+| Identidad | `users`, `roles`, `user_has_rol`, `personal_access_tokens` | Cuenta, roles y accesos Bearer |
+| Organización | `facultades`, `carreras`, `modalidades`, `coordinador_carreras` | Oferta académica y alcance de coordinación |
+| Procedencia | `antecedentes_academicos` | Estudios de origen; la solicitud conserva su procedencia y carrera |
+| Procesos y requisitos | `tipos_tramite`, `tipos_proceso`, `tramite_proceso`, `requirement_templates`, `documentos_requeridos_proceso` | Combinaciones habilitadas y configuración documental |
+| Expediente | `solicitudes`, `historial_estados_solicitud` | Estudiante, coordinación responsable, carrera y trazabilidad |
+| Documentación | `solicitud_documentos`, `observaciones_documentacion`, `verificaciones_documento`, `historial_documentos` | Checklist con copia de configuración, observaciones y auditoría |
+| Mallas | `mallas_curriculares`, `asignaturas_creditos`, `temas_silabo_asignaturas` | Materias de origen y destino |
+| Equivalencias | `comparaciones_asignatura`, `comparacion_asignatura_origen` | Equivalencia y agrupación de materias de origen |
+| Cierre | `resultados_solicitud`, `resoluciones_solicitud` | Resultado calculado, instantánea e informe; resolución externa histórica |
+| Operación | `notifications`, `jobs`, `failed_jobs` | Avisos internos y cola |
+
+Los nombres físicos completos y restricciones se verifican en `database/migrations` y `app/Models`; no se crean tablas desde esta documentación.
+
+## Conservación del historial
+
+No eliminar cuentas con solicitudes, antecedentes o referencias académicas: utilizar `cuenta_activa=false`. El servicio comprueba referencias y la base conserva sus llaves foráneas. Desactivar no borra expedientes, informes ni auditoría. Eliminar una plantilla de biblioteca no elimina las copias asignadas a carreras o solicitudes.
+
+`resultados_solicitud.criterios_aplicados` conserva criterios, mallas, asignaturas y ciclos usados. `ruta_informe_tecnico` e `informe_generado_at` identifican el archivo emitido. Cambiar un catálogo posteriormente no regenera el informe.
+
+## Migraciones
+
+`database/migrations` es el registro ejecutable y ordenado del esquema: incluye roles, configuración de procesos, asignaciones, solicitudes, revisión documental, mallas, resultados, informes y biblioteca de requisitos. Comprueba qué está aplicado con `php artisan migrate:status`; actualiza con `php artisan migrate --force --no-interaction` en producción. Los seeders no sustituyen el historial de migraciones.
+
+Una reversión de código no deshace el esquema ni los datos transformados por migraciones. Respaldar y restaurar debe contemplar conjuntamente PostgreSQL y el almacenamiento privado. Los ajustes de formato de informe y de disponibilidad de descarga no añaden nuevas migraciones.

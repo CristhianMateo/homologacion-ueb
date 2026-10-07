@@ -109,7 +109,7 @@ Estas rutas requieren token, cuenta activa y rol `Estudiante`. Siempre operan so
 
 El perfil admite únicamente `numero_celular` (10 dígitos). Nombre, cédula, correo, roles, estado de cuenta, creador y contraseña se ignoran y no se modifican desde este endpoint.
 
-Crear un antecedente requiere los cuatro campos siguientes; `PATCH` admite cualquier subconjunto, sin valores vacíos:
+Los antecedentes históricos usan los siguientes campos; los datos de origen clasificados se gestionan desde coordinación y el estudiante conserva la edición del ciclo. Consulta los Form Requests para las restricciones de creación y edición:
 
 ```json
 {
@@ -120,7 +120,7 @@ Crear un antecedente requiere los cuatro campos siguientes; `PATCH` admite cualq
 }
 ```
 
-Universidad y carrera admiten hasta 255 caracteres; tipo de institución y período, hasta 100. Se conserva el esquema actual de texto libre. Un antecedente ajeno o inexistente devuelve el mismo 404. No se incluye borrado de antecedentes en esta primera entrega.
+Universidad y carrera admiten hasta 255 caracteres. El ciclo/período debe cumplir la validación vigente de antecedentes, no texto libre arbitrario. Un antecedente ajeno o inexistente devuelve el mismo 404. No se incluye borrado de antecedentes en esta primera entrega.
 
 ## Consulta de estudiantes
 
@@ -205,7 +205,7 @@ Rutas relativas a `/api/v1`:
 
 Crear/editar envía `nombres_completos`, `tipo_identificacion`, `cedula`, `email`, `numero_celular`, `carrera_id`, `modalidad_id`, `procedencia` y `periodo_cursado`. La interfaz exige elegir `interna` o `externa`:
 
-- Interna: enviar `carrera_origen_id` del catálogo UEB, activa y distinta del destino; puede pertenecer a otra coordinación. El servidor fija `universidad_origen` como Universidad Estatal de Bolívar y `tipo_institucion` como `publica`.
+- Interna: enviar `carrera_origen_id` del catálogo UEB, activa; puede coincidir con el destino; puede pertenecer a otra coordinación. El servidor fija `universidad_origen` como Universidad Estatal de Bolívar y `tipo_institucion` como `publica`.
 - Externa: enviar `universidad_origen`, `tipo_institucion` (`publica`, `privada` o `instituto`) y `carrera_origen` como texto. No requiere una carrera del catálogo UEB ni crea una en él. Puede tener el mismo nombre que el destino por tratarse de otra institución.
 
 Destino: una carrera activa de facultad activa, asignada al coordinador, con una modalidad activa habilitada. El catálogo devuelve `universidad_interna` y `carreras_origen` activas con su facultad. Ciclo: desde `Primer ciclo / semestre` hasta `Décimo ciclo / semestre`; los períodos históricos siguen siendo legibles. Celular: 10 dígitos. No enviar contraseña ni rol.
@@ -232,14 +232,14 @@ Modalidades iniciales: Presencial, Híbrida y En línea, publicadas en el [porta
 | `estado` | Uso |
 | --- | --- |
 | `presentado` | Registrar recepción física o recepción de una corrección. No implica aprobación. |
-| `aprobado` | Validar un documento recibido. Registra también la verificación en la misma transacción. |
+| `aprobado` | Validar directamente. Registra recepción, responsable y verificación en la misma transacción. |
 | `observado` | Indicar incumplimiento; `observacion` es obligatoria (hasta 2000 caracteres). Invalida verificaciones previas. |
 
 El primer registro inicia `en_revision`. Un requisito obligatorio observado pasa la solicitud a `observado`. Recibir las correcciones pendientes permite volver a `en_revision`. Cuando todos los requisitos obligatorios están validados se pasa automáticamente a `en_proceso`, para análisis académico. No se aprueba automáticamente la homologación. En etapas posteriores ya no se modifica el checklist.
 
 El estudiante obtiene `progreso_documental` (0–100) en el detalle y consulta `documentos`, con `obligatorio`, `presentado`, `recibido_at`, `revisado_at`, responsables y observaciones. El porcentaje es `floor(100 × obligatorios validados / total obligatorios)`; sin requisitos es 0. Los complementarios no incrementan ni bloquean el porcentaje. Se conservan el historial de estados, las observaciones y una auditoría en `historial_documentos`.
 
-La antigua ruta de subida del estudiante fue eliminada y devuelve 404. Las rutas `POST /student/solicitudes/{id}/enviar` y `POST /coordinator/documents/{id}/verification` siguen deshabilitadas (410 para recursos propios). No construir controles de subida, reenvío o doble verificación. `puede_enviar` siempre es false.
+La antigua ruta de subida del estudiante fue eliminada y devuelve 404. `POST /student/solicitudes/{id}/enviar` responde 403 para recursos propios; `POST /coordinator/documents/{id}/verification` responde 410. No construir controles de subida, reenvío o doble verificación. `puede_enviar` siempre es false.
 
 ### Notificaciones
 
@@ -266,7 +266,7 @@ Las búsquedas de estudiantes consideran nombres, cédula y correo. El detalle n
 
 ### Documentos y verificaciones
 
-Consultar el apartado «Checklist y transiciones automáticas». GET de documentos y descargas históricas conserva el alcance por carrera. PATCH review recibe `presentado`, `aprobado` u `observado`; la verificación separada está retirada (410).
+Consultar el apartado «Checklist y transiciones automáticas». GET de documentos y descargas históricas conserva la propiedad de la solicitud. PATCH review recibe `presentado`, `aprobado` u `observado`; la verificación separada está retirada (410).
 
 ### Mallas, asignaturas y sílabos
 
@@ -294,12 +294,12 @@ Los ciclos admitidos son `primero` a `decimo`. La carga horaria no se solicita, 
 | Método | Endpoint | Query/body y validación | Respuesta correcta | Errores específicos |
 | --- | --- | --- | --- | --- |
 | GET | `/coordinator/solicitudes/{id}/comparisons` | — | 200; matriz con códigos, créditos, ciclo y porcentaje | 404 solicitud ajena |
-| POST | `/coordinator/solicitudes/{id}/comparisons` | IDs origen/destino distintos; porcentaje 0–100; observación opcional | 201; comparación | 403 destino ajeno; 409 etapa/duplicado; 422 |
+| POST | `/coordinator/solicitudes/{id}/comparisons` | IDs origen/destino distintos; porcentaje mayor a 75 y hasta 100; observación opcional | 201; comparación | 403 destino ajeno; 409 etapa/duplicado; 422 |
 | PUT | `/coordinator/comparisons/{id}` | cuerpo completo de comparación | 200; comparación actualizada | 403, 404, 409, 422 |
 | DELETE | `/coordinator/comparisons/{id}` | — | 200; confirmación | 404 ajena; 409 fuera de análisis |
 | GET | `/coordinator/solicitudes/{id}/result` | — | 200; resultado | 404 solicitud/resultado |
 | POST | `/coordinator/solicitudes/{id}/result` | Cuerpo vacío; valores manuales antiguos se ignoran | 201; resultado calculado y estado revisado | 404 ajena; 409 requisitos o etapa; 422 |
-| POST | `/coordinator/solicitudes/{id}/compare-curricula` | `malla_origen_id`, `malla_destino_id`, `observacion` opcional | 201; comparación, créditos y resultado automáticos | 404 ajena; 409 requisitos o etapa; 422 mallas incompatibles |
+| POST | `/coordinator/solicitudes/{id}/compare-curricula` | `malla_origen_id`, `malla_destino_id`, `observacion` opcional | 201; revisión manual finalizada y resultado calculado | 404 ajena; 409 requisitos o etapa; 422 mallas incompatibles |
 | POST | `/coordinator/solicitudes/{id}/technical-report` | — | 201; informe institucional y cierre automático | 404 ajena; 409 análisis pendiente |
 | GET | `/coordinator/solicitudes/{id}/technical-report` | — | 200 `application/pdf` | 404 ajena/informe ausente |
 
@@ -376,14 +376,153 @@ Rutas relativas a `/api/v1`:
 
 Crear/editar envía `carrera_id`, `tramite_proceso_id`, `nombre` (hasta 150 caracteres), `descripcion` (opcional, hasta 2000), `obligatorio` y `activa`. Los requisitos institucionales (`carrera_id=null`) siguen bajo control administrativo. Se rechazan nombres repetidos para la misma carrera y trámite, incluyendo requisitos institucionales activos, sin distinguir mayúsculas ni espacios exteriores. Un requisito usado no puede eliminarse ni trasladarse a otra carrera o trámite; puede desactivarse para nuevas solicitudes.
 
-`GET /student/catalogo` conserva requisitos activos de las carreras asignadas y generales. La solicitud y su checklist se generan al registrar al estudiante desde coordinación; el estudiante consulta y descarga el PDF de ejemplo desde su checklist.
+`GET /student/catalogo` conserva requisitos activos de las carreras asignadas y generales. La solicitud y su checklist se generan al registrar al estudiante desde coordinación; el estudiante consulta su checklist y las observaciones.
 
 La institución de origen se obtiene del antecedente al registrar al estudiante. El estudiante no puede editar la procedencia de la solicitud, sea un expediente nuevo o histórico; `puede_editar_procedencia` siempre es falso.
 
 Prueba manual: entrar como coordinador, configurar un documento obligatorio para cada trámite de una carrera propia, registrar un estudiante con ese trámite y entrar con su cuenta para comprobar el checklist. Después, editar o desactivar el requisito y verificar que la solicitud anterior conserva sus instrucciones; una nueva consulta del catálogo debe mostrar la configuración vigente. Intentar editar una carrera ajena o un requisito institucional debe ser rechazado.
 
-El coordinador puede adjuntar un PDF de ejemplo opcional de hasta 2 MB al crear o editar un requisito. Se envía como archivo multipart en `ejemplo`; para actualizar con archivo se utiliza `POST /coordinator/requirements/{id}` con `_method=PUT`. La edición sin archivo conserva el actual. `eliminar_ejemplo=true` lo retira; no puede combinarse con una subida. Se valida el contenido PDF, la extensión y el tamaño. Los archivos se guardan en el disco privado local usando el campo existente `ruta_ejemplo`, sin migración ni enlace público de almacenamiento.
 
-Cada requisito incluye `ejemplo_download_url` (o null); los documentos del checklist del estudiante también lo incluyen dentro de `requisito`. `GET /coordinator/requirements/{id}/example` permite descargar ejemplos de carreras propias e institucionales activos. `GET /student/requirements/{id}/example` permite ejemplos de requisitos activos de sus carreras o institucionales y de requisitos ya presentes en sus expedientes. Requieren Bearer, cuenta activa, cambio de contraseña completado y el rol de la ruta. Recursos ajenos o sin archivo devuelven 404. Reemplazar o retirar el PDF actualiza la referencia disponible también para expedientes existentes, sin modificar sus documentos presentados, nombres ni instrucciones. La sustitución borra el archivo anterior después de guardar; si falla la escritura, el anterior se conserva y la subida nueva se elimina.
+## Reglas del contrato actual
 
-Prueba manual del PDF: crear un requisito con un PDF de menos de 2 MB, guardar y descargarlo desde la lista del coordinador. Registrar un estudiante con ese trámite, ingresar con su cuenta y comprobar el botón «PDF de ejemplo» en su checklist. Editar el requisito sin nuevo archivo conserva el PDF; adjuntar otro lo reemplaza y marcar ?Retirar el PDF al guardar? lo elimina. Comprobar el rechazo de archivos no PDF, mayores de 2 MB y solicitudes de otra carrera. El límite coincide con el PHP local actual (`upload_max_filesize=2M`).
+- `UserResource.puede_eliminar` impide ofrecer eliminación de cuentas con historial o referencias académicas. La eliminación devuelve 409 si existe historial; usar activación/desactivación para conservar relaciones.
+- `POST /coordinator/students/validate-identity` comprueba identificación y correo antes de completar el registro. Guardar vuelve a validar y la base protege las restricciones únicas.
+- `POST /coordinator/solicitudes/{solicitud}/documents/validate` recibe `documentos_ids` (1–100 enteros distintos). Valida en una transacción; documentos ajenos a la solicitud responden 404 y documentos observados requieren revisión individual (409).
+- Equivalencias: `porcentaje_coincidencia` debe ser mayor a 75 y menor o igual a 100. Se admiten `asignaturas_origen_ids` para agrupación; no se reutilizan orígenes ni destinos. Créditos y conclusión se calculan en el servidor. La revisión de mallas es manual.
+- `GET /student/solicitudes/{id}/informe/download` exige `terminado` o `listo` (409 antes de finalizar). El detalle devuelve `informe_download_url=null` en otros estados. Propiedad y existencia del archivo también se comprueban.
+- Los formatos PDF se eligen según el trámite. Se conserva el archivo emitido; generar no crea una nueva versión. El memorando sigue con numeración provisional; calificaciones ausentes se muestran como N/R.
+
+### Biblioteca administrativa
+
+`POST /admin/requirement-templates` y `PUT /admin/requirement-templates/{template}` reciben `tipo_tramite` (`homologacion` o `reconocimiento`), `nombre`, `descripcion` opcional, `obligatorio` y `activo` cuando corresponda. `DELETE` retira la plantilla y conserva las listas ya asignadas.
+
+`POST /admin/requirement-templates/prepare` recibe `tipo_tramite` e incorpora los precargados sin clasificar al tipo elegido para su revisión.
+
+`POST /admin/requirement-templates/assign` recibe `tramite_proceso_id`, `carrera_ids` y `template_ids` (listas de 1–100 IDs distintos). Exige carreras y facultades activas y requisitos activos clasificados para el tipo elegido. Devuelve conteos `asignados` y `existentes`; no sobrescribe configuraciones existentes.
+
+## Inventario de rutas y controladores
+
+Obtenido con `php artisan route:list --path=api --except-vendor --json`. Las rutas conservadas por compatibilidad pueden estar deshabilitadas; su presencia no implica que permitan escrituras. Para cuerpos y esquemas utiliza [OpenAPI](openapi.json) y los Form Requests asociados.
+
+### Sesión y salud
+
+| Método | Ruta | Controlador |
+| --- | --- | --- |
+| POST | `/api/v1/change-password` | `PasswordController@change` |
+| POST | `/api/v1/forgot-password` | `PasswordController@forgot` |
+| GET | `/api/v1/health` | `Closure` |
+| POST | `/api/v1/login` | `AuthController@login` |
+| POST | `/api/v1/logout` | `AuthController@logout` |
+| GET | `/api/v1/me` | `AuthController@me` |
+| POST | `/api/v1/register` | `AuthController@register` |
+| POST | `/api/v1/reset-password` | `PasswordController@reset` |
+| GET | `/api/v1/roles` | `AuthController@roles` |
+
+### Administración
+
+| Método | Ruta | Controlador |
+| --- | --- | --- |
+| GET | `/api/v1/admin/careers` | `Admin\CareerController` |
+| GET | `/api/v1/admin/catalogs` | `Admin\CatalogManagementController@index` |
+| POST | `/api/v1/admin/catalogs/{catalog}` | `Admin\CatalogManagementController@store` |
+| GET | `/api/v1/admin/catalogs/{catalog}/{entry}` | `Admin\CatalogManagementController@show` |
+| PUT | `/api/v1/admin/catalogs/{catalog}/{entry}` | `Admin\CatalogManagementController@update` |
+| DELETE | `/api/v1/admin/catalogs/{catalog}/{entry}` | `Admin\CatalogManagementController@destroy` |
+| GET | `/api/v1/admin/coordinators/{coordinator}/careers` | `Admin\CoordinatorCareerController@index` |
+| PUT | `/api/v1/admin/coordinators/{coordinator}/careers` | `Admin\CoordinatorCareerController@update` |
+| GET | `/api/v1/admin/dashboard` | `Admin\DashboardController` |
+| GET | `/api/v1/admin/reports/solicitudes` | `Admin\ReportController@solicitudes` |
+| GET | `/api/v1/admin/requirement-templates` | `Admin\RequirementTemplateController@index` |
+| POST | `/api/v1/admin/requirement-templates` | `Admin\RequirementTemplateController@store` |
+| POST | `/api/v1/admin/requirement-templates/assign` | `Admin\RequirementTemplateController@assign` |
+| POST | `/api/v1/admin/requirement-templates/prepare` | `Admin\RequirementTemplateController@prepare` |
+| PUT | `/api/v1/admin/requirement-templates/{template}` | `Admin\RequirementTemplateController@update` |
+| DELETE | `/api/v1/admin/requirement-templates/{template}` | `Admin\RequirementTemplateController@destroy` |
+| GET | `/api/v1/admin/solicitudes` | `Admin\SolicitudController@index` |
+| GET | `/api/v1/admin/solicitudes/{solicitud}` | `Admin\SolicitudController@show` |
+| POST | `/api/v1/admin/solicitudes/{solicitud}/resolucion` | `Admin\ResolutionController@store` |
+| GET | `/api/v1/admin/solicitudes/{solicitud}/resolucion/download` | `Admin\ResolutionController@download` |
+| GET | `/api/v1/admin/students` | `Admin\StudentController@index` |
+| GET | `/api/v1/admin/students/{student}` | `Admin\StudentController@show` |
+| GET | `/api/v1/admin/users` | `Admin\UserController@index` |
+| POST | `/api/v1/admin/users` | `Admin\UserController@store` |
+| GET | `/api/v1/admin/users/{user}` | `Admin\UserController@show` |
+| PUT / PATCH | `/api/v1/admin/users/{user}` | `Admin\UserController@update` |
+| DELETE | `/api/v1/admin/users/{user}` | `Admin\UserController@destroy` |
+| POST | `/api/v1/admin/users/{user}/credentials` | `CredentialsController@resend` |
+| PATCH | `/api/v1/admin/users/{user}/status` | `Admin\UserController@updateStatus` |
+
+### Coordinación
+
+| Método | Ruta | Controlador |
+| --- | --- | --- |
+| GET | `/api/v1/coordinator/catalogo` | `Coordinator\CatalogController` |
+| PUT | `/api/v1/coordinator/comparisons/{comparacion}` | `Coordinator\ComparisonController@update` |
+| DELETE | `/api/v1/coordinator/comparisons/{comparacion}` | `Coordinator\ComparisonController@destroy` |
+| GET | `/api/v1/coordinator/curricula` | `Coordinator\CurriculumController@index` |
+| POST | `/api/v1/coordinator/curricula` | `Coordinator\CurriculumController@store` |
+| GET | `/api/v1/coordinator/curricula/{malla}` | `Coordinator\CurriculumController@show` |
+| PUT / PATCH | `/api/v1/coordinator/curricula/{malla}` | `Coordinator\CurriculumController@update` |
+| PATCH | `/api/v1/coordinator/curricula/{malla}/status` | `Coordinator\CurriculumController@updateStatus` |
+| GET | `/api/v1/coordinator/curricula/{malla}/subjects` | `Coordinator\SubjectController@index` |
+| POST | `/api/v1/coordinator/curricula/{malla}/subjects` | `Coordinator\SubjectController@store` |
+| GET | `/api/v1/coordinator/documents/{documento}` | `Coordinator\DocumentController@show` |
+| GET | `/api/v1/coordinator/documents/{documento}/download` | `Coordinator\DocumentController@download` |
+| PATCH | `/api/v1/coordinator/documents/{documento}/review` | `Coordinator\DocumentController@review` |
+| POST | `/api/v1/coordinator/documents/{documento}/verification` | `Coordinator\DocumentController@verify` |
+| GET | `/api/v1/coordinator/reports/solicitudes` | `Coordinator\ReportController@solicitudes` |
+| GET | `/api/v1/coordinator/requirements` | `Coordinator\RequirementController@index` |
+| POST | `/api/v1/coordinator/requirements` | `Coordinator\RequirementController@store` |
+| PUT | `/api/v1/coordinator/requirements/{requirement}` | `Coordinator\RequirementController@update` |
+| DELETE | `/api/v1/coordinator/requirements/{requirement}` | `Coordinator\RequirementController@destroy` |
+| GET | `/api/v1/coordinator/solicitudes` | `Coordinator\SolicitudController@index` |
+| GET | `/api/v1/coordinator/solicitudes/{solicitud}` | `Coordinator\SolicitudController@show` |
+| POST | `/api/v1/coordinator/solicitudes/{solicitud}/compare-curricula` | `Coordinator\ComparisonController@finalize` |
+| GET | `/api/v1/coordinator/solicitudes/{solicitud}/comparisons` | `Coordinator\ComparisonController@index` |
+| POST | `/api/v1/coordinator/solicitudes/{solicitud}/comparisons` | `Coordinator\ComparisonController@store` |
+| GET | `/api/v1/coordinator/solicitudes/{solicitud}/documents` | `Coordinator\DocumentController@index` |
+| POST | `/api/v1/coordinator/solicitudes/{solicitud}/documents/validate` | `Coordinator\DocumentController@validateMany` |
+| POST | `/api/v1/coordinator/solicitudes/{solicitud}/resolution` | `Coordinator\ResolutionController@store` |
+| GET | `/api/v1/coordinator/solicitudes/{solicitud}/resolution/download` | `Coordinator\ResolutionController@download` |
+| GET | `/api/v1/coordinator/solicitudes/{solicitud}/result` | `Coordinator\AnalysisResultController@show` |
+| POST | `/api/v1/coordinator/solicitudes/{solicitud}/result` | `Coordinator\AnalysisResultController@store` |
+| POST | `/api/v1/coordinator/solicitudes/{solicitud}/state` | `Coordinator\SolicitudStateController@store` |
+| POST | `/api/v1/coordinator/solicitudes/{solicitud}/technical-report` | `Coordinator\TechnicalReportController@store` |
+| GET | `/api/v1/coordinator/solicitudes/{solicitud}/technical-report` | `Coordinator\TechnicalReportController@download` |
+| POST | `/api/v1/coordinator/students` | `Coordinator\StudentController@store` |
+| GET | `/api/v1/coordinator/students` | `Coordinator\StudentController@index` |
+| POST | `/api/v1/coordinator/students/validate` | `Coordinator\StudentController@validateIdentity` |
+| PUT | `/api/v1/coordinator/students/{student}` | `Coordinator\StudentController@update` |
+| DELETE | `/api/v1/coordinator/students/{student}` | `Coordinator\StudentController@destroy` |
+| GET | `/api/v1/coordinator/students/{student}` | `Coordinator\StudentController@show` |
+| POST | `/api/v1/coordinator/students/{student}/credentials` | `CredentialsController@resendStudent` |
+| POST | `/api/v1/coordinator/students/{student}/solicitudes` | `Coordinator\StudentController@newSolicitud` |
+| PATCH | `/api/v1/coordinator/students/{student}/status` | `Coordinator\StudentController@status` |
+| POST | `/api/v1/coordinator/students/{student}/validate` | `Coordinator\StudentController@validateIdentity` |
+| GET | `/api/v1/coordinator/subjects/{asignatura}` | `Coordinator\SubjectController@show` |
+| PUT / PATCH | `/api/v1/coordinator/subjects/{asignatura}` | `Coordinator\SubjectController@update` |
+| GET | `/api/v1/coordinator/subjects/{asignatura}/syllabus-topics` | `Coordinator\SyllabusTopicController@index` |
+| POST | `/api/v1/coordinator/subjects/{asignatura}/syllabus-topics` | `Coordinator\SyllabusTopicController@store` |
+| PUT | `/api/v1/coordinator/syllabus-topics/{tema}` | `Coordinator\SyllabusTopicController@update` |
+
+### Estudiante
+
+| Método | Ruta | Controlador |
+| --- | --- | --- |
+| GET | `/api/v1/student/antecedentes` | `Student\AcademicBackgroundController@index` |
+| POST | `/api/v1/student/antecedentes` | `Student\AcademicBackgroundController@store` |
+| GET | `/api/v1/student/antecedentes/{antecedente}` | `Student\AcademicBackgroundController@show` |
+| PATCH | `/api/v1/student/antecedentes/{antecedente}` | `Student\AcademicBackgroundController@update` |
+| GET | `/api/v1/student/catalogo` | `Student\CatalogController` |
+| GET | `/api/v1/student/notificaciones` | `Student\NotificationController@index` |
+| PATCH | `/api/v1/student/notificaciones/{notificacion}/leer` | `Student\NotificationController@update` |
+| GET | `/api/v1/student/profile` | `Student\ProfileController@show` |
+| PATCH | `/api/v1/student/profile` | `Student\ProfileController@update` |
+| GET | `/api/v1/student/solicitudes` | `Student\SolicitudController@index` |
+| POST | `/api/v1/student/solicitudes` | `Student\SolicitudController@store` |
+| GET | `/api/v1/student/solicitudes/{solicitud}` | `Student\SolicitudController@show` |
+| PATCH | `/api/v1/student/solicitudes/{solicitud}` | `Student\SolicitudController@update` |
+| GET | `/api/v1/student/solicitudes/{solicitud}/documentos/{documento}/download` | `Student\DocumentController@download` |
+| POST | `/api/v1/student/solicitudes/{solicitud}/enviar` | `Student\SolicitudController@submit` |
+| GET | `/api/v1/student/solicitudes/{solicitud}/informe/download` | `Student\ResolutionController@report` |
+| GET | `/api/v1/student/solicitudes/{solicitud}/resolucion/download` | `Student\ResolutionController@download` |

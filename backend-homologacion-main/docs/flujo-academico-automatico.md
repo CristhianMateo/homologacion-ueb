@@ -1,173 +1,100 @@
-# Flujo académico automático
+# Flujo académico del sistema
 
-## Cambios de comportamiento
+## Procesos disponibles
 
-- La cédula se valida en Laravel y en los formularios de usuarios y estudiantes: 10 dígitos, provincia 01–24 o 30, tercer dígito 0–5 y verificador módulo 10. Los pasaportes conservan su validación anterior. No se consulta el Registro Civil ni se modifican identificaciones o contraseñas existentes.
-- El administrador ya no tiene menú ni vista de Solicitudes. Sus endpoints administrativos se conservan.
-- El alcance del coordinador se obtiene de `solicitudes.coordinador_id`. Compartir carrera no permite consultar documentos, comparaciones, resultados, informes ni solicitudes de otro coordinador. Los recursos ajenos responden 404; las rutas de otro rol responden 403.
-- Registrar al estudiante crea su cuenta, antecedente, asignación, solicitud y checklist en una transacción. El formulario incluye `tramite_proceso_id`. Debe existir un requisito obligatorio activo para esa carrera y trámite; de lo contrario se devuelve 409 sin crear la cuenta. Para clientes antiguos que omitan el trámite se utiliza el primero que tenga requisitos configurados.
-- Actualizar al estudiante no crea otra solicitud. La procedencia y las carreras no pueden cambiar durante un expediente activo.
-- El estudiante consulta solicitudes y descarga archivos propios; creación, edición y envío están bloqueados con 403. Puede seguir consultando su perfil y gestionando las opciones personales existentes.
+Primero se elige el tipo de trámite y después su modalidad de proceso. La API los identifica mediante `tramite_proceso_id`, que relaciona ambos catálogos.
 
-## Estados y acciones
-
-| Acción real | Estado resultante | Registro automático |
+| Tipo de trámite | Tipo de proceso | Uso |
 | --- | --- | --- |
-| El coordinador registra al estudiante | `en_revision` | Responsable y fecha de creación del expediente |
-| Observa un documento obligatorio | `observado` | Observación y notificación existentes |
-| Registra nuevamente el documento corregido | `en_revision` | Corrección documental |
-| Aprueba todos los documentos obligatorios y sus verificaciones | `en_proceso` | Requisitos aprobados; habilita análisis académico |
-| Compara las mallas completas | `revisado` | Créditos y cobertura calculados, responsable y fecha |
-| Genera el informe PDF | `terminado` | Informe generado y cierre del proceso |
+| `reconocimiento` | `malla_a_malla` | Cambio de malla curricular |
+| `homologacion` | `carreras_facultad` | Homologación entre carreras de la UEB |
+| `homologacion` | `otra_universidad` | Homologación desde otra institución |
 
-`en_proceso` se conserva como subetapa de análisis dentro de la revisión para mantener compatibilidad con la arquitectura existente. El resultado (total, parcial o rechazado) es independiente del avance: también se genera informe y se termina un análisis rechazado. Repetir la generación devuelve el mismo archivo y fecha, sin duplicar historial. El cambio manual de estado devuelve 409.
+Reconocimiento y homologación tienen bibliotecas de requisitos separadas. No se asignan automáticamente los mismos documentos a todos los procesos. La procedencia de origen debe corresponder al proceso elegido; una homologación externa no debe registrar a la UEB como institución de origen. Origen y destino pueden compartir carrera cuando la modalidad académica lo permite.
 
-Los expedientes antiguos conservan sus estados e informes. Los que ya estaban aprobados terminan automáticamente al generar o recuperar su informe existente. Los que ya estaban en Consejo conservan el registro de resolución y cierre `en_consejo → listo`. Un informe existente no se sobrescribe. Terminar el análisis académico no equivale a emitir una resolución del Consejo.
+## 1. Preparación por administración
 
-## Reglas propuestas de comparación
+El administrador configura facultades, carreras, modalidades y coordinadores. En la biblioteca crea, modifica, desactiva o elimina requisitos precargados para un tipo de trámite. Selecciona el proceso, las carreras y los requisitos y los asigna en conjunto. Las asignaciones existentes no se duplican ni se sobrescriben.
 
-Configuración: [`config/homologacion.php`](../config/homologacion.php). **Estos valores requieren ratificación académica de la institución.**
+Cada carrera recibe su configuración para ese trámite. El coordinador puede ajustarla dentro de su alcance. Una solicitud nueva necesita al menos un requisito obligatorio activo; su checklist contiene una copia de nombres, instrucciones y obligatoriedad. Cambiar la configuración no altera los expedientes ya registrados.
 
-| Configuración | Valor | Uso |
-| --- | ---: | --- |
-| `coincidencia_minima` | 80 | Porcentaje mínimo de similitud entre nombres de asignaturas |
-| `cobertura_parcial_minima` | 30 | Cobertura mínima de créditos de destino para resultado parcial |
-| `cobertura_total_minima` | 100 | Cobertura de créditos necesaria para resultado total; también deben cubrirse todas las asignaturas |
+## 2. Registro del estudiante
 
-Se normalizan mayúsculas, acentos, puntuación y espacios. Los nombres iguales obtienen 100%; los demás se comparan con `similar_text`. Números o niveles romanos distintos impiden el emparejamiento automático (Matemática I no equivale a Matemática II). Los códigos pueden variar entre universidades y no se utilizan como prueba de equivalencia.
+`CoordinatorStudentService` registra cuenta, antecedentes, asignación académica y solicitud de forma transaccional. El formulario solicita trámite y destino, identidad y contacto, estudios de origen y confirmación final. La identificación y el correo se comprueban antes de avanzar y nuevamente al guardar; las restricciones de la base evitan duplicados concurrentes.
 
-Se ordenan las coincidencias por mayor similitud y se asigna cada materia una sola vez, con desempate estable por ID. Se reconocen los créditos de **destino**, sin ponderarlos por la similitud ni duplicarlos. La cobertura es `100 × créditos de destino reconocidos / créditos totales de la malla de destino`. Se decide con el valor sin redondear y se guarda con dos decimales.
+La solicitud conserva su procedencia y carrera de origen. Modificar la cuenta no crea otro proceso. Para un estudiante existente hay una operación explícita de nueva solicitud; el historial anterior se conserva y no se permite duplicar un expediente activo incompatible.
 
-- Sin equivalencias o cobertura inferior al 30%: `rechazada` (Rechazado).
-- Cobertura desde el 30% que no cumple las condiciones de total: `parcial`.
-- Cobertura del 100% y todas las materias de destino cubiertas: `total`.
+Los procesos previos registrados se muestran al coordinador como información. El coordinador no declara antecedentes anteriores mediante una casilla de registro. El estudiante recibe sus credenciales cuando el envío está configurado y debe cambiar la contraseña temporal.
 
-Ejemplo: una malla de destino de 40 créditos con 12 reconocidos obtiene 30% y resultado parcial. Con 8 reconocidos obtiene 20% y resultado rechazado. Los créditos de las equivalencias se conservan en el resumen aunque el resultado global sea rechazado.
+## 3. Revisión presencial de requisitos
 
-La similitud de nombres es una regla computacional propuesta; no verifica contenidos completos de sílabos ni una normativa institucional. Conviene ratificar tanto esta forma de identificar equivalencias como los umbrales antes de usar el resultado como decisión académica definitiva. Se guarda una instantánea de criterios, mallas y asignaturas para que cambios posteriores en los catálogos no alteren el análisis documentado.
+Los documentos se entregan presencialmente. El estudiante consulta checklist, observaciones y progreso; no sube archivos ni envía su solicitud. Los endpoints históricos de archivos solo permiten descargas autorizadas.
 
-## API
+El coordinador valida cada requisito con una casilla o registra una observación. Validar registra también recepción, responsable y verificación; no exige una segunda acción previa de recepción. Desmarcar vuelve a recibido cuando la etapa permite editar. La validación conjunta admite documentos seleccionados de la misma solicitud, pero excluye los observados: deben corregirse y revisarse individualmente.
 
-Rutas relativas a `/api/v1`; requieren Sanctum, cuenta activa y contraseña cambiada.
+Un requisito obligatorio observado lleva la solicitud a `observado`. Al recibir las correcciones pendientes vuelve a `en_revision`. Cuando todos los obligatorios cumplen recepción, validez y verificación, pasa a `en_proceso`. Validar requisitos no aprueba por sí mismo equivalencias académicas.
 
-- `POST /coordinator/students`: el cuerpo habitual incluye `tramite_proceso_id`; crea también la solicitud. La respuesta del usuario mantiene su contrato anterior.
-- `POST /coordinator/solicitudes/{id}/compare-curricula`: recibe `malla_origen_id`, `malla_destino_id` y `observacion` opcional, hasta 2000 caracteres. Exige documentación aprobada, mallas activas con materias y créditos de destino positivos. Origen debe pertenecer al estudiante y destino a la carrera de la solicitud. Devuelve 201 con el resultado; repetirlo tras completar el análisis devuelve 409.
-- `POST /coordinator/solicitudes/{id}/technical-report`: genera el informe y termina el proceso; `GET` descarga su PDF privado.
-- `GET /student/solicitudes/{id}/informe/download`: descarga el informe propio.
-- `POST /student/solicitudes`, `PATCH /student/solicitudes/{id}` y `POST /student/solicitudes/{id}/enviar`: 403 para el propietario; operaciones sobre expedientes ajenos mantienen 404.
-- `POST /coordinator/solicitudes/{id}/state`: 409; el avance es automático.
+## 4. Análisis académico
 
-Los endpoints anteriores de comparación por asignatura se conservan por compatibilidad. Crear, modificar o eliminar una comparación recalcula el borrador sin aceptar créditos ni conclusiones arbitrarias. Finalizar con `/result` calcula el resultado en el servidor y registra `revisado`. La interfaz utiliza la comparación automática de mallas completas.
+El coordinador selecciona una malla de origen del estudiante y una malla institucional de la carrera de destino, ambas activas y con asignaturas. Registra manualmente las equivalencias; puede agrupar varias materias de origen para una de destino. No se decide equivalencia automáticamente por nombres ni mediante `similar_text`.
 
-## Migración y compatibilidad
+La similitud de cada equivalencia debe ser **mayor al 75 % y no superar el 100 %**. Se comprueba al crear, editar y finalizar; 75 % exacto no es válido. Este porcentaje es independiente de la cobertura total de la malla.
 
-Nueva migración: `2026_10_05_022544_add_automatic_analysis_to_resultados_solicitud.php`.
+Una materia de origen no se reutiliza en otra equivalencia. Una materia de destino solo se reconoce una vez. La suma de créditos de origen debe cubrir los créditos de destino; si es insuficiente, esa equivalencia no aporta créditos reconocidos.
 
-La columna `coordinador_id` ya existía. Se agrega un índice `(coordinador_id, id)` y se preservan los responsables existentes. Solo los responsables nulos se recuperan desde un resultado académico previo o desde una única asignación del estudiante a esa carrera. Los casos ambiguos quedan intactos para asignación administrativa; no se elige un coordinador arbitrariamente.
+El backend calcula los créditos de destino reconocidos y la cobertura:
 
-`resultados_solicitud` recibe referencias opcionales a ambas mallas, cobertura, créditos de destino, observación y criterios con su instantánea. Se agregan los estados `revisado` y `terminado`. La reversión elimina los campos nuevos y el índice, pero conserva los estados utilizados y los responsables recuperados para no destruir el historial. No debe revertirse en producción si se necesita conservar las instantáneas nuevas.
-
-La migración se ejecutó en la base local, sin `migrate:fresh` ni reinicio de usuarios. Había cinco solicitudes y ninguna quedó sin coordinador. No se instalaron dependencias adicionales; el PDF usa fuentes estándar Helvetica y papel A4, compatible con Windows 11/XAMPP.
-
-## Prueba manual
-
-1. Administrador: comprueba que no existe la opción Solicitudes y que `#/solicitudes` muestra sección no disponible. Crea dos coordinadores asignados a la misma carrera.
-2. Coordinador A: configura los requisitos obligatorios del trámite, incluyendo PDF de ejemplo si corresponde.
-3. Registra un estudiante con cédula válida, correo único, carrera, modalidad, procedencia, ciclo y trámite. Sin requisitos configurados debe aparecer el mensaje de configuración y no debe crearse la cuenta.
-4. El estudiante ingresa con correo y cédula, cambia su contraseña y consulta su solicitud automáticamente creada. No debe ver botones para crear, editar o enviar; sí verá checklist, observaciones e historial.
-5. Coordinador B: la solicitud de A no debe aparecer. Consultar su ID, documentos, resultado o informe debe devolver 404.
-6. Coordinador A: registra entrega presencial y valida los requisitos obligatorios. Con un requisito pendiente no puede comparar; al completar las validaciones aparece Análisis académico.
-7. En Mallas, registra origen del estudiante y destino institucional con materias y créditos. No se solicita carga horaria. Prueba nombres equivalentes, acentos y una materia sin equivalencia.
-8. En la solicitud elige ambas mallas y presiona Comparar mallas automáticamente. Comprueba créditos, cobertura, conclusión e historial `revisado`, sin recarga de la página.
-9. Genera el informe: debe aparecer `terminado`. Comprueba encabezado, estudiante, carreras, tabla de créditos, materias sin equivalencia, resultado, observaciones, firmas y páginas.
-10. Repite la generación: mismo PDF y mismo historial. El estudiante puede descargar su informe; otro estudiante o coordinador no puede.
-
-Para verificar automáticamente:
-
-```powershell
-cd C:\PROYECTOS\homologacion-ueb\backend-homologacion-main
-php artisan migrate --no-interaction
-php artisan test --compact
-php vendor/bin/pint --dirty --format agent
-
-cd ..\frontend-homologacion-ueb-main
-npx.cmd tsc --noEmit
-npm.cmd test
-npm.cmd run build
-npm.cmd run test:browser
+```text
+cobertura = 100 × créditos reconocidos / créditos totales de destino
 ```
 
-Las pruebas backend usan exclusivamente `homologacion_ueb_test` en PostgreSQL. La prueba Chrome/Edge usa API simulada y no modifica datos reales.
+| Parámetro en `config/homologacion.php` | Valor actual | Interpretación |
+| --- | ---: | --- |
+| `coincidencia_minima` | 75 | La similitud debe superar este valor |
+| `cobertura_parcial_minima` | 30 | Cobertura mínima para conclusión global parcial |
+| `cobertura_total_minima` | 100 | Cobertura total y todas las materias cubiertas |
 
-Verificación final: 267 pruebas backend con 1869 comprobaciones, 8 pruebas frontend y una prueba de navegador de los tres roles, todas aprobadas. También pasaron TypeScript (`tsc --noEmit`), la compilación de Next.js y Laravel Pint. La migración local quedó aplicada y la segunda ejecución no encontró migraciones pendientes.
+Sin créditos válidos o con cobertura inferior al mínimo parcial, la conclusión interna es `rechazada`; con cobertura suficiente es `parcial`; con cobertura total y todas las asignaturas cubiertas es `total`. La conclusión no es un estado del expediente ni una resolución del Consejo. Los umbrales de cobertura son configuración del sistema; no acreditan por sí mismos una normativa institucional.
 
-## Archivos modificados y nuevos
+La instantánea de `criterios_aplicados` conserva mallas, materias, ciclos, créditos y valores usados. El cliente no puede imponer créditos ni conclusión. Finalizar el análisis registra `revisado`. Si no hay equivalencias, debe existir una observación que explique el caso.
 
-### Backend Laravel
+## 5. Informe y finalización
 
-- `README.md`
-- `app/Http/Controllers/Api/Coordinator/ComparisonController.php`
-- `app/Http/Controllers/Api/Coordinator/SolicitudStateController.php`
-- `app/Http/Controllers/Api/Coordinator/StudentController.php`
-- `app/Http/Controllers/Api/Student/ResolutionController.php`
-- `app/Http/Controllers/Api/Student/SolicitudController.php`
-- `app/Http/Requests/Api/Coordinator/CompareCurriculaRequest.php`
-- `app/Http/Requests/Api/Coordinator/SaveStudentRequest.php`
-- `app/Http/Requests/Api/Coordinator/StoreAnalysisResultRequest.php`
-- `app/Http/Requests/Api/Student/StoreSolicitudRequest.php`
-- `app/Http/Requests/Api/Student/UpdateSolicitudRequest.php`
-- `app/Http/Resources/Api/AnalysisResultResource.php`
-- `app/Http/Resources/Api/StudentSolicitudResource.php`
-- `app/Models/ResultadoSolicitud.php`
-- `app/Rules/CedulaEcuatoriana.php`
-- `app/Rules/IdentificationNumber.php`
-- `app/Services/AcademicAnalysisService.php`
-- `app/Services/AcademicReportPdf.php`
-- `app/Services/CoordinatorAccessService.php`
-- `app/Services/CoordinatorStudentService.php`
-- `app/Services/SolicitudWorkflowService.php`
-- `app/Services/StudentSolicitudService.php`
-- `app/Services/TechnicalReportService.php`
-- `config/homologacion.php`
-- `database/factories/UserFactory.php`
-- `database/migrations/2026_10_05_022544_add_automatic_analysis_to_resultados_solicitud.php`
-- `database/seeders/EstadoSolicitudSeeder.php`
-- `docs/api.md`
-- `docs/arquitectura-backend.md`
-- `docs/flujo-academico-automatico.md`
-- `docs/guia-frontend.md`
-- `docs/openapi.json`
-- `routes/api.php`
-- `tests/Feature/Admin/UserManagementTest.php`
-- `tests/Feature/AutomaticAcademicWorkflowTest.php`
-- `tests/Feature/AutomaticAnalysisMigrationTest.php`
-- `tests/Feature/CedulaEcuatorianaTest.php`
-- `tests/Feature/Coordinator/TechnicalReportTest.php`
-- `tests/Feature/Coordinator/WorkflowResolutionTest.php`
-- `tests/Feature/CoordinatorRequirementsTest.php`
-- `tests/Feature/CoordinatorStudentOriginTest.php`
-- `tests/Feature/EmailCredentialsTest.php`
-- `tests/Feature/EndToEndHomologacionTest.php`
-- `tests/Feature/HomologacionDomainTest.php`
-- `tests/Feature/PresentialManagementTest.php`
-- `tests/Feature/RequirementCompletionTest.php`
-- `tests/Feature/Student/DocumentWorkflowTest.php`
-- `tests/Feature/Student/SolicitudWorkflowTest.php`
-- `tests/Feature/Student/StudentWorkflowTestCase.php`
+`TechnicalReportService` genera y guarda el PDF privado, registra su fecha y pasa a `terminado`. `AcademicReportPdf` utiliza el formato de homologación basado en el memorando de Mayco para los dos procesos de homologación; para reconocimiento utiliza el formato de cambio de malla basado en Anthony.
 
-### Frontend Next.js
+Se completan estudiante, identificación, procedencia, carreras, facultad, mallas, créditos, similitudes, ciclos y coordinación con los datos disponibles. El informe separa asignaturas reconocidas y pendientes de matrícula. Las recomendaciones no sustituyen los prerrequisitos ni la programación académica.
 
-- `app/page.tsx`
-- `components/app/shell.tsx`
-- `lib/cedula.test.mjs`
-- `lib/cedula.ts`
-- `lib/coordinator-ui.browser.mjs`
-- `lib/format.ts`
-- `views/admin/solicitud-detalle.tsx` (vista eliminada)
-- `views/admin/usuarios.tsx`
-- `views/coordinator/estudiantes.tsx`
-- `views/coordinator/solicitud-detalle.tsx`
-- `views/dashboard.tsx`
-- `views/student/solicitud-detalle.tsx`
-- `views/student/solicitudes.tsx`
+Un reconocimiento sin equivalencias puede emitir informe con materias pendientes; se presenta como «Sin asignaturas reconocidas», sin atribuir equivalencias aprobadas. El número de memorando sigue identificado como ejemplo; el nombre del decano y la base normativa particular no están configurados. Las notas ausentes se indican como N/R; no se copian las del ejemplo.
 
+El archivo emitido no se sobrescribe. Volver a generar devuelve el mismo PDF y fecha; todavía no hay una operación de nueva versión. El estudiante solo ve el enlace y puede descargar el informe en `terminado` o `listo`. En otros estados el backend bloquea la descarga aunque exista un PDF antiguo.
+
+Los expedientes históricos en `en_consejo` conservan el registro de resolución institucional externa y el cierre a `listo`. Esa resolución firmada se carga como PDF; no se genera con el memorando académico.
+
+## Estados y archivos responsables
+
+```mermaid
+flowchart TD
+    A[CoordinatorStudentService: registro] --> B[en_revision]
+    B --> C[CoordinatorDocumentService: checklist]
+    C -->|Obligatorio observado| D[observado]
+    D -->|Corrección recibida| B
+    C -->|Obligatorios validados| E[en_proceso]
+    E --> F[AcademicAnalysisService: equivalencias y resultado]
+    F --> G[revisado]
+    G --> H[TechnicalReportService + AcademicReportPdf]
+    H --> I[terminado: PDF guardado]
+    I --> J[Estudiante: descarga autorizada]
+```
+
+`SolicitudWorkflowService` valida las condiciones y conserva actor, fecha, observación y etapa anterior. Los estados avanzan por acciones reales; el endpoint manual de estado está deshabilitado.
+
+## Comprobación funcional
+
+1. Configura requisitos diferentes para reconocimiento y homologación y asígnalos a una carrera.
+2. Registra un estudiante; comprueba que identificación o correo repetidos no crean datos parciales.
+3. Observa un obligatorio y después corrígelo. Valida los pendientes y comprueba el avance a análisis.
+4. Registra una equivalencia con 75 %: debe rechazarse. Prueba una superior a 75 %, créditos insuficientes y un origen reutilizado.
+5. Finaliza el análisis y genera el informe. Comprueba formato, almacenamiento y estado `terminado`.
+6. Ingresa como estudiante: descarga solo tras finalizar. Una URL directa anticipada devuelve 409; un expediente ajeno devuelve 404.
+7. Repite la generación: conserva el archivo. Comprueba también reconocimiento sin equivalencias, con justificación y materias pendientes.
+8. Desactiva una cuenta con historial: los procesos permanecen. La eliminación debe rechazarse.

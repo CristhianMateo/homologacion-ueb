@@ -1,128 +1,37 @@
-# Guía de integración para Frontend
+# Integración del frontend con el backend
 
-El proyecto incluye Laravel 13 y Next.js 16. La referencia generada está en [openapi.json](openapi.json) y el contrato general en [api.md](api.md). Usar backend y frontend de la misma revisión.
+El frontend Next.js consume `/api/v1` mediante `NEXT_PUBLIC_API_URL`. El backend usa `FRONTEND_URL` para CORS y enlaces de correo. En local, los valores habituales son `http://127.0.0.1:8000/api/v1` y `http://127.0.0.1:3000`, respectivamente; usa los puertos reales de tu instalación.
 
-## Conexión local
+## Sesión y permisos
 
-Backend: PostgreSQL, `composer install`, `.env` propio, `php artisan key:generate` solo en instalaciones nuevas, `php artisan migrate --seed`. Para la demostración ejecutar `php artisan db:seed --class=PresentialDemoSeeder` (solo local/testing). Conservar `.env` y `APP_KEY` al actualizar; no ejecutar `migrate:fresh` sobre datos que se quieran guardar.
+Envía `Accept: application/json` y `Authorization: Bearer {token}`. No uses cookies de sesión como sustituto del contrato Bearer actual. Tras login revisa los indicadores de cambio de contraseña de la respuesta. Si se requiere el cambio, muestra ese formulario y sustituye el token con el que devuelve `/change-password`. Consulta `/me` después de completar el cambio; antes, esta ruta responde 403.
 
-Frontend: `npm ci`; `.env.local` con `NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api/v1`. Backend `.env`: `FRONTEND_URL=http://localhost:3000,http://127.0.0.1:3000`. Luego `php artisan config:clear`, `php artisan serve --host=127.0.0.1 --port=8000` y, en otra terminal del frontend, `npm run dev`. El frontend nunca se conecta directamente a PostgreSQL.
+Un 401 requiere renovar la sesión; un 403 indica una operación no permitida o un requisito de acceso pendiente; 404 incluye recursos ajenos. El servidor es la autoridad de permisos. No mostrar un botón no reemplaza la autorización del endpoint.
 
-Las peticiones JSON usan `Accept: application/json`, `Content-Type: application/json` y `Authorization: Bearer <token>`. El cliente compartido está en `lib/api.ts`. 401: limpiar token y volver al login; 403: revisar rol o cambio obligatorio; 404: recurso inexistente o fuera de alcance; 409: conflicto de estado/referencias; 422: mostrar `errors` junto al formulario.
+## Registro y requisitos
 
-## Recorrido para probar
+Primero muestra homologación o reconocimiento. Solo para homologación despliega las dos modalidades. Envía el ID de la combinación como `tramite_proceso_id`, no nombres inventados.
 
-1. Administrador: Usuarios → asignar carreras al coordinador; Catálogos académicos → facultades, carreras, modalidades y requisitos.
-2. Coordinador: Estudiantes → crear/editar y asignar destino. Sus cuentas nuevas usan su identificación como contraseña inicial y deben cambiarla.
-3. Estudiante: cambiar su contraseña inicial, consultar la solicitud creada por su coordinador y entregar documentos presencialmente. La solicitud es de solo lectura.
-4. Coordinador: Solicitudes → registrar entrega, validar u observar; recibir correcciones. La revisión avanza automáticamente.
-5. Con documentación completa: seleccionar mallas, comparar automáticamente y generar el informe académico. El estado pasa a Revisado y después a Terminado; el estudiante descarga su informe. Los expedientes antiguos en Consejo conservan su resolución.
+Antes de avanzar desde identidad, usa `POST /coordinator/students/validate-identity`; la validación final se repite al guardar. Presenta los errores de `errors` debajo del campo correspondiente. Los mensajes transitorios no deben persistir tras recargar.
 
-Consulte [flujo académico automático](flujo-academico-automatico.md) para umbrales, estados, migración y pruebas. El administrador ya no tiene menú ni vista de Solicitudes.
+La biblioteca administrativa distingue `tipo_tramite`. Para asignar requiere proceso, al menos una carrera y al menos un requisito activo clasificado para ese tipo. La selección conjunta de documentos del checklist usa `documentos_ids` y no debe incluir observados.
 
-La demostración incluye un expediente con dos de seis documentos validados y una observación. Las tres cuentas están indicadas en el README raíz. Los correos de desarrollo se registran localmente; para entrega real debe configurarse SMTP.
+## Checklist y análisis
 
-## Gestión presencial y nuevos CRUD
+La entrega es presencial. El estudiante tiene una vista de consulta y no controles de subida o envío. El coordinador usa una casilla para validar y una acción de observación. No añadas una segunda verificación ni botones manuales de cambio de estado.
 
-La documentación se entrega físicamente. **Solo el coordinador valida el checklist**; el administrador configura los requisitos y el estudiante consulta el resultado. Los PDF históricos siguen disponibles mediante descarga privada, pero ya no se cargan ni reemplazan desde el estudiante. La carga de resoluciones y la generación del informe técnico PDF se conservan.
+Tras cada escritura, invalida las lecturas afectadas y recarga el detalle. La aparición de análisis depende del estado devuelto por la API. Registra equivalencias manuales con similitud mayor al 75 %; muestra el error junto al porcentaje y el aviso de créditos insuficientes junto al resumen de materias.
 
-### Identificación y estudiantes
+Los resultados y créditos se calculan en el servidor. Para reconocimiento sin créditos válidos utiliza «Sin asignaturas reconocidas», sin confundir la conclusión interna con el estado del proceso.
 
-Seleccionar `tipo_identificacion` (`cedula` o `pasaporte`) antes de ingresar `cedula` (se conserva este nombre de campo por compatibilidad). Cédula: 10 dígitos, provincia 01–24 o 30, tercer dígito 0–5 y verificador módulo 10. Pasaporte: 5–20 letras mayúsculas o números, sin espacios. Es validación de formato, no una consulta al Registro Civil. Ambos identificadores son únicos. El filtro `tipo_identificacion` se admite en usuarios administrativos y estudiantes del coordinador; `search` busca nombre, identificación o correo.
+## Descargas y correo
 
-Rutas relativas a `/api/v1`:
+Las descargas requieren Bearer y devuelven binarios; usa una petición autenticada y un Blob. No conviertas las rutas internas de almacenamiento en enlaces públicos.
 
-| Método y ruta | Comportamiento |
-| --- | --- |
-| `GET /coordinator/students` | Listar y filtrar estudiantes dentro del alcance del coordinador. |
-| `POST /coordinator/students` | Crear la cuenta de estudiante y su solicitud asociada al coordinador, con identificación como contraseña inicial y cambio obligatorio. |
-| `GET /coordinator/students/{id}` | Consultar estudiante y asignaciones visibles. |
-| `PUT /coordinator/students/{id}` | Editar datos y destino de un estudiante actualmente asignado. |
-| `DELETE /coordinator/students/{id}` | Desactivar conservando el historial; 409 si tiene solicitudes activas. |
-| `PATCH /coordinator/students/{id}/status` | Activar/desactivar mediante `cuenta_activa`. |
+Para el estudiante, exige estado `terminado` o `listo` y `resultado.informe_download_url` no nulo antes de mostrar descarga. El endpoint también exige finalización. La resolución institucional externa solo aparece en `listo` cuando existe.
 
-Crear/editar envía `nombres_completos`, `tipo_identificacion`, `cedula`, `email`, `numero_celular`, `carrera_id`, `modalidad_id`, `procedencia` y `periodo_cursado`. La interfaz exige elegir `interna` o `externa`:
+El correo de seguimiento apunta a `FRONTEND_URL/#/solicitudes/{id}`. Conserva ese destino al iniciar sesión como estudiante. La recuperación apunta a `/restablecer-contrasena` con sus parámetros; después requiere login nuevo.
 
-- Interna: enviar `carrera_origen_id` del catálogo UEB, activa y distinta del destino; puede pertenecer a otra coordinación. El servidor fija `universidad_origen` como Universidad Estatal de Bolívar y `tipo_institucion` como `publica`.
-- Externa: enviar `universidad_origen`, `tipo_institucion` (`publica`, `privada` o `instituto`) y `carrera_origen` como texto. No requiere una carrera del catálogo UEB ni crea una en él. Puede tener el mismo nombre que el destino por tratarse de otra institución.
+Los PDF emitidos conservan su archivo. Descargar un expediente antiguo no lo convierte al formato nuevo.
 
-Destino: una carrera activa de facultad activa, asignada al coordinador, con una modalidad activa habilitada. El catálogo devuelve `universidad_interna` y `carreras_origen` activas con su facultad. Ciclo: desde `Primer ciclo / semestre` hasta `Décimo ciclo / semestre`; los períodos históricos siguen siendo legibles. Celular: 10 dígitos. No enviar contraseña ni rol.
-
-La migración `2026_10_04_183009_add_origin_provenance_to_antecedentes_academicos_table` agrega procedencia y referencia interna al antecedente. Los registros antiguos quedan sin clasificar; la interfaz exige revisión explícita al editarlos. Por compatibilidad, clientes antiguos sin `procedencia` conservan la validación anterior. No se pueden cambiar institución, procedencia, carreras o modalidad durante una solicitud activa. Los datos de origen clasificados se modifican desde coordinación; el estudiante conserva la edición del ciclo. Todo el registro se guarda en una transacción.
-
-### Catálogos del administrador
-
-`GET /admin/catalogs` devuelve `facultades`, `carreras`, `modalidades`, `requisitos` y `tramites`. Para cada catálogo (`facultades`, `carreras`, `modalidades`, `requisitos`):
-
-- `POST /admin/catalogs/{catalog}`: crear.
-- `GET /admin/catalogs/{catalog}/{id}`: consultar.
-- `PUT /admin/catalogs/{catalog}/{id}`: editar.
-- `DELETE /admin/catalogs/{catalog}/{id}`: eliminar solo si no tiene referencias; de lo contrario 409. Puede desactivarse con `activa=false` mediante PUT.
-
-Todos requieren `nombre` y `activa`. Carreras: también `facultad_id` y `modalidad_ids` (lista no vacía). Requisitos: `tramite_proceso_id`, `carrera_id` nullable (null = todas las carreras), `descripcion` nullable y `obligatorio` booleano. Un destino con alumnos asignados no puede perder sus modalidades en uso. La configuración se incorpora como copia en cada solicitud nueva: editar/desactivar un requisito no altera expedientes anteriores. Debe existir al menos un requisito obligatorio activo al crear una solicitud.
-
-Modalidades iniciales: Presencial, Híbrida y En línea, publicadas en el [portal de pregrado de la UEB](https://www.ueb.edu.ec/index.php/pregrado?mode=hibrida). El administrador selecciona las ofrecidas por cada carrera. Los datos marcados `[DEMO]` son ejemplos y no representan el catálogo institucional oficial.
-
-### Checklist y transiciones automáticas
-
-`PATCH /coordinator/documents/{id}/review` acepta:
-
-| `estado` | Uso |
-| --- | --- |
-| `presentado` | Registrar recepción física o recepción de una corrección. No implica aprobación. |
-| `aprobado` | Validar un documento recibido. Registra también la verificación en la misma transacción. |
-| `observado` | Indicar incumplimiento; `observacion` es obligatoria (hasta 2000 caracteres). Invalida verificaciones previas. |
-
-El primer registro inicia `en_revision`. Un requisito obligatorio observado pasa la solicitud a `observado`. Recibir las correcciones pendientes permite volver a `en_revision`. Cuando todos los requisitos obligatorios están validados se pasa automáticamente a `en_proceso`, para análisis académico. No se aprueba automáticamente la homologación. En etapas posteriores ya no se modifica el checklist.
-
-El estudiante obtiene `progreso_documental` (0–100) en el detalle y consulta `documentos`, con `obligatorio`, `presentado`, `recibido_at`, `revisado_at`, responsables y observaciones. El porcentaje es `floor(100 × obligatorios validados / total obligatorios)`; sin requisitos es 0. Los complementarios no incrementan ni bloquean el porcentaje. Se conservan el historial de estados, las observaciones y una auditoría en `historial_documentos`.
-
-La antigua ruta de subida del estudiante fue eliminada y devuelve 404. Las rutas `POST /student/solicitudes/{id}/enviar` y `POST /coordinator/documents/{id}/verification` siguen deshabilitadas (410 para recursos propios). No construir controles de subida, reenvío o doble verificación. `puede_enviar` siempre es false.
-
-## Contraseña temporal y recuperación
-
-Las cuentas creadas por `POST /api/v1/admin/users` usan su correo como usuario y su identificación validada como contraseña inicial, guardada únicamente como hash. No enviar `password` al crear o editar usuarios: se rechaza con 422. Las cuentas existentes conservan su acceso. La contraseña inicial no tiene caducidad por tiempo; el cambio es obligatorio antes de acceder al panel. El reenvío conserva su contraseña aleatoria con caducidad de 24 horas (`TEMPORARY_PASSWORD_HOURS`). Se almacena únicamente su hash; si el envío falla, la cuenta se conserva y la respuesta incluye `credentials_email_sent=false`. Solo su creador puede reenviar credenciales mediante POST a `/admin/users/{id}/credentials` o `/coordinator/students/{id}/credentials`; se genera una nueva contraseña y se revocan accesos anteriores.
-
-`POST /login` devuelve `user.must_change_password` y el alias compatible `user.password_temporal`. Si es `true`, mostrar exclusivamente cambio de contraseña o cierre de sesión. Todas las demás rutas autenticadas, incluido `GET /me`, devuelven 403 con `code: PASSWORD_CHANGE_REQUIRED`. Tras el cambio, `/me` vuelve a estar disponible e incluye `password_changed_at`.
-
-Rutas relativas a `/api/v1`:
-
-| Método y ruta | Datos | Acceso |
-| --- | --- | --- |
-| `POST /change-password` | `current_password`, `password`, `password_confirmation` | Bearer, cuenta activa; permitido durante el primer ingreso |
-| `POST /forgot-password` | `email` | Público, limitado; respuesta genérica para no revelar cuentas |
-| `POST /reset-password` | `email`, `token`, `password`, `password_confirmation` | Público, limitado; token válido durante 60 minutos y de un solo uso |
-
-La nueva contraseña requiere al menos 8 caracteres, mayúscula, minúscula, número y símbolo; debe diferir de la identificación y de la contraseña actual. Al cambiar o recuperar la contraseña se revocan todos los accesos anteriores y se guarda `password_changed_at`. `/change-password` devuelve un nuevo `token` Bearer: sustituir el token local, consultar `/me` y abrir el panel del rol. `/reset-password` exige volver al login. Recuperar la contraseña también permite activar una cuenta cuya contraseña temporal caducó. Las cuentas inactivas no reciben enlaces.
-
-El enlace de recuperación abre el frontend en `/restablecer-contrasena?token=...&email=...`. El frontend incluido ya implementa estas pantallas. `FRONTEND_URL` debe apuntar al frontend; si contiene varios orígenes, el primero se utiliza para los correos.
-
-En desarrollo usar `MAIL_MAILER=smtp` y las credenciales del inbox de Mailtrap. El envío de credenciales se bloquea para transportes de log y failover para evitar registrar contraseñas temporales. Para entrega real se requiere configurar el transporte SMTP en `.env`, limpiar la configuración y probar la recepción con una cuenta controlada. No publicar `.env` ni registros que contengan contraseñas temporales o enlaces.
-
-Al actualizar ejecutar `php artisan migrate --no-interaction`. No usar `migrate:fresh` sobre datos que se quieran conservar. La nueva migración añade `password_temporal`, copiando el estado existente de `must_change_password` sin reiniciar contraseñas. Los campos se sincronizan desde el modelo.
-## Requisitos configurados por el coordinador
-
-En el menú del coordinador, «Requisitos por trámite» permite seleccionar una carrera asignada y uno de los tres trámites: reconocimiento de malla a malla, homologación entre carreras de la UEB y homologación desde otra institución. Cada combinación tiene su propia lista de documentos, indicaciones, obligatoriedad y disponibilidad.
-
-Rutas relativas a `/api/v1`:
-
-| Método | Ruta | Función |
-| --- | --- | --- |
-| GET | `/coordinator/requirements` | Carreras propias, trámites, requisitos específicos y requisitos institucionales activos |
-| POST | `/coordinator/requirements` | Crear un requisito de una carrera propia |
-| PUT | `/coordinator/requirements/{id}` | Editar o desactivar un requisito de una carrera propia |
-| DELETE | `/coordinator/requirements/{id}` | Eliminar un requisito sin expedientes asociados |
-
-Crear/editar envía `carrera_id`, `tramite_proceso_id`, `nombre` (hasta 150 caracteres), `descripcion` (opcional, hasta 2000), `obligatorio` y `activa`. Los requisitos institucionales (`carrera_id=null`) siguen bajo control administrativo. Se rechazan nombres repetidos para la misma carrera y trámite, incluyendo requisitos institucionales activos, sin distinguir mayúsculas ni espacios exteriores. Un requisito usado no puede eliminarse ni trasladarse a otra carrera o trámite; puede desactivarse para nuevas solicitudes.
-
-`GET /student/catalogo` conserva requisitos activos de las carreras asignadas y generales. La solicitud y su checklist se generan al registrar al estudiante desde coordinación; el estudiante consulta y descarga el PDF de ejemplo desde su checklist.
-
-La institución de origen se obtiene del antecedente al registrar al estudiante. El estudiante no puede editar la procedencia de la solicitud, sea un expediente nuevo o histórico; `puede_editar_procedencia` siempre es falso.
-
-Prueba manual: entrar como coordinador, configurar un documento obligatorio para cada trámite de una carrera propia, registrar un estudiante con ese trámite y entrar con su cuenta para comprobar el checklist. Después, editar o desactivar el requisito y verificar que la solicitud anterior conserva sus instrucciones; una nueva consulta del catálogo debe mostrar la configuración vigente. Intentar editar una carrera ajena o un requisito institucional debe ser rechazado.
-
-El coordinador puede adjuntar un PDF de ejemplo opcional de hasta 2 MB al crear o editar un requisito. Se envía como archivo multipart en `ejemplo`; para actualizar con archivo se utiliza `POST /coordinator/requirements/{id}` con `_method=PUT`. La edición sin archivo conserva el actual. `eliminar_ejemplo=true` lo retira; no puede combinarse con una subida. Se valida el contenido PDF, la extensión y el tamaño. Los archivos se guardan en el disco privado local usando el campo existente `ruta_ejemplo`, sin migración ni enlace público de almacenamiento.
-
-Cada requisito incluye `ejemplo_download_url` (o null); los documentos del checklist del estudiante también lo incluyen dentro de `requisito`. `GET /coordinator/requirements/{id}/example` permite descargar ejemplos de carreras propias e institucionales activos. `GET /student/requirements/{id}/example` permite ejemplos de requisitos activos de sus carreras o institucionales y de requisitos ya presentes en sus expedientes. Requieren Bearer, cuenta activa, cambio de contraseña completado y el rol de la ruta. Recursos ajenos o sin archivo devuelven 404. Reemplazar o retirar el PDF actualiza la referencia disponible también para expedientes existentes, sin modificar sus documentos presentados, nombres ni instrucciones. La sustitución borra el archivo anterior después de guardar; si falla la escritura, el anterior se conserva y la subida nueva se elimina.
-
-Prueba manual del PDF: crear un requisito con un PDF de menos de 2 MB, guardar y descargarlo desde la lista del coordinador. Registrar un estudiante con ese trámite, ingresar con su cuenta y comprobar el botón «PDF de ejemplo» en su checklist. Editar el requisito sin nuevo archivo conserva el PDF; adjuntar otro lo reemplaza y marcar ?Retirar el PDF al guardar? lo elimina. Comprobar el rechazo de archivos no PDF, mayores de 2 MB y solicitudes de otra carrera. El límite coincide con el PHP local actual (`upload_max_filesize=2M`).
+Consulta [API](api.md) y [OpenAPI](openapi.json) para los cuerpos y rutas. Consulta el [flujo académico](flujo-academico-automatico.md) para las decisiones de negocio.
