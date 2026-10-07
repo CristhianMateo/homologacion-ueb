@@ -63,8 +63,7 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
             ['Universidad de origen', s.procedencia_estudios],
             ['Carrera de origen', s.carrera_origen ?? 'Sin dato histórico'],
             ['Carrera de destino', s.carrera?.nombre],
-            ['Coordinador', s.coordinador?.nombres_completos],
-            ['Procedencia', s.procedencia_estudios],
+            ['Coordinador responsable', s.coordinador?.nombres_completos ?? 'Pendiente de asignación'],
             ['Creada', formatDate(s.created_at, true)],
           ]} />
         </Panel>

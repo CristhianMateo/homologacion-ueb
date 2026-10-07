@@ -41,7 +41,7 @@ export function SolicitudesList({ base, careers }: { base: '/admin' | '/coordina
         <Alert error={list.error} onRetry={list.reload} />
         {list.loading && !list.data ? <Loading /> : list.data?.data.length ? (
           <div className="table-wrap"><table className="data-table">
-            <thead><tr><th>#</th><th>Estudiante</th><th>Carrera</th><th>Procedencia</th>{base === '/admin' && <th>Coordinador</th>}<th>Creada</th><th>Estado</th><th /></tr></thead>
+            <thead><tr><th>#</th><th>Estudiante</th><th>Carrera de destino</th><th>Institución de origen</th>{base === '/admin' && <th>Coordinador responsable</th>}<th>Creada</th><th>Estado</th><th /></tr></thead>
             <tbody>{list.data.data.map((s) => (
               <tr key={s.id} className="clickable" onClick={() => navigate(`solicitudes/${s.id}`)}>
                 <td>{s.id}</td><td><strong>{s.estudiante?.nombres_completos}</strong><small className="cell-sub">{s.estudiante?.cedula}</small></td><td>{s.carrera?.nombre ?? '—'}</td><td>{s.procedencia_estudios}</td>

@@ -25,7 +25,7 @@ export function StudentSolicitudes() {
         <Alert error={list.error} onRetry={list.reload} />
         {list.loading && !list.data ? <Loading /> : list.data?.data.length ? (
           <div className="table-wrap"><table className="data-table">
-            <thead><tr><th>#</th><th>Trámite</th><th>Carrera</th><th>Procedencia</th><th>Creada</th><th>Estado</th><th /></tr></thead>
+            <thead><tr><th>#</th><th>Trámite</th><th>Carrera de destino</th><th>Institución de origen</th><th>Creada</th><th>Estado</th><th /></tr></thead>
             <tbody>{list.data.data.map((s) => (
               <tr key={s.id} onClick={() => navigate(`solicitudes/${s.id}`)} className="clickable">
                 <td>{s.id}</td><td>{s.tramite ? tramiteLabel(s.tramite) : '—'}</td><td>{s.carrera?.nombre ?? '—'}</td><td>{s.procedencia_estudios}</td><td>{formatDate(s.created_at)}</td><td><StatusPill estado={s.estado_actual} /></td>

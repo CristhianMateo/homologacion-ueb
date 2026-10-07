@@ -71,8 +71,16 @@ export function StudentPerfil() {
             )],
           ]} />
         </Panel>
-        <Panel title="Carrera asignada">
-          {p.carreras?.length ? <KeyValue items={p.carreras.map((c) => [c.nombre ?? 'Carrera', c.coordinador?.nombres_completos ?? 'Sin coordinador'])} /> : <Empty>Aún no tienes carrera asignada. Solicítala al Administrador.</Empty>}
+        <Panel title="Destino académico y coordinación">
+          <p className="profile-assignment-help">Carrera de destino registrada en tu cuenta y coordinador responsable de acompañar tu trámite.</p>
+          {p.carreras?.length ? <div className="profile-assignments">{p.carreras.map((c, index) => (
+            <section key={`${c.id}-${index}`} aria-label={`Asignación académica ${index + 1}`}>
+              <KeyValue items={[
+                ['Carrera de destino', c.nombre ?? 'Sin carrera registrada'],
+                ['Coordinador responsable', c.coordinador?.nombres_completos ?? 'Pendiente de asignación'],
+              ]} />
+            </section>
+          ))}</div> : <Empty>Aún no tienes una carrera de destino asignada. Consulta con la coordinación académica.</Empty>}
         </Panel>
       </div>
 
@@ -89,9 +97,9 @@ export function StudentPerfil() {
             <div className="form-actions"><button type="button" className="btn btn-ghost" onClick={() => setEditing(null)}>Cancelar</button><button className="btn btn-primary" disabled={antAction.busy}>{antAction.busy ? 'Guardando...' : 'Guardar'}</button></div>
           </form>
         )}
-        {antecedentes.length === 0 && editing === null ? <Empty>No has registrado antecedentes. Son obligatorios para enviar una solicitud.</Empty> : antecedentes.length > 0 && (
+        {antecedentes.length === 0 && editing === null ? <Empty>Aún no tienes estudios de origen registrados. Consulta con tu coordinador para completar la información de tu trámite.</Empty> : antecedentes.length > 0 && (
           <div className="table-wrap"><table className="data-table">
-            <thead><tr><th>Universidad</th><th>Carrera</th><th>Tipo</th><th>Ciclo / semestre</th><th /></tr></thead>
+            <thead><tr><th>Institución de origen</th><th>Carrera de origen</th><th>Tipo de institución</th><th>Ciclo / semestre</th><th /></tr></thead>
             <tbody>{antecedentes.map((a) => <tr key={a.id}><td>{a.universidad_origen}</td><td>{a.carrera_origen}</td><td>{a.tipo_institucion}</td><td>{a.periodo_cursado}</td><td><button className="btn btn-ghost" onClick={() => startEdit(a)} aria-label="Editar antecedente"><Pencil size={14} /></button></td></tr>)}</tbody>
           </table></div>
         )}

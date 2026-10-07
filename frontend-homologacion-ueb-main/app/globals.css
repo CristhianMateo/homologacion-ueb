@@ -911,3 +911,6 @@ body { font-family: "Manrope", "Segoe UI", sans-serif; }
 .dashboard-notification-link svg { color: #8ba5bd; }
 @media (max-width: 950px) { .dashboard-grid { grid-template-columns: 1fr; } .dashboard-side { grid-template-columns: 1fr 1fr; } .dashboard-welcome-art { right: 4%; } }
 @media (max-width: 650px) { .dashboard-welcome { min-height: 220px; padding: 25px 22px; } .dashboard-welcome-art { right: -30px; opacity: .13; } .dashboard-welcome h2 { font-size: 25px; max-width: 75%; } .dashboard-welcome p:not(.section-kicker) { max-width: 76%; } .dashboard-side { grid-template-columns: 1fr; } .dashboard-section-head { padding: 16px; } .dashboard-section-head .outline-button { font-size: 10px; padding: 7px 9px; } }
+
+.profile-assignment-help { margin: 0 0 18px; color: #536b84; font-size: 13px; line-height: 1.6; }
+.profile-assignments > section + section { margin-top: 18px; padding-top: 18px; border-top: 1px solid #e3ecf6; }
