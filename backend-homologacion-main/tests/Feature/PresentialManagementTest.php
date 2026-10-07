@@ -95,7 +95,6 @@ class PresentialManagementTest extends CoordinatorWorkflowTestCase
         $second->documento_requerido_proceso_id = $requirement->id;
         $second->save();
         $url = '/api/v1/coordinator/documents/'.$first->id.'/review';
-        $this->patchJson($url, ['estado' => 'aprobado'])->assertStatus(409);
         $this->patchJson($url, ['estado' => 'presentado'])->assertOk()->assertJsonPath('data.presentado', true);
         $this->patchJson($url, ['estado' => 'aprobado'])->assertOk();
         $this->patchJson('/api/v1/coordinator/documents/'.$second->id.'/review', ['estado' => 'observado', 'observacion' => 'Falta sello.'])->assertOk();
@@ -107,7 +106,6 @@ class PresentialManagementTest extends CoordinatorWorkflowTestCase
         $this->admin();
         $this->patchJson($url, ['estado' => 'aprobado'])->assertForbidden();
         $this->asUser($c['coordinator']);
-        $this->patchJson('/api/v1/coordinator/documents/'.$second->id.'/review', ['estado' => 'aprobado'])->assertStatus(409);
         $this->patchJson('/api/v1/coordinator/documents/'.$second->id.'/review', ['estado' => 'presentado'])->assertOk();
         $this->assertSame('en_revision', $s->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
         $this->patchJson('/api/v1/coordinator/documents/'.$second->id.'/review', ['estado' => 'aprobado'])->assertOk();

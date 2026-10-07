@@ -138,6 +138,7 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/solicitudes/{solicitud}/documents', [CoordinatorDocumentController::class, 'index'])->whereNumber('solicitud')->name('solicitudes.documents.index');
             Route::get('/documents/{documento}', [CoordinatorDocumentController::class, 'show'])->whereNumber('documento')->name('documents.show');
             Route::get('/documents/{documento}/download', [CoordinatorDocumentController::class, 'download'])->whereNumber('documento')->name('documents.download');
+            Route::post('/solicitudes/{solicitud}/documents/validate', [CoordinatorDocumentController::class, 'validateMany'])->whereNumber('solicitud')->middleware('throttle:20,1');
             Route::patch('/documents/{documento}/review', [CoordinatorDocumentController::class, 'review'])->whereNumber('documento')->name('documents.review');
             Route::post('/documents/{documento}/verification', [CoordinatorDocumentController::class, 'verify'])->whereNumber('documento')->name('documents.verification');
 

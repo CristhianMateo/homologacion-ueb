@@ -137,7 +137,7 @@ class CurriculumAnalysisTest extends CoordinatorWorkflowTestCase
         }
         $this->postJson($url, [
             'asignatura_origen_id' => $origin->id, 'asignatura_destino_id' => $foreign->id,
-            'porcentaje_coincidencia' => 50,
+            'porcentaje_coincidencia' => 90,
         ])->assertForbidden();
         $this->postJson($url, [
             'asignatura_origen_id' => $origin->id, 'asignatura_destino_id' => $destination->id,

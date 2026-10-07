@@ -18,7 +18,19 @@ class StudentActivityObserver
         } elseif ($record instanceof HistorialEstadoSolicitud) {
             $solicitud = $record->solicitud;
             $event = 'estado_actualizado';
-            $message = 'Su solicitud cambió al estado: '.$record->estadoSolicitud->nombre.'.';
+            $message = match ($record->estadoSolicitud->nombre) {
+                'pendiente' => 'Tu solicitud está pendiente de revisión.',
+                'en_revision' => 'El coordinador está revisando tu documentación.',
+                'observado' => 'Tu documentación tiene observaciones. Revisa el checklist para saber qué corregir.',
+                'en_proceso' => 'Tu documentación fue validada. La solicitud pasó al análisis académico.',
+                'revisado' => 'El análisis académico de tu solicitud fue revisado.',
+                'aprobado' => 'Tu solicitud fue aprobada en la etapa académica.',
+                'en_consejo' => 'Tu solicitud pasó a revisión del Consejo.',
+                'listo' => 'Tu proceso finalizó. Ya puedes consultar y descargar la resolución.',
+                'terminado' => 'Tu proceso académico ha terminado.',
+                'rechazado' => 'Tu solicitud fue rechazada. Consulta el expediente para conocer el motivo.',
+                default => 'Hay una actualización en el estado de tu solicitud.',
+            };
         } else {
             $solicitud = $record->solicitud;
             $event = 'resolucion_registrada';

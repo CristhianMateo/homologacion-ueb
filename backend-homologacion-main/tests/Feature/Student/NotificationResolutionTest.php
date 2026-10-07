@@ -5,6 +5,8 @@ namespace Tests\Feature\Student;
 use App\Models\ResolucionSolicitud;
 use App\Models\Solicitud;
 use App\Models\User;
+use App\Notifications\SolicitudActivityNotification;
+use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -12,6 +14,19 @@ use RuntimeException;
 
 class NotificationResolutionTest extends StudentWorkflowTestCase
 {
+    public function test_activity_email_has_a_hash_route_and_escaped_readable_content(): void
+    {
+        config(['app.frontend_url' => 'https://portal.example.test/']);
+        $student = User::factory()->make(['nombres_completos' => 'Ana <script>']);
+        $notification = new SolicitudActivityNotification(42, 'estado_actualizado', 'Documentación aprobada.');
+        $message = $notification->toMail($student);
+        $html = app(Markdown::class)->render($message->markdown, $message->data())->toHtml();
+        $this->assertStringContainsString('https://portal.example.test/#/solicitudes/42', $html);
+        $this->assertStringContainsString('Ver mi solicitud', $html);
+        $this->assertStringContainsString('Documentación aprobada.', $html);
+        $this->assertStringNotContainsString('<script>', $html);
+    }
+
     public function test_state_observation_and_resolution_events_create_private_database_notifications(): void
     {
         $context = $this->scenario();
@@ -24,6 +39,7 @@ class NotificationResolutionTest extends StudentWorkflowTestCase
             ->assertJsonPath('meta.total', 4)->assertJsonPath('sin_leer', 4)->assertJsonCount(2, 'data');
         $events = $context['student']->notifications()->get()->pluck('data.evento')->all();
         $this->assertContains('estado_actualizado', $events);
+        $this->assertContains('Tu documentación tiene observaciones. Revisa el checklist para saber qué corregir.', $context['student']->notifications()->get()->pluck('data.mensaje')->all());
         $this->assertContains('documento_observado', $events);
         $this->assertContains('resolucion_registrada', $events);
         $this->assertSame(0, $context['coordinator']->notifications()->count());

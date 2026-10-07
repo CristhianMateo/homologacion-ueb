@@ -74,9 +74,11 @@ class WorkflowResolutionTest extends CoordinatorWorkflowTestCase
         $this->patchJson('/api/v1/coordinator/documents/'.$document->id.'/review', ['estado' => 'aprobado'])->assertOk();
         $this->postJson('/api/v1/coordinator/documents/'.$document->id.'/verification', ['estado' => true])->assertStatus(410);
         [$origin, $destination] = $this->subjects($context);
+        $origin->update(['numero_creditos' => 1]);
+        $destination->update(['numero_creditos' => 4]);
         $this->postJson('/api/v1/coordinator/solicitudes/'.$context['solicitud']->id.'/comparisons', [
             'asignatura_origen_id' => $origin->id, 'asignatura_destino_id' => $destination->id,
-            'porcentaje_coincidencia' => 10,
+            'porcentaje_coincidencia' => 90,
         ])->assertCreated();
 
         $this->postJson('/api/v1/coordinator/solicitudes/'.$context['solicitud']->id.'/result', [

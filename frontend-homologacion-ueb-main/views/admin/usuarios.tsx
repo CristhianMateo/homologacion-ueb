@@ -135,7 +135,7 @@ export function AdminUsuarios({ me }: { me: ApiUser }) {
                   <td className="row-actions">
                     <button className="btn btn-ghost" onClick={() => setMode({ type: 'edit', user: u })} aria-label="Editar"><Pencil size={14} /></button>
                     {u.id !== me.id && <button className="btn btn-ghost" disabled={action.busy} onClick={() => toggleStatus(u)}>{u.cuenta_activa ? 'Desactivar' : 'Activar'}</button>}
-                    {u.id !== me.id && <button className="btn btn-ghost" disabled={action.busy} onClick={() => { setRemoving(u); action.setError(null) }}>Eliminar</button>}
+                    {u.id !== me.id && u.puede_eliminar === true && <button className="btn btn-ghost" disabled={action.busy} onClick={() => { setRemoving(u); action.setError(null) }}>Eliminar</button>}
                   </td>
                 </tr>
               )

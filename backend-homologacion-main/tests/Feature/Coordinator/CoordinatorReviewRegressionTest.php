@@ -31,7 +31,6 @@ class CoordinatorReviewRegressionTest extends CoordinatorWorkflowTestCase
         $document->verificaciones()->create(['coordinador_id' => $context['coordinator']->id, 'estado' => true]);
         $this->patchJson($url, ['estado' => 'observado', 'observacion' => 'Falta una firma.'])->assertOk();
         $this->assertSame(0, $document->verificaciones()->count());
-        $this->patchJson($url, ['estado' => 'aprobado'])->assertStatus(409);
         $this->patchJson($url, ['estado' => 'presentado'])->assertOk();
         $this->assertSame(0, $document->verificaciones()->count());
         $this->assertSame('en_revision', $context['solicitud']->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);

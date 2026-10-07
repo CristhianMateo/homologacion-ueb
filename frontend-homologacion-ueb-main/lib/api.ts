@@ -30,6 +30,7 @@ export type ApiUser = {
   cedula: string | null
   email: string
   numero_celular: string | null
+  puede_eliminar?: boolean
   cuenta_activa: boolean
   roles: UserRole[]
   carreras_coordinadas?: { id: number; nombre: string }[]

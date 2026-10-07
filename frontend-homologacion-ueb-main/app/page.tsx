@@ -74,8 +74,8 @@ function LoginView({ onLogin, notice, onRecover }: { onLogin: (user: ApiUser) =>
           <p className="login-subtitle">Ingresa tus credenciales para continuar con tu solicitud.</p>
           {notice && <p className="form-notice" role="status">{notice}</p>}
           <form onSubmit={handleSubmit}>
-            <label>Correo electrónico<input type="email" placeholder="nombre@ejemplo.com" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" required /></label>
-            <label>Contraseña<div className="password-field"><input type={showPassword ? 'text' : 'password'} placeholder="••••••••" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /><button type="button" className="password-toggle" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}</button></div></label>
+            <label>Correo electrónico<input type="email" placeholder="nombre@ejemplo.com" value={email} onChange={(event) => { setEmail(event.target.value); setError('') }} autoComplete="username" required /></label>
+            <label>Contraseña<div className="password-field"><input type={showPassword ? 'text' : 'password'} placeholder="••••••••" value={password} onChange={(event) => { setPassword(event.target.value); setError('') }} autoComplete="current-password" required /><button type="button" className="password-toggle" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}</button></div></label>
             <div className="form-row"><label className="remember"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> <span>Recordarme</span></label><button type="button" className="link-button" onClick={onRecover}>¿Olvidaste tu contraseña?</button></div>
             {error && <p className="form-error" role="alert">{error}</p>}<button className="primary-button" type="submit" disabled={loading}>{loading ? 'Validando...' : 'Ingresar al sistema'} {!loading && <ArrowRight size={17} />}</button>
           </form>
@@ -184,7 +184,9 @@ export default function Page() {
 
   function handleLogin(loggedUser: ApiUser) {
     setNotice('')
-    window.location.hash = ''
+    if (!loggedUser.roles.includes('estudiante') || !/^#\/solicitudes\/\d+$/.test(window.location.hash)) {
+      window.location.hash = ''
+    }
     setUser(loggedUser)
   }
 

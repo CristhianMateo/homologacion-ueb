@@ -28,7 +28,7 @@ class StoreComparisonRequest extends FormRequest
             'asignaturas_origen_ids' => ['required_without:asignatura_origen_id', 'array', 'min:1', 'max:10'],
             'asignaturas_origen_ids.*' => ['required', 'integer', 'distinct', 'exists:asignaturas_creditos,id'],
             'asignatura_destino_id' => ['required', 'integer', 'different:asignatura_origen_id', 'exists:asignaturas_creditos,id'],
-            'porcentaje_coincidencia' => ['required', 'numeric', 'between:0,100'],
+            'porcentaje_coincidencia' => ['required', 'numeric', 'between:0,100', 'gt:75'],
             'observacion' => ['nullable', 'string', 'max:2000'],
         ];
     }
@@ -45,6 +45,7 @@ class StoreComparisonRequest extends FormRequest
             'asignaturas_origen_ids.*.exists' => 'Una de las materias seleccionadas ya no existe. Actualice la lista.',
             'asignatura_destino_id.required' => 'Seleccione la materia de destino que desea evaluar.',
             'porcentaje_coincidencia.required' => 'Indique el porcentaje de coincidencia evaluado por el coordinador.',
+            'porcentaje_coincidencia.gt' => 'La similitud debe ser mayor a 75 % para registrar una equivalencia.',
             'porcentaje_coincidencia.between' => 'El porcentaje de coincidencia debe estar entre 0 y 100.',
             'observacion.max' => 'La justificación puede contener hasta 2000 caracteres.',
         ];

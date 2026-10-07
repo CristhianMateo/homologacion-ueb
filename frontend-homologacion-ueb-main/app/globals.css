@@ -828,3 +828,33 @@ body { font-family: "Manrope", "Segoe UI", sans-serif; }
 .library-add-button{margin:0 0 12px}.quick-requirement-assignment .library-editor{margin-top:20px}
 
 .library-action-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.library-action-toolbar .btn,.library-action-toolbar .link-button{margin:0!important}.library-action-toolbar button:disabled{opacity:.55;cursor:not-allowed}.library-pending{margin:14px 0;padding:12px;border:1px dashed #abc0da;border-radius:10px;background:#f7faff;color:#365776;font-size:12px}.library-pending summary{cursor:pointer;font-weight:650}.library-pending p{line-height:1.6}.library-pending ul{padding-left:20px;line-height:1.8}.requirement-assignment-columns>section>.field{margin-bottom:12px}
+
+/* Iconos de acceso y recuperación: cada elemento ocupa su propio espacio. */
+.password-input-wrap > svg { position: static; flex: 0 0 auto; margin-left: 14px; }
+.password-input-wrap input { flex: 1 1 0; min-width: 0; width: 0; padding: 14px 10px !important; margin: 0; }
+.password-input-wrap .password-visibility { position: static; transform: none; flex: 0 0 44px; margin: 4px; }
+.login-content .password-field { display: flex; align-items: center; margin-top: 8px; }
+.login-content .password-field input { margin-top: 0; padding-right: 58px !important; min-width: 0; }
+.login-content .password-toggle { top: 50%; transform: translateY(-50%); right: 6px; width: 44px; height: 44px; display: grid; place-items: center; }
+.document-check { display: flex; align-items: flex-start; gap: 12px; min-width: 0; flex: 1; }
+.document-check > input { width: 22px; height: 22px; flex: 0 0 22px; margin: 2px 0 0; accent-color: #14835e; cursor: pointer; }
+.document-check > input:disabled { cursor: default; }
+.document-check .doc-main { min-width: 0; }
+.checklist-note { margin: 0 0 16px; color: #405775; font-size: 13px; line-height: 1.6; }
+@media (max-width: 600px) {
+  .doc-item { flex-wrap: wrap; }
+  .document-check { flex-basis: 100%; }
+  .doc-actions { width: 100%; }
+  .password-input-wrap input { font-size: 16px; }
+}
+
+.checklist-select-all { display: flex; align-items: center; gap: 8px; color: #174b82; font-size: 13px; font-weight: 700; cursor: pointer; }
+.checklist-select-all input { width: 20px; height: 20px; accent-color: #14835e; flex-shrink: 0; }
+
+.coordinator-checklist .doc-item { grid-template-columns: minmax(0, 1fr) auto auto; }
+.document-check > input { min-height: 22px; padding: 0; }
+.checklist-select-all input { min-height: 20px; padding: 0; }
+@media (max-width: 600px) {
+  .coordinator-checklist .doc-item { grid-template-columns: minmax(0, 1fr); }
+  .coordinator-checklist .doc-item > .status { justify-self: start; }
+}

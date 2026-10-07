@@ -2,8 +2,65 @@
 
 namespace Tests\Feature\Coordinator;
 
+use App\Models\EstadoDocumento;
+use App\Models\User;
+
 class DocumentReviewTest extends CoordinatorWorkflowTestCase
 {
+    public function test_checklist_validates_unreceived_documents_together_and_advances_automatically(): void
+    {
+        $c = $this->scenario();
+        $first = $c['solicitud']->documentos()->firstOrFail();
+        $first->update(['recibido_at' => null, 'estado_documento_id' => EstadoDocumento::where('nombre', 'pendiente')->firstOrFail()->id]);
+        $requirement = $first->documentoRequerido->replicate();
+        $requirement->nombre_documento = 'Segundo requisito';
+        $requirement->save();
+        $second = $c['solicitud']->documentos()->create(['documento_requerido_proceso_id' => $requirement->id,
+            'estado_documento_id' => $first->estado_documento_id]);
+
+        $this->postJson('/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/documents/validate', ['documentos_ids' => [$first->id, $second->id]])->assertOk();
+
+        $this->assertTrue($first->fresh()->validez);
+        $this->assertTrue($second->fresh()->validez);
+        $this->assertNotNull($first->fresh()->recibido_at);
+        $this->assertSame('en_proceso', $c['solicitud']->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
+    }
+
+    public function test_bulk_validation_rejects_observed_or_foreign_documents_without_partial_writes(): void
+    {
+        $c = $this->scenario();
+        $document = $c['solicitud']->documentos()->firstOrFail();
+        $foreign = $c['otherSolicitud']->documentos()->firstOrFail();
+        $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/documents/validate';
+        $this->postJson($url, ['documentos_ids' => [$document->id, $foreign->id]])->assertNotFound();
+        $this->assertFalse($document->fresh()->validez);
+        $this->patchJson('/api/v1/coordinator/documents/'.$document->id.'/review', ['estado' => 'observado', 'observacion' => 'Falta firma.'])->assertOk();
+        $this->postJson($url, ['documentos_ids' => [$document->id]])->assertStatus(409);
+        $this->assertFalse($document->fresh()->validez);
+        $this->patchJson('/api/v1/coordinator/documents/'.$document->id.'/review', ['estado' => 'aprobado'])->assertOk();
+        $this->assertTrue($document->fresh()->validez);
+    }
+
+    public function test_accounts_with_process_history_are_not_deletable_and_can_be_deactivated(): void
+    {
+        $c = $this->scenario('terminado');
+        $admin = User::factory()->create();
+        $admin->assignRole('administrador');
+        $this->asUser($admin);
+        $url = '/api/v1/admin/users/'.$c['student']->id;
+        $this->getJson($url)->assertOk()->assertJsonPath('data.puede_eliminar', false);
+        $this->getJson('/api/v1/admin/users?search='.$c['student']->email)->assertOk()->assertJsonPath('data.0.puede_eliminar', false);
+        $this->deleteJson($url)->assertStatus(409);
+        $this->patchJson($url.'/status', ['cuenta_activa' => false])->assertOk();
+        $this->assertDatabaseHas('solicitudes', ['id' => $c['solicitud']->id, 'estudiante_id' => $c['student']->id]);
+        $this->assertFalse($c['student']->fresh()->cuenta_activa);
+        $clean = User::factory()->create();
+        $clean->assignRole('estudiante');
+        $this->getJson('/api/v1/admin/users/'.$clean->id)->assertOk()->assertJsonPath('data.puede_eliminar', true);
+        $this->deleteJson('/api/v1/admin/users/'.$clean->id)->assertOk();
+        $this->assertDatabaseMissing('users', ['id' => $clean->id]);
+    }
+
     public function test_presential_validation_atomically_verifies_and_advances_to_processing(): void
     {
         $context = $this->scenario();

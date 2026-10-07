@@ -11,7 +11,10 @@ class SolicitudActivityNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public int $solicitudId, public string $event, public string $message) {}
+    public function __construct(public int $solicitudId, public string $event, public string $message)
+    {
+        $this->afterCommit();
+    }
 
     /**
      * Get the notification's delivery channels.
@@ -27,10 +30,16 @@ class SolicitudActivityNotification extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
+        $url = rtrim((string) config('app.frontend_url'), '/').'/#/solicitudes/'.$this->solicitudId;
+
         return (new MailMessage)
-            ->subject('Actualización de solicitud de homologación')
-            ->line($this->message)
-            ->action('Consultar solicitud', rtrim(config('app.frontend_url'), '/').'/solicitudes/'.$this->solicitudId);
+            ->subject('Actualización de tu solicitud #'.$this->solicitudId.' · UEB')
+            ->markdown('mail.solicitud-activity', [
+                'nombre' => $notifiable->nombres_completos,
+                'solicitudId' => $this->solicitudId,
+                'mensaje' => $this->message,
+                'url' => $url,
+            ]);
     }
 
     /**

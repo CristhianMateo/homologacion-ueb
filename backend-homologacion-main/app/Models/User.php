@@ -28,6 +28,33 @@ class User extends Authenticatable
 {
     public ?bool $credentialsEmailSent = null;
 
+    /** @return list<string> */
+    public static function academicHistoryRelations(): array
+    {
+        return ['solicitudesComoEstudiante', 'solicitudesComoCoordinador', 'antecedentesAcademicos',
+            'mallasCreadas', 'mallasDeOrigen', 'cambiosEstadoRealizados', 'verificacionesRealizadas',
+            'resultadosEmitidos', 'resolucionesEmitidas', 'carrerasComoEstudiante', 'usuariosCreados'];
+    }
+
+    public function scopeWithAcademicHistory(Builder $query): Builder
+    {
+        return $query->withExists(self::academicHistoryRelations())->withExists([
+            'coordinaciones as coordinaciones_con_estudiantes_exists' => fn (Builder $query) => $query->whereHas('estudiantes'),
+        ]);
+    }
+
+    public function hasAcademicHistory(): bool
+    {
+        foreach (self::academicHistoryRelations() as $relation) {
+            $attribute = Str::snake($relation).'_exists';
+            if ($this->getAttribute($attribute) !== null ? $this->getAttribute($attribute) : $this->{$relation}()->exists()) {
+                return true;
+            }
+        }
+
+        return $this->getAttribute('coordinaciones_con_estudiantes_exists') ?? $this->coordinaciones()->whereHas('estudiantes')->exists();
+    }
+
     protected function mustChangePassword(): Attribute
     {
         return Attribute::make(

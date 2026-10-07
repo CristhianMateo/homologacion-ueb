@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Coordinator;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Coordinator\ReviewDocumentRequest;
+use App\Http\Requests\Api\Coordinator\ValidateDocumentsRequest;
 use App\Http\Requests\Api\Coordinator\VerifyDocumentRequest;
 use App\Http\Resources\Api\CoordinatorDocumentResource;
 use App\Services\CoordinatorAccessService;
@@ -53,6 +54,13 @@ class DocumentController extends Controller
             },
             'data' => CoordinatorDocumentResource::make($document),
         ]);
+    }
+
+    public function validateMany(ValidateDocumentsRequest $request, int $solicitud, CoordinatorDocumentService $service): JsonResponse
+    {
+        $service->validateMany($request->user(), $solicitud, $request->validated('documentos_ids'));
+
+        return response()->json(['success' => true, 'message' => 'Documentos validados. El estado de la solicitud se actualizó automáticamente.']);
     }
 
     public function verify(VerifyDocumentRequest $request, int $documento, CoordinatorDocumentService $service): JsonResponse

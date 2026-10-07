@@ -11,9 +11,9 @@ class CoordinatorDocumentService
 {
     public function __construct(private CoordinatorAccessService $access, private SolicitudWorkflowService $workflow) {}
 
-    public function review(User $coordinator, int $id, string $state, ?string $observation): SolicitudDocumento
+    public function review(User $coordinator, int $id, string $state, ?string $observation, bool $advance = true): SolicitudDocumento
     {
-        return DB::transaction(function () use ($coordinator, $id, $state, $observation): SolicitudDocumento {
+        return DB::transaction(function () use ($coordinator, $id, $state, $observation, $advance): SolicitudDocumento {
             $document = $this->access->document($coordinator, $id);
             $solicitud = $this->access->solicitud($coordinator, $document->solicitud_id, true);
             $document = $solicitud->documentos()->lockForUpdate()->findOrFail($id);
@@ -21,14 +21,11 @@ class CoordinatorDocumentService
             abort_unless(in_array($current, ['pendiente', 'en_revision', 'observado'], true), 409, 'La solicitud ya no admite cambios documentales.');
             abort_unless(in_array($state, ['presentado', 'aprobado', 'observado'], true), 422, 'Estado documental no permitido.');
             abort_if($state === 'observado' && blank($observation), 422, 'Indique el motivo de la observación.');
-            if ($state === 'aprobado') {
-                abort_unless($document->recibido_at && in_array($document->estadoDocumento->nombre, ['presentado', 'aprobado'], true), 409, 'Registre primero la recepción presencial o la corrección del documento.');
-            }
             if ($document->estadoDocumento->nombre === $state && $state !== 'observado' && ($state !== 'presentado' || $document->recibido_at !== null)) {
                 return $document->load(['documentoRequerido', 'estadoDocumento', 'observaciones', 'verificaciones.coordinador']);
             }
             $data = ['estado_documento_id' => EstadoDocumento::where('nombre', $state)->firstOrFail()->id, 'validez' => $state === 'aprobado', 'revisado_at' => now(), 'revisado_por_id' => $coordinator->id];
-            if ($state === 'presentado') {
+            if ($state === 'presentado' || ($state === 'aprobado' && ! $document->recibido_at)) {
                 $data['recibido_at'] = now();
                 $data['recibido_por_id'] = $coordinator->id;
             }
@@ -52,9 +49,27 @@ class CoordinatorDocumentService
             if (! $observed && $current === 'observado') {
                 $this->workflow->transition($solicitud, 'en_revision', $coordinator, 'Correcciones presenciales recibidas. Continúa la revisión.');
             }
-            $this->workflow->advanceToProcessingWhenReady($solicitud, $coordinator);
+            if ($advance) {
+                $this->workflow->advanceToProcessingWhenReady($solicitud, $coordinator);
+            }
 
             return $document->load(['documentoRequerido', 'estadoDocumento', 'observaciones', 'verificaciones.coordinador']);
+        });
+    }
+
+    /** @param list<int> $ids */
+    public function validateMany(User $coordinator, int $solicitudId, array $ids): void
+    {
+        DB::transaction(function () use ($coordinator, $solicitudId, $ids): void {
+            $solicitud = $this->access->solicitud($coordinator, $solicitudId, true);
+            abort_unless(in_array($this->workflow->currentState($solicitud), ['pendiente', 'en_revision', 'observado'], true), 409, 'La solicitud ya no admite cambios documentales.');
+            $documents = $solicitud->documentos()->with('estadoDocumento')->whereIn('id', $ids)->lockForUpdate()->get();
+            abort_unless($documents->count() === count($ids), 404);
+            abort_if($documents->contains(fn (SolicitudDocumento $document): bool => $document->estadoDocumento->nombre === 'observado'), 409, 'Revise la corrección de los documentos observados y valídelos individualmente.');
+            foreach ($documents as $document) {
+                $this->review($coordinator, $document->id, 'aprobado', null, false);
+            }
+            $this->workflow->advanceToProcessingWhenReady($solicitud, $coordinator);
         });
     }
 

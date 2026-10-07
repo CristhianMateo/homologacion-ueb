@@ -27,13 +27,7 @@ class UserService
         try {
             DB::transaction(function () use ($user): void {
                 $user = User::query()->lockForUpdate()->findOrFail($user->id);
-                $hasHistory = $user->solicitudesComoEstudiante()->exists()
-                    || $user->solicitudesComoCoordinador()->exists()
-                    || $user->antecedentesAcademicos()->exists()
-                    || $user->mallasCreadas()->exists()
-                    || $user->mallasDeOrigen()->exists()
-                    || $user->cambiosEstadoRealizados()->exists()
-                    || $user->coordinaciones()->whereHas('estudiantes')->exists();
+                $hasHistory = $user->hasAcademicHistory();
                 abort_if($hasHistory, 409, 'El usuario tiene registros académicos o historial. Desactive su cuenta para conservarlos.');
 
                 $user->coordinaciones()->delete();

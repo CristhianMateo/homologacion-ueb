@@ -41,53 +41,44 @@ type Comparacion = { id: number; asignatura_origen?: SubjectRef; asignaturas_ori
 // ---------------------------------------------------------------------------
 
 function Documentos({ solicitudId, estado, onChanged }: { solicitudId: number; estado: string; onChanged: () => void }) {
-  const docs = useAsync(() => api<{ data: Documento[] }>(`/coordinator/solicitudes/${solicitudId}/documents`).then((r) => r.data), [solicitudId, estado])
+  const docs = useAsync(() => api<{ data: Documento[] }>(`/coordinator/solicitudes/${solicitudId}/documents`).then(r => r.data), [solicitudId, estado])
   const action = useAction()
   const [observing, setObserving] = useState<number | null>(null)
   const [observacion, setObservacion] = useState('')
-  const editable = ['pendiente','en_revision','observado'].includes(estado)
+  const editable = ['pendiente', 'en_revision', 'observado'].includes(estado)
+  const pending = (docs.data ?? []).filter(d => d.estado !== 'aprobado' && d.estado !== 'observado')
 
+  async function changed() { setObserving(null); setObservacion(''); await docs.reload(); onChanged() }
   async function review(doc: Documento, nuevo: 'presentado' | 'aprobado' | 'observado') {
-    const ok = await action.run(() => api(`/coordinator/documents/${doc.id}/review`, { method: 'PATCH', body: nuevo === 'observado' ? { estado: nuevo, observacion } : { estado: nuevo } }), nuevo === 'aprobado' ? 'Documento validado.' : nuevo === 'presentado' ? 'Entrega presencial registrada.' : 'Observación registrada; se notificó al estudiante.')
-    if (ok) { setObserving(null); setObservacion(''); docs.reload(); onChanged() }
+    const result = await action.run(() => api(`/coordinator/documents/${doc.id}/review`, { method: 'PATCH', body: nuevo === 'observado' ? { estado: nuevo, observacion } : { estado: nuevo } }), nuevo === 'aprobado' ? 'Documento validado.' : nuevo === 'presentado' ? 'Validación retirada.' : 'Observación registrada.')
+    if (result) await changed()
+  }
+  async function validateAll() {
+    const result = await action.run(() => api(`/coordinator/solicitudes/${solicitudId}/documents/validate`, { method: 'POST', body: { documentos_ids: pending.map(d => d.id) } }), 'Documentos pendientes validados.')
+    if (result) await changed()
   }
 
-  return (
-    <Panel title="Documentación" actions={editable ? <span className="muted">Registra la entrega, revisa el documento y valida o explica qué debe corregirse.</span> : null}>
-      <Alert error={docs.error ?? action.error} message={action.message} />
-      {docs.loading && !docs.data ? <Loading /> : !docs.data?.length ? <Empty>Sin documentos requeridos.</Empty> : (
-        <div className="doc-list">{docs.data.map((d) => {
-          const lastVerification = d.verificaciones?.[d.verificaciones.length - 1]
-          return (
-            <article key={d.id} className="doc-item">
-              <div className="doc-main">
-                <strong>{d.requisito?.nombre ?? `Documento #${d.id}`}</strong>
-                <p>
-                  {d.recibido_at ? `Recibido presencialmente el ${formatDate(d.recibido_at)}` : 'Pendiente de recepción presencial'}
-                  {d.obligatorio ? ' · Obligatorio' : ' · Complementario'}
-                </p>
-                {d.observaciones?.map((o) => <p key={o.id} className="doc-observation">{formatDate(o.created_at)}: {o.observacion}</p>)}
-                {observing === d.id && (
-                  <div className="observe-box">
-                    <textarea placeholder="Explica qué debe corregir el estudiante" value={observacion} maxLength={2000} onChange={(e) => setObservacion(e.target.value)} />
-                    <div><button className="btn btn-ghost" onClick={() => setObserving(null)}>Cancelar</button><button className="btn btn-danger" disabled={!observacion.trim() || action.busy} onClick={() => review(d, 'observado')}>Registrar observación</button></div>
-                  </div>
-                )}
-              </div>
-              <span className={`status ${d.estado === 'aprobado' ? 'approved' : d.estado === 'observado' ? '' : 'received'}`}><i />{docEstadoLabels[d.estado ?? ''] ?? d.estado}</span>
-              <div className="doc-actions">
-                {editable && <>
-                  {(!d.recibido_at || d.estado==='observado') && <button className="btn btn-outline" disabled={action.busy} onClick={()=>review(d,'presentado')}>{d.estado==='observado'?'Recibir corrección':'Registrar entrega'}</button>}
-                  {d.recibido_at && d.estado==='presentado' && <button className="btn btn-primary" disabled={action.busy} onClick={()=>review(d,'aprobado')}><Check size={14}/>Validar documento</button>}
-                  <button className="btn btn-ghost" disabled={action.busy} onClick={()=>{setObserving(d.id);setObservacion('')}}>Observar</button>
-                </>}
-              </div>
-            </article>
-          )
-        })}</div>
-      )}
-    </Panel>
-  )
+  return <Panel title="Checklist documental" actions={editable && docs.data?.length ? <label className="checklist-select-all"><input type="checkbox" checked={!!docs.data?.length && docs.data.every(d => d.estado === 'aprobado')} disabled={action.busy || !pending.length} onChange={() => void validateAll()} />Marcar todos como validados</label> : null}>
+    <p className="checklist-note">Marca la casilla cuando hayas revisado el documento físico. El estado de la solicitud se actualiza automáticamente. Los documentos observados deben corregirse y validarse individualmente.</p>
+    <Alert error={docs.error ?? action.error} message={action.message} />
+    {docs.loading && !docs.data ? <Loading /> : !docs.data?.length ? <Empty>Sin documentos requeridos.</Empty> : <div className="doc-list coordinator-checklist">{docs.data.map(d => <article key={d.id} className="doc-item">
+      <div className="document-check">
+        <input type="checkbox" aria-label={`Validar ${d.requisito?.nombre ?? 'documento'}`} checked={d.estado === 'aprobado'} disabled={!editable || action.busy} onChange={e => void review(d, e.target.checked ? 'aprobado' : 'presentado')} />
+        <div className="doc-main">
+          <strong>{d.requisito?.nombre ?? `Documento #${d.id}`}</strong>
+          {d.requisito?.descripcion && <p>{d.requisito.descripcion}</p>}
+          <p>{d.obligatorio ? 'Obligatorio' : 'Complementario'}{d.recibido_at ? ` · Recibido el ${formatDate(d.recibido_at)}` : ' · Pendiente de entrega presencial'}</p>
+          {d.observaciones?.map(o => <p key={o.id} className="doc-observation">{formatDate(o.created_at)}: {o.observacion}</p>)}
+          {observing === d.id && <div className="observe-box">
+            <textarea aria-label="Motivo de la observación" placeholder="Explica qué debe corregir el estudiante" value={observacion} maxLength={2000} onChange={e => { setObservacion(e.target.value); action.setError(null) }} />
+            <div><button className="btn btn-ghost" disabled={action.busy} onClick={() => setObserving(null)}>Cancelar</button><button className="btn btn-danger" disabled={!observacion.trim() || action.busy} onClick={() => void review(d, 'observado')}>Guardar observación</button></div>
+          </div>}
+        </div>
+      </div>
+      <StatusPill estado={d.estado} />
+      {editable && <div className="doc-actions"><button className="btn btn-ghost" disabled={action.busy} onClick={() => { setObserving(d.id); setObservacion(''); action.setError(null) }}>Observar</button></div>}
+    </article>)}</div>}
+  </Panel>
 }
 
 // ---------------------------------------------------------------------------
@@ -162,10 +153,10 @@ function Analisis({ s, onChanged }: { s: Detalle; onChanged: () => void }) {
       {selectedOrigin && selectedDestination && <form className="form-grid manual-comparison-form" onSubmit={save}>
         <fieldset className="origin-subjects"><legend>Materias de origen <span className="required-mark">*</span></legend><p className="field-hint">Selecciona una o varias. Los créditos se suman; una materia no puede utilizarse dos veces.</p>{sources.map(a => <label key={a.id}><input type="checkbox" disabled={usedOrigins.has(a.id)} checked={origins.includes(a.id)} onChange={e => setOrigins(e.target.checked ? [...origins, a.id] : origins.filter(id => id !== a.id))} /><span><strong>{a.codigo_asignatura} · {a.nombre_asignatura}</strong><small>{a.numero_creditos} créditos{usedOrigins.has(a.id) ? ' · Ya utilizada' : ''}</small></span></label>)}</fieldset>
         <Field label="Materia de destino"><select required value={target} onChange={e => setTarget(e.target.value)}><option value="">Selecciona una materia</option>{destinations.map(a => <option key={a.id} value={a.id} disabled={usedTargets.has(a.id)}>{a.codigo_asignatura} · {a.nombre_asignatura} ({a.numero_creditos} créditos){usedTargets.has(a.id) ? ' ? Ya comparada' : ''}</option>)}</select></Field>
-        <Field label="Coincidencia de contenidos (%)" hint="Valor evaluado por el coordinador, entre 0 y 100." error={fieldError(action.error, 'porcentaje_coincidencia')}><input required type="number" min={0} max={100} step="0.01" value={percentage} onChange={e => setPercentage(e.target.value)} /></Field>
+        <Field label="Coincidencia de contenidos (%)" hint="La similitud debe ser mayor a 75 % y no superar 100 %." error={fieldError(action.error, 'porcentaje_coincidencia') ?? (percentage !== '' && Number(percentage) <= 75 ? 'La similitud debe ser mayor a 75 %.' : undefined)}><input required type="number" min={75.01} max={100} step="0.01" value={percentage} onChange={e => { setPercentage(e.target.value); action.setError(null) }} /></Field>
         <Field label="Justificación de la equivalencia"><textarea maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder="Describe los contenidos revisados y el motivo de tu decisión." /></Field>
-        <div className="analysis-credit-summary">Créditos de origen: <strong>{credits}</strong> · Destino: <strong>{destinationCredits}</strong>{target && credits < destinationCredits && <p>Los créditos de origen son insuficientes. Puedes añadir otra materia; si guardas así, esta equivalencia no reconocer? créditos.</p>}</div>
-        <div className="form-actions">{editing && <button type="button" className="btn btn-outline" onClick={clearForm}>Cancelar edición</button>}<button className="btn btn-primary" disabled={action.busy || !origins.length || !target}>{editing ? 'Guardar equivalencia' : 'Añadir equivalencia'}</button></div>
+        <div className="analysis-credit-summary">Créditos de origen: <strong>{credits}</strong> · Destino: <strong>{destinationCredits}</strong>{target && credits < destinationCredits && <p>Los créditos de origen son insuficientes para cubrir la materia de destino.</p>}</div>
+        <div className="form-actions">{editing && <button type="button" className="btn btn-outline" onClick={clearForm}>Cancelar edición</button>}<button className="btn btn-primary" disabled={action.busy || !origins.length || !target || percentage === '' || Number(percentage) <= 75 || Number(percentage) > 100}>{editing ? 'Guardar equivalencia' : 'Añadir equivalencia'}</button></div>
       </form>}
     </>)}
     {rows.length > 0 && <div className="table-wrap"><table className="data-table"><thead><tr><th>Materias de origen</th><th>Materia UEB</th><th>Créditos origen / destino</th><th>Coincidencia</th><th>Justificación</th>{editable && <th>Acciones</th>}</tr></thead><tbody>{rows.map(c => <tr key={c.id}><td>{sourcesOf(c).map(a => <div key={a.id}>{a.codigo} · {a.nombre}</div>)}</td><td>{c.asignatura_destino?.nombre}</td><td>{c.creditos_origen_total ?? c.asignatura_origen?.creditos} / {c.asignatura_destino?.creditos}</td><td>{Number(c.porcentaje_coincidencia)}%</td><td>{c.observacion || 'Sin observación'}</td>{editable && <td><div className="row-actions"><button className="btn btn-ghost" disabled={action.busy} onClick={() => { setEditing(c.id); setOrigins(sourcesOf(c).map(a => a.id)); setTarget(String(c.asignatura_destino?.id ?? '')); setPercentage(String(Number(c.porcentaje_coincidencia))); setNote(c.observacion ?? '') }}>Editar</button><button className="btn btn-danger" disabled={action.busy} onClick={() => remove(c.id)}>Eliminar</button></div></td>}</tr>)}</tbody></table></div>}

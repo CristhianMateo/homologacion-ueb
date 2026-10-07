@@ -32,7 +32,7 @@ export function useAsync<T>(loader: () => Promise<T>, deps: unknown[]) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
-  const reload = useCallback(async () => { invalidateApiCache(); await load() }, [load])
+  const reload = useCallback(async () => { window.dispatchEvent(new Event('ueb:reload')); invalidateApiCache(); await load() }, [load])
   useEffect(() => {
     mounted.current = true
     void load()
@@ -56,6 +56,29 @@ export function useAction() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError | Error | null>(null)
   const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    if (!message) return
+    const timer = setTimeout(() => setMessage(''), 5000)
+    return () => clearTimeout(timer)
+  }, [message])
+
+  useEffect(() => {
+    if (!error) return
+    const timer = setTimeout(() => setError(null), 12000)
+    return () => clearTimeout(timer)
+  }, [error])
+
+  useEffect(() => {
+    const clear = () => { setError(null); setMessage('') }
+    const clearError = () => setError(null)
+    window.addEventListener('hashchange', clear)
+    window.addEventListener('ueb:reload', clearError)
+    return () => {
+      window.removeEventListener('hashchange', clear)
+      window.removeEventListener('ueb:reload', clearError)
+    }
+  }, [])
 
   async function run<T>(action: () => Promise<T>, success?: string): Promise<T | undefined> {
     setBusy(true)
