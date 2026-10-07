@@ -51,7 +51,7 @@ class StudentSolicitudResource extends JsonResource
                 'conclusion_general' => $this->resource->resultado->conclusion_general,
                 'total_creditos_reconocidos' => $this->resource->resultado->total_creditos_reconocidos,
                 'porcentaje_cobertura' => $this->resource->resultado->porcentaje_cobertura,
-                'informe_download_url' => $this->resource->resultado->ruta_informe_tecnico === null ? null : route('student.informe.download', $this->resource->id, false),
+                'informe_download_url' => ! in_array($state, ['terminado', 'listo'], true) || $this->resource->resultado->ruta_informe_tecnico === null ? null : route('student.informe.download', $this->resource->id, false),
             ]),
             'resolucion' => $this->whenLoaded('resolucion', fn () => $state !== 'listo' || $this->resource->resolucion === null ? null : [
                 'numero_resolucion' => $this->resource->resolucion->numero_resolucion,

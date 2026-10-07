@@ -143,6 +143,35 @@ class TechnicalReportTest extends CoordinatorWorkflowTestCase
         $this->assertGreaterThanOrEqual(76, min(array_filter(array_map('floatval', $positions[1]), fn ($y) => $y !== 43.0)));
     }
 
+    public function test_student_report_is_hidden_and_blocked_until_the_process_is_finished(): void
+    {
+        $context = $this->scenario('revisado');
+        $solicitud = $context['solicitud'];
+        $path = 'informes-tecnicos/antiguo.pdf';
+        Storage::disk('local')->put($path, "%PDF-1.4\ncontenido");
+        $solicitud->resultado()->create([
+            'coordinador_id' => $context['coordinator']->id,
+            'conclusion_general' => 'total', 'total_creditos_reconocidos' => 4,
+            'ruta_informe_tecnico' => $path,
+        ]);
+        $this->asUser($context['student']);
+        $url = '/api/v1/student/solicitudes/'.$solicitud->id;
+        foreach (['pendiente', 'en_revision', 'observado', 'en_proceso', 'revisado', 'aprobado', 'en_consejo', 'rechazado'] as $state) {
+            $this->setState($solicitud, $state, $context['coordinator']);
+            $this->getJson($url)->assertOk()->assertJsonPath('data.resultado.informe_download_url', null);
+            $this->getJson($url.'/informe/download')->assertStatus(409)
+                ->assertJsonPath('message', 'El informe estará disponible cuando el proceso esté finalizado.');
+        }
+        foreach (['terminado', 'listo'] as $state) {
+            $this->setState($solicitud, $state, $context['coordinator']);
+            $this->getJson($url)->assertOk()->assertJsonPath('data.resultado.informe_download_url', $url.'/informe/download');
+            $this->get($url.'/informe/download', ['Accept' => 'application/json'])->assertOk()->assertHeader('content-type', 'application/pdf');
+        }
+        $this->asUser($context['otherStudent']);
+        $this->getJson($url.'/informe/download')->assertNotFound();
+        Storage::disk('local')->assertExists($path);
+    }
+
     public function test_returns_409_without_recreating_a_missing_report_after_council_submission(): void
     {
         $context = $this->scenario('en_consejo');

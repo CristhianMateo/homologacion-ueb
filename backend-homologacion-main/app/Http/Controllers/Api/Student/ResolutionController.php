@@ -13,6 +13,7 @@ class ResolutionController extends Controller
     public function report(Request $request, int $solicitud, StudentSolicitudService $service): StreamedResponse
     {
         $record = $service->owned($request->user(), $solicitud);
+        abort_unless(in_array($service->state($record), ['terminado', 'listo'], true), 409, 'El informe estará disponible cuando el proceso esté finalizado.');
         $path = $record->resultado?->ruta_informe_tecnico;
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 

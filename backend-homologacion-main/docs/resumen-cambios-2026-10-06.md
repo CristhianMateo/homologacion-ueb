@@ -100,3 +100,5 @@ El servicio `migrate` de Compose ejecuta las migraciones pendientes con `php art
 - Estos cambios no requieren nuevas migraciones ni dependencias. Se mantiene por separado el registro del PDF firmado de resolución institucional.
 
 Verificación de esta actualización: suite completa del backend con 292 pruebas y 2085 aserciones aprobadas; frontend con 9 pruebas aprobadas, TypeScript sin errores y compilación de producción correcta. Se revisaron visualmente ambos PDF con datos de prueba y se verificó la paginación de equivalencias extensas.
+
+La descarga del informe para el estudiante se habilita únicamente en los estados `terminado` o `listo`. En otros estados se oculta el enlace y el backend devuelve 409 aunque exista un PDF histórico, manteniendo el archivo intacto y el control de propiedad del expediente.
