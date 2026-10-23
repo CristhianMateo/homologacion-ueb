@@ -130,7 +130,7 @@ Los estados avanzan al ejecutar acciones reales. No se necesita un selector manu
 
 **Cabeceras exactas:** `tipo_identificacion,cedula,nombres,apellidos,email,numero_celular`.
 
-Se incluyen [estudiantes-demo-secretaria.csv](../../entregables/estudiantes-demo-secretaria.csv) y [estudiantes-prueba-interfaz.csv](../../entregables/estudiantes-prueba-interfaz.csv). Cada uno contiene tres registros válidos y dos filas incorrectas. En una base limpia se esperan tres nuevas y dos errores; si ya se importó, las válidas aparecen como existentes. No deben duplicarse.
+Los CSV ficticios de apoyo se comparten por separado y no forman parte del repositorio. También se pueden preparar desde la plantilla descargable de la interfaz. Para probar validaciones, incluir tres registros válidos y dos filas incorrectas. En una base limpia se esperan tres nuevas y dos errores; si ya se importó, las válidas aparecen como existentes. No deben duplicarse.
 
 El celular del padrón puede quedar vacío; si existe, exige diez dígitos. La cédula debe pasar su validación. Para datos ficticios se usan pasaportes de prueba alfanuméricos en mayúsculas de 5 a 20 caracteres, sin espacios.
 
@@ -199,7 +199,7 @@ La institucional corresponde a la carrera y puede reutilizarse para sus estudian
 | Destino | UEB-QA-001 — Fundamentos de Programación | 4 | primero |
 | Destino | UEB-QA-002 — Base de Datos I | 4 | segundo |
 
-Agregar cada fila manualmente o importar [malla-origen-prueba.csv](../../entregables/malla-origen-prueba.csv) y [malla-destino-prueba.csv](../../entregables/malla-destino-prueba.csv) dentro de la malla correspondiente.
+Agregar cada fila manualmente o preparar dos CSV con los datos de la tabla, usando la plantilla descargable de la interfaz. Importar cada archivo dentro de la malla correspondiente. Los archivos de apoyo se comparten por separado.
 
 Para CSV: descargar plantilla, seleccionar archivo, pulsar Validar archivo, revisar y confirmar. Se incorporan materias a una malla ya seleccionada; no se crean múltiples planes de distintas carreras desde ese archivo.
 

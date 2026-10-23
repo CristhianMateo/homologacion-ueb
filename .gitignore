@@ -2,3 +2,6 @@
 /.env
 /.env.production
 /deployment-backups/
+
+# Entregables personales y archivos de apoyo: conservar solo localmente.
+/entregables/

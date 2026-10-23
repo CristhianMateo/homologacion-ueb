@@ -18,4 +18,3 @@ Esta documentación describe el sistema actual, no un historial de modificacione
 
 Para explicar el sistema: empieza por arquitectura, sigue el flujo académico y muestra los archivos indicados. Para integrarlo: consulta API y OpenAPI. Para operarlo: utiliza las guías de instalación, base de datos, correo y despliegue.
 
-La guía de validación también está disponible en [Word para compartir](../../entregables/guia-flujo-roles-y-pruebas.docx). Los CSV de estudiantes y asignaturas de prueba se encuentran en `entregables/` en la raíz del repositorio.
