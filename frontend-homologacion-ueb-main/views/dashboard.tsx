@@ -22,9 +22,9 @@ async function loadDashboard(role: UserRole, user: ApiUser): Promise<DashboardDa
       studentApi.notificaciones({ per_page: 1, sin_leer: 1 }),
     ])
     const items = solicitudes.data
-    const enCurso = items.filter((s) => !['listo', 'rechazado', 'terminado'].includes(s.estado_actual ?? '')).length
+    const enCurso = items.filter((s) => !['listo', 'rechazado', 'terminado', 'cerrado'].includes(s.estado_actual ?? '')).length
     const observadas = items.filter((s) => s.estado_actual === 'observado').length
-    const finalizadas = items.filter((s) => ['listo', 'terminado'].includes(s.estado_actual ?? '')).length
+    const finalizadas = items.filter((s) => ['listo', 'terminado', 'cerrado'].includes(s.estado_actual ?? '')).length
     return {
       unread: notificaciones.sin_leer,
       metrics: [
@@ -59,7 +59,7 @@ async function loadDashboard(role: UserRole, user: ApiUser): Promise<DashboardDa
     metrics: [
       { label: 'Solicitudes registradas', value: total, detail: firstDetail, icon: ClipboardCheck, tone: 'blue' },
       { label: 'En revisión documental', value: countStates(por_estado, ['en_revision', 'observado']), detail: `${countStates(por_estado, ['observado'])} observadas`, icon: BookOpen, tone: 'red' },
-      { label: 'Homologaciones finalizadas', value: countStates(por_estado, ['listo', 'terminado']), detail: `${countStates(por_estado, ['aprobado', 'en_consejo'])} aprobadas o en Consejo`, icon: CheckCircle2, tone: 'green' },
+      { label: 'Homologaciones finalizadas', value: countStates(por_estado, ['listo', 'terminado', 'cerrado']), detail: `${countStates(por_estado, ['aprobado', 'en_consejo'])} aprobadas o en Consejo`, icon: CheckCircle2, tone: 'green' },
     ],
     recent: registros.map((s) => ({
       id: s.id,
@@ -72,6 +72,7 @@ async function loadDashboard(role: UserRole, user: ApiUser): Promise<DashboardDa
 }
 
 const roleCopy: Record<UserRole, { title: string; subtitle: string; cta: string; path: string }> = {
+  secretaria: { title: 'Gestión de expedientes', subtitle: 'Recepción, remisión y entrega de resultados.', cta: 'Ver expedientes', path: 'solicitudes' },
   estudiante: { title: 'Mi proceso de homologación', subtitle: 'Consulta tus avances, documentos y equivalencias académicas.', cta: 'Ver mi avance', path: 'solicitudes' },
   administrador: { title: 'Control administrativo', subtitle: 'Supervisa usuarios, permisos y el flujo completo de homologaciones.', cta: 'Gestionar usuarios', path: 'usuarios' },
   coordinador: { title: 'Panel de homologación', subtitle: 'Revisa el estado de los trámites y mantén el proceso académico en movimiento.', cta: 'Revisar solicitudes', path: 'solicitudes' },

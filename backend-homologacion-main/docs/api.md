@@ -2,11 +2,13 @@
 
 Para comenzar la integración, consultar la [guía para Frontend](guia-frontend.md), con ejemplos de conexión, orden de integración y comportamiento del flujo corregido.
 
-Base: `/api/v1`. Los clientes deben enviar `Accept: application/json`. Las rutas protegidas requieren `Authorization: Bearer {token}`. Los cuerpos normales usan `Content-Type: application/json`; la carga de resoluciones usa `multipart/form-data`.
+Base: `/api/v1`. Los clientes deben enviar `Accept: application/json`. Las rutas protegidas requieren `Authorization: Bearer {token}`. Los cuerpos normales usan `Content-Type: application/json`; la carga de resoluciones y archivos CSV usa `multipart/form-data`.
 
 ## Respuestas y errores
 
-Las respuestas exitosas incluyen `success: true`. Los listados paginados usan la estructura de Laravel: `data`, `links` y `meta` (`current_page`, `last_page`, `per_page`, `total`). `per_page` admite de 1 a 100 y vale 15 por defecto, salvo el reporte, cuyo valor por defecto es 50.
+Las respuestas exitosas incluyen `success: true`. Los listados basados en Resources usan la estructura de Laravel: `data`, `links` y `meta` (`current_page`, `last_page`, `per_page`, `total`). `per_page` admite de 1 a 100 y vale 15 por defecto, salvo el reporte, cuyo valor por defecto es 50.
+
+Los módulos de padrón y Secretaría devuelven paginación nativa: `current_page`, `last_page` y `total` en el mismo nivel de `data` (20 registros por página). Algunas respuestas de estos módulos contienen `data` y/o `message` sin `success`; no exijas ese indicador para considerar correcta una respuesta HTTP 2xx.
 
 Los errores de validación y de flujo (4xx) tienen `success: false` y `message`. Los errores 422 de validación de campos añaden `errors`; una precondición de negocio puede devolver solo `message`. Un error interno 500 debe tratarse de forma general sin depender de campos adicionales.
 
@@ -31,9 +33,9 @@ Los errores de validación y de flujo (4xx) tienen `success: false` y `message`.
 | POST | `/logout` | Cualquier cuenta activa | — |
 | GET | `/roles` | Administrador | — |
 
-Las cuentas las crea el Administrador mediante `/admin/users`. Los valores API son `administrador`, `coordinador` y `estudiante`. Login está limitado a 10 solicitudes por minuto. Login devuelve `user`, `token` y `token_type: Bearer`. Logout revoca solo el token actual. Una cuenta inactiva no puede iniciar sesión ni reutilizar un token previo.
+Administración crea cuentas mediante `/admin/users`; Coordinación conserva su registro de estudiantes y Secretaría crea o reutiliza la cuenta al iniciar un expediente desde el padrón. Los valores API son `administrador`, `secretaria`, `coordinador` y `estudiante`. Login está limitado a 10 solicitudes por minuto. Login devuelve `user`, `token` y `token_type: Bearer`. Logout revoca solo el token actual. Una cuenta inactiva no puede iniciar sesión ni reutilizar un token previo.
 
-`GET /roles` devuelve `{ "success": true, "roles": ["administrador", "coordinador", "estudiante"], "data": [{ "id": 1, "nombre": "administrador" }] }`, con un elemento en `data` por cada rol existente (el ejemplo abrevia la lista). Los IDs dependen de la base; utilizar el catálogo y no constantes para `rol_id`.
+`GET /roles` devuelve `{ "success": true, "roles": ["administrador", "coordinador", "estudiante", "secretaria"], "data": [{ "id": 1, "nombre": "administrador" }] }`, con un elemento en `data` por cada rol existente (el ejemplo abrevia la lista). Los IDs dependen de la base; utilizar el catálogo y no constantes para `rol_id`.
 
 ```json
 {
@@ -400,129 +402,165 @@ Prueba manual: entrar como coordinador, configurar un documento obligatorio para
 
 `POST /admin/requirement-templates/assign` recibe `tramite_proceso_id`, `carrera_ids` y `template_ids` (listas de 1–100 IDs distintos). Exige carreras y facultades activas y requisitos activos clasificados para el tipo elegido. Devuelve conteos `asignados` y `existentes`; no sobrescribe configuraciones existentes.
 
+## Secretaría, padrón y CSV de asignaturas
+
+Todas las rutas siguientes se suman a las existentes. Base relativa: `/api/v1`; requieren Bearer, cuenta activa, cambio de contraseña completado y el rol del módulo.
+
+| Operación | Método y ruta | Entrada o resultado principal |
+| --- | --- | --- |
+| Plantilla de estudiantes | GET `/admin/student-register/template` | CSV UTF-8 con seis columnas |
+| Buscar padrón | GET `/admin/student-register` | `search`, `page`; paginación nativa |
+| Validar estudiantes | POST `/admin/student-imports/preview` | Multipart `archivo`, `carrera_id`; 201 con `data.id`, `filas`, `expires_at` |
+| Confirmar lote | POST `/admin/student-imports/{import}/confirm` | Revalida; devuelve conteos y lote confirmado; solo propietario |
+| Errores del lote | GET `/admin/student-imports/{import}/errors` | CSV de errores; solo propietario |
+| Plantilla de materias | GET `/coordinator/curricula/subjects-template` | CSV de cuatro columnas |
+| Validar/importar materias | POST `/coordinator/curricula/{malla}/subjects/import` | Multipart `archivo`, `confirmar` booleano (0/1); `data.filas`, nuevos, existentes, errores, confirmado |
+| Catálogo de Secretaría | GET `/secretary/catalog` | Carreras/modalidades, coordinaciones activas, carreras de origen y procesos |
+| Buscar estudiante | GET `/secretary/students` | `search`, `page`; padrón de carreras asignadas |
+| Reenviar credenciales | POST `/secretary/students/{registro}/credentials` | Solo cuenta activa creada por el usuario actual; restablece contraseña temporal |
+| Listar expedientes | GET `/secretary/solicitudes` | `search`, `estado`, `page`; carreras asignadas y expediente con Secretaría |
+| Iniciar expediente | POST `/secretary/solicitudes` | JSON de inicio descrito abajo; 201 con `data` |
+| Consultar detalle | GET `/secretary/solicitudes/{solicitud}` | `data` y `movimientos` con responsable/fecha |
+| Recibir documento | POST `/secretary/solicitudes/{solicitud}/documents/{document}/receive` | Registra recepción/corrección; no aprueba |
+| Recibir pendientes | POST `/secretary/solicitudes/{solicitud}/documents/receive-all` | Solo `en_recepcion`; excluye aprobados, recibidos y observados |
+| Remitir | POST `/secretary/solicitudes/{solicitud}/remit` | Exige obligatorios recibidos y coordinador disponible |
+| Incorporar resolución | POST `/secretary/solicitudes/{solicitud}/resolution` | Multipart `numero_resolucion`, `fecha_aprobacion`, `archivo` PDF hasta 10 MB; solo pendiente de entrega |
+| Descargar documento | GET `/secretary/solicitudes/{solicitud}/files/{kind}` | `kind=informe` o `resolucion`; archivo privado existente |
+| Registrar entrega/cierre | POST `/secretary/solicitudes/{solicitud}/close` | `documento_entregado`: informe/resolucion; `medio`: presencial/correo; `referencia` y `observacion` obligatorios |
+
+Inicio: `registro_id`, `coordinador_carrera_id`, `tramite_proceso_id`, `modalidad_id`, `procedencia` (interna/externa), `periodo_cursado`. Para procedencia interna exige `carrera_origen_id`; externa exige `universidad_origen`, `carrera_origen`, `tipo_institucion` (publica/privada/instituto). Los IDs se obtienen del catálogo, no de constantes. La carrera de destino procede del padrón.
+
+CSV estudiantes: `tipo_identificacion,cedula,nombres,apellidos,email,numero_celular`. CSV materias: `codigo_asignatura,nombre_asignatura,numero_creditos,nivel_ciclo`. Conservar orden y nombres de cabeceras; UTF-8, coma o punto y coma, hasta 1000 filas y 2 MB. El teléfono del padrón puede quedar vacío; si está presente debe tener 10 dígitos. Materias admite créditos enteros no negativos y ciclos primero a decimo, sin tildes.
+
+Estudiantes: confirmar importa filas nuevas válidas y conserva existentes; filas erróneas se omiten. La vista previa dura una hora, pertenece al usuario y confirmar de nuevo es idempotente. Materias: confirmar reenvía el archivo, revalida y guarda en transacción; cualquier error bloquea el archivo completo. Los códigos repetidos o existentes con otros datos no se sobrescriben. Ninguna carga acepta XLSX.
+
+Los expedientes de Secretaría usan `en_recepcion` → `en_revision` → `en_proceso` → `revisado` → `pendiente_entrega` → `cerrado`, con rama de observaciones. `/close` solo registra entrega, no envía correo. Descarga estudiantil de informe autorizada en `cerrado`, `terminado` o `listo`; resolución en `cerrado` o `listo` si existe.
+
 ## Inventario de rutas y controladores
 
-Obtenido con `php artisan route:list --path=api --except-vendor --json`. Las rutas conservadas por compatibilidad pueden estar deshabilitadas; su presencia no implica que permitan escrituras. Para cuerpos y esquemas utiliza [OpenAPI](openapi.json) y los Form Requests asociados.
-
-### Sesión y salud
+Obtenido con `php artisan route:list --path=api --except-vendor --json`. Las rutas históricas conservadas pueden rechazar escrituras; consulta los contratos anteriores. El prefijo de módulo identifica el rol autorizado y los endpoints comparten middleware de autenticación cuando corresponde.
 
 | Método | Ruta | Controlador |
 | --- | --- | --- |
-| POST | `/api/v1/change-password` | `PasswordController@change` |
-| POST | `/api/v1/forgot-password` | `PasswordController@forgot` |
-| GET | `/api/v1/health` | `Closure` |
-| POST | `/api/v1/login` | `AuthController@login` |
-| POST | `/api/v1/logout` | `AuthController@logout` |
-| GET | `/api/v1/me` | `AuthController@me` |
-| POST | `/api/v1/register` | `AuthController@register` |
-| POST | `/api/v1/reset-password` | `PasswordController@reset` |
-| GET | `/api/v1/roles` | `AuthController@roles` |
-
-### Administración
-
-| Método | Ruta | Controlador |
-| --- | --- | --- |
-| GET | `/api/v1/admin/careers` | `Admin\CareerController` |
-| GET | `/api/v1/admin/catalogs` | `Admin\CatalogManagementController@index` |
+| GET / HEAD | `/api/v1/admin/careers` | `Admin\CareerController` |
+| GET / HEAD | `/api/v1/admin/catalogs` | `Admin\CatalogManagementController@index` |
 | POST | `/api/v1/admin/catalogs/{catalog}` | `Admin\CatalogManagementController@store` |
-| GET | `/api/v1/admin/catalogs/{catalog}/{entry}` | `Admin\CatalogManagementController@show` |
+| GET / HEAD | `/api/v1/admin/catalogs/{catalog}/{entry}` | `Admin\CatalogManagementController@show` |
 | PUT | `/api/v1/admin/catalogs/{catalog}/{entry}` | `Admin\CatalogManagementController@update` |
 | DELETE | `/api/v1/admin/catalogs/{catalog}/{entry}` | `Admin\CatalogManagementController@destroy` |
-| GET | `/api/v1/admin/coordinators/{coordinator}/careers` | `Admin\CoordinatorCareerController@index` |
+| GET / HEAD | `/api/v1/admin/coordinators/{coordinator}/careers` | `Admin\CoordinatorCareerController@index` |
 | PUT | `/api/v1/admin/coordinators/{coordinator}/careers` | `Admin\CoordinatorCareerController@update` |
-| GET | `/api/v1/admin/dashboard` | `Admin\DashboardController` |
-| GET | `/api/v1/admin/reports/solicitudes` | `Admin\ReportController@solicitudes` |
-| GET | `/api/v1/admin/requirement-templates` | `Admin\RequirementTemplateController@index` |
+| GET / HEAD | `/api/v1/admin/dashboard` | `Admin\DashboardController` |
+| GET / HEAD | `/api/v1/admin/reports/solicitudes` | `Admin\ReportController@solicitudes` |
+| GET / HEAD | `/api/v1/admin/requirement-templates` | `Admin\RequirementTemplateController@index` |
 | POST | `/api/v1/admin/requirement-templates` | `Admin\RequirementTemplateController@store` |
 | POST | `/api/v1/admin/requirement-templates/assign` | `Admin\RequirementTemplateController@assign` |
 | POST | `/api/v1/admin/requirement-templates/prepare` | `Admin\RequirementTemplateController@prepare` |
 | PUT | `/api/v1/admin/requirement-templates/{template}` | `Admin\RequirementTemplateController@update` |
 | DELETE | `/api/v1/admin/requirement-templates/{template}` | `Admin\RequirementTemplateController@destroy` |
-| GET | `/api/v1/admin/solicitudes` | `Admin\SolicitudController@index` |
-| GET | `/api/v1/admin/solicitudes/{solicitud}` | `Admin\SolicitudController@show` |
+| GET / HEAD | `/api/v1/admin/solicitudes` | `Admin\SolicitudController@index` |
+| GET / HEAD | `/api/v1/admin/solicitudes/{solicitud}` | `Admin\SolicitudController@show` |
 | POST | `/api/v1/admin/solicitudes/{solicitud}/resolucion` | `Admin\ResolutionController@store` |
-| GET | `/api/v1/admin/solicitudes/{solicitud}/resolucion/download` | `Admin\ResolutionController@download` |
-| GET | `/api/v1/admin/students` | `Admin\StudentController@index` |
-| GET | `/api/v1/admin/students/{student}` | `Admin\StudentController@show` |
-| GET | `/api/v1/admin/users` | `Admin\UserController@index` |
+| GET / HEAD | `/api/v1/admin/solicitudes/{solicitud}/resolucion/download` | `Admin\ResolutionController@download` |
+| POST | `/api/v1/admin/student-imports/preview` | `Admin\StudentImportController@preview` |
+| POST | `/api/v1/admin/student-imports/{import}/confirm` | `Admin\StudentImportController@confirm` |
+| GET / HEAD | `/api/v1/admin/student-imports/{import}/errors` | `Admin\StudentImportController@errors` |
+| GET / HEAD | `/api/v1/admin/student-register` | `Admin\StudentImportController@index` |
+| GET / HEAD | `/api/v1/admin/student-register/template` | `Admin\StudentImportController@template` |
+| GET / HEAD | `/api/v1/admin/students` | `Admin\StudentController@index` |
+| GET / HEAD | `/api/v1/admin/students/{student}` | `Admin\StudentController@show` |
+| GET / HEAD | `/api/v1/admin/users` | `Admin\UserController@index` |
 | POST | `/api/v1/admin/users` | `Admin\UserController@store` |
-| GET | `/api/v1/admin/users/{user}` | `Admin\UserController@show` |
+| GET / HEAD | `/api/v1/admin/users/{user}` | `Admin\UserController@show` |
 | PUT / PATCH | `/api/v1/admin/users/{user}` | `Admin\UserController@update` |
 | DELETE | `/api/v1/admin/users/{user}` | `Admin\UserController@destroy` |
 | POST | `/api/v1/admin/users/{user}/credentials` | `CredentialsController@resend` |
 | PATCH | `/api/v1/admin/users/{user}/status` | `Admin\UserController@updateStatus` |
-
-### Coordinación
-
-| Método | Ruta | Controlador |
-| --- | --- | --- |
-| GET | `/api/v1/coordinator/catalogo` | `Coordinator\CatalogController` |
+| POST | `/api/v1/change-password` | `PasswordController@change` |
+| GET / HEAD | `/api/v1/coordinator/catalogo` | `Coordinator\CatalogController` |
 | PUT | `/api/v1/coordinator/comparisons/{comparacion}` | `Coordinator\ComparisonController@update` |
 | DELETE | `/api/v1/coordinator/comparisons/{comparacion}` | `Coordinator\ComparisonController@destroy` |
-| GET | `/api/v1/coordinator/curricula` | `Coordinator\CurriculumController@index` |
+| GET / HEAD | `/api/v1/coordinator/curricula` | `Coordinator\CurriculumController@index` |
 | POST | `/api/v1/coordinator/curricula` | `Coordinator\CurriculumController@store` |
-| GET | `/api/v1/coordinator/curricula/{malla}` | `Coordinator\CurriculumController@show` |
+| GET / HEAD | `/api/v1/coordinator/curricula/subjects-template` | `Coordinator\SubjectImportController@template` |
+| GET / HEAD | `/api/v1/coordinator/curricula/{malla}` | `Coordinator\CurriculumController@show` |
 | PUT / PATCH | `/api/v1/coordinator/curricula/{malla}` | `Coordinator\CurriculumController@update` |
 | PATCH | `/api/v1/coordinator/curricula/{malla}/status` | `Coordinator\CurriculumController@updateStatus` |
-| GET | `/api/v1/coordinator/curricula/{malla}/subjects` | `Coordinator\SubjectController@index` |
+| GET / HEAD | `/api/v1/coordinator/curricula/{malla}/subjects` | `Coordinator\SubjectController@index` |
 | POST | `/api/v1/coordinator/curricula/{malla}/subjects` | `Coordinator\SubjectController@store` |
-| GET | `/api/v1/coordinator/documents/{documento}` | `Coordinator\DocumentController@show` |
-| GET | `/api/v1/coordinator/documents/{documento}/download` | `Coordinator\DocumentController@download` |
+| POST | `/api/v1/coordinator/curricula/{malla}/subjects/import` | `Coordinator\SubjectImportController@store` |
+| GET / HEAD | `/api/v1/coordinator/documents/{documento}` | `Coordinator\DocumentController@show` |
+| GET / HEAD | `/api/v1/coordinator/documents/{documento}/download` | `Coordinator\DocumentController@download` |
 | PATCH | `/api/v1/coordinator/documents/{documento}/review` | `Coordinator\DocumentController@review` |
 | POST | `/api/v1/coordinator/documents/{documento}/verification` | `Coordinator\DocumentController@verify` |
-| GET | `/api/v1/coordinator/reports/solicitudes` | `Coordinator\ReportController@solicitudes` |
-| GET | `/api/v1/coordinator/requirements` | `Coordinator\RequirementController@index` |
+| GET / HEAD | `/api/v1/coordinator/reports/solicitudes` | `Coordinator\ReportController@solicitudes` |
+| GET / HEAD | `/api/v1/coordinator/requirements` | `Coordinator\RequirementController@index` |
 | POST | `/api/v1/coordinator/requirements` | `Coordinator\RequirementController@store` |
 | PUT | `/api/v1/coordinator/requirements/{requirement}` | `Coordinator\RequirementController@update` |
 | DELETE | `/api/v1/coordinator/requirements/{requirement}` | `Coordinator\RequirementController@destroy` |
-| GET | `/api/v1/coordinator/solicitudes` | `Coordinator\SolicitudController@index` |
-| GET | `/api/v1/coordinator/solicitudes/{solicitud}` | `Coordinator\SolicitudController@show` |
+| GET / HEAD | `/api/v1/coordinator/solicitudes` | `Coordinator\SolicitudController@index` |
+| GET / HEAD | `/api/v1/coordinator/solicitudes/{solicitud}` | `Coordinator\SolicitudController@show` |
 | POST | `/api/v1/coordinator/solicitudes/{solicitud}/compare-curricula` | `Coordinator\ComparisonController@finalize` |
-| GET | `/api/v1/coordinator/solicitudes/{solicitud}/comparisons` | `Coordinator\ComparisonController@index` |
+| GET / HEAD | `/api/v1/coordinator/solicitudes/{solicitud}/comparisons` | `Coordinator\ComparisonController@index` |
 | POST | `/api/v1/coordinator/solicitudes/{solicitud}/comparisons` | `Coordinator\ComparisonController@store` |
-| GET | `/api/v1/coordinator/solicitudes/{solicitud}/documents` | `Coordinator\DocumentController@index` |
+| GET / HEAD | `/api/v1/coordinator/solicitudes/{solicitud}/documents` | `Coordinator\DocumentController@index` |
 | POST | `/api/v1/coordinator/solicitudes/{solicitud}/documents/validate` | `Coordinator\DocumentController@validateMany` |
 | POST | `/api/v1/coordinator/solicitudes/{solicitud}/resolution` | `Coordinator\ResolutionController@store` |
-| GET | `/api/v1/coordinator/solicitudes/{solicitud}/resolution/download` | `Coordinator\ResolutionController@download` |
-| GET | `/api/v1/coordinator/solicitudes/{solicitud}/result` | `Coordinator\AnalysisResultController@show` |
+| GET / HEAD | `/api/v1/coordinator/solicitudes/{solicitud}/resolution/download` | `Coordinator\ResolutionController@download` |
+| GET / HEAD | `/api/v1/coordinator/solicitudes/{solicitud}/result` | `Coordinator\AnalysisResultController@show` |
 | POST | `/api/v1/coordinator/solicitudes/{solicitud}/result` | `Coordinator\AnalysisResultController@store` |
 | POST | `/api/v1/coordinator/solicitudes/{solicitud}/state` | `Coordinator\SolicitudStateController@store` |
 | POST | `/api/v1/coordinator/solicitudes/{solicitud}/technical-report` | `Coordinator\TechnicalReportController@store` |
-| GET | `/api/v1/coordinator/solicitudes/{solicitud}/technical-report` | `Coordinator\TechnicalReportController@download` |
+| GET / HEAD | `/api/v1/coordinator/solicitudes/{solicitud}/technical-report` | `Coordinator\TechnicalReportController@download` |
 | POST | `/api/v1/coordinator/students` | `Coordinator\StudentController@store` |
-| GET | `/api/v1/coordinator/students` | `Coordinator\StudentController@index` |
+| GET / HEAD | `/api/v1/coordinator/students` | `Coordinator\StudentController@index` |
 | POST | `/api/v1/coordinator/students/validate` | `Coordinator\StudentController@validateIdentity` |
 | PUT | `/api/v1/coordinator/students/{student}` | `Coordinator\StudentController@update` |
 | DELETE | `/api/v1/coordinator/students/{student}` | `Coordinator\StudentController@destroy` |
-| GET | `/api/v1/coordinator/students/{student}` | `Coordinator\StudentController@show` |
+| GET / HEAD | `/api/v1/coordinator/students/{student}` | `Coordinator\StudentController@show` |
 | POST | `/api/v1/coordinator/students/{student}/credentials` | `CredentialsController@resendStudent` |
 | POST | `/api/v1/coordinator/students/{student}/solicitudes` | `Coordinator\StudentController@newSolicitud` |
 | PATCH | `/api/v1/coordinator/students/{student}/status` | `Coordinator\StudentController@status` |
 | POST | `/api/v1/coordinator/students/{student}/validate` | `Coordinator\StudentController@validateIdentity` |
-| GET | `/api/v1/coordinator/subjects/{asignatura}` | `Coordinator\SubjectController@show` |
+| GET / HEAD | `/api/v1/coordinator/subjects/{asignatura}` | `Coordinator\SubjectController@show` |
 | PUT / PATCH | `/api/v1/coordinator/subjects/{asignatura}` | `Coordinator\SubjectController@update` |
-| GET | `/api/v1/coordinator/subjects/{asignatura}/syllabus-topics` | `Coordinator\SyllabusTopicController@index` |
+| GET / HEAD | `/api/v1/coordinator/subjects/{asignatura}/syllabus-topics` | `Coordinator\SyllabusTopicController@index` |
 | POST | `/api/v1/coordinator/subjects/{asignatura}/syllabus-topics` | `Coordinator\SyllabusTopicController@store` |
 | PUT | `/api/v1/coordinator/syllabus-topics/{tema}` | `Coordinator\SyllabusTopicController@update` |
-
-### Estudiante
-
-| Método | Ruta | Controlador |
-| --- | --- | --- |
-| GET | `/api/v1/student/antecedentes` | `Student\AcademicBackgroundController@index` |
+| POST | `/api/v1/forgot-password` | `PasswordController@forgot` |
+| GET / HEAD | `/api/v1/health` | `Closure` |
+| POST | `/api/v1/login` | `AuthController@login` |
+| POST | `/api/v1/logout` | `AuthController@logout` |
+| GET / HEAD | `/api/v1/me` | `AuthController@me` |
+| POST | `/api/v1/register` | `AuthController@register` |
+| POST | `/api/v1/reset-password` | `PasswordController@reset` |
+| GET / HEAD | `/api/v1/roles` | `AuthController@roles` |
+| GET / HEAD | `/api/v1/secretary/catalog` | `Secretary\WorkflowController@catalog` |
+| GET / HEAD | `/api/v1/secretary/solicitudes` | `Secretary\WorkflowController@index` |
+| POST | `/api/v1/secretary/solicitudes` | `Secretary\WorkflowController@store` |
+| GET / HEAD | `/api/v1/secretary/solicitudes/{solicitud}` | `Secretary\WorkflowController@show` |
+| POST | `/api/v1/secretary/solicitudes/{solicitud}/close` | `Secretary\WorkflowController@close` |
+| POST | `/api/v1/secretary/solicitudes/{solicitud}/documents/receive-all` | `Secretary\WorkflowController@receiveAll` |
+| POST | `/api/v1/secretary/solicitudes/{solicitud}/documents/{document}/receive` | `Secretary\WorkflowController@receive` |
+| GET / HEAD | `/api/v1/secretary/solicitudes/{solicitud}/files/{kind}` | `Secretary\WorkflowController@download` |
+| POST | `/api/v1/secretary/solicitudes/{solicitud}/remit` | `Secretary\WorkflowController@remit` |
+| POST | `/api/v1/secretary/solicitudes/{solicitud}/resolution` | `Secretary\WorkflowController@resolution` |
+| GET / HEAD | `/api/v1/secretary/students` | `Secretary\WorkflowController@students` |
+| POST | `/api/v1/secretary/students/{registro}/credentials` | `Secretary\WorkflowController@credentials` |
+| GET / HEAD | `/api/v1/student/antecedentes` | `Student\AcademicBackgroundController@index` |
 | POST | `/api/v1/student/antecedentes` | `Student\AcademicBackgroundController@store` |
-| GET | `/api/v1/student/antecedentes/{antecedente}` | `Student\AcademicBackgroundController@show` |
+| GET / HEAD | `/api/v1/student/antecedentes/{antecedente}` | `Student\AcademicBackgroundController@show` |
 | PATCH | `/api/v1/student/antecedentes/{antecedente}` | `Student\AcademicBackgroundController@update` |
-| GET | `/api/v1/student/catalogo` | `Student\CatalogController` |
-| GET | `/api/v1/student/notificaciones` | `Student\NotificationController@index` |
+| GET / HEAD | `/api/v1/student/catalogo` | `Student\CatalogController` |
+| GET / HEAD | `/api/v1/student/notificaciones` | `Student\NotificationController@index` |
 | PATCH | `/api/v1/student/notificaciones/{notificacion}/leer` | `Student\NotificationController@update` |
-| GET | `/api/v1/student/profile` | `Student\ProfileController@show` |
+| GET / HEAD | `/api/v1/student/profile` | `Student\ProfileController@show` |
 | PATCH | `/api/v1/student/profile` | `Student\ProfileController@update` |
-| GET | `/api/v1/student/solicitudes` | `Student\SolicitudController@index` |
+| GET / HEAD | `/api/v1/student/solicitudes` | `Student\SolicitudController@index` |
 | POST | `/api/v1/student/solicitudes` | `Student\SolicitudController@store` |
-| GET | `/api/v1/student/solicitudes/{solicitud}` | `Student\SolicitudController@show` |
+| GET / HEAD | `/api/v1/student/solicitudes/{solicitud}` | `Student\SolicitudController@show` |
 | PATCH | `/api/v1/student/solicitudes/{solicitud}` | `Student\SolicitudController@update` |
-| GET | `/api/v1/student/solicitudes/{solicitud}/documentos/{documento}/download` | `Student\DocumentController@download` |
+| GET / HEAD | `/api/v1/student/solicitudes/{solicitud}/documentos/{documento}/download` | `Student\DocumentController@download` |
 | POST | `/api/v1/student/solicitudes/{solicitud}/enviar` | `Student\SolicitudController@submit` |
-| GET | `/api/v1/student/solicitudes/{solicitud}/informe/download` | `Student\ResolutionController@report` |
-| GET | `/api/v1/student/solicitudes/{solicitud}/resolucion/download` | `Student\ResolutionController@download` |
+| GET / HEAD | `/api/v1/student/solicitudes/{solicitud}/informe/download` | `Student\ResolutionController@report` |
+| GET / HEAD | `/api/v1/student/solicitudes/{solicitud}/resolucion/download` | `Student\ResolutionController@download` |

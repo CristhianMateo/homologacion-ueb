@@ -77,6 +77,9 @@ class AcademicReportPdf
         $this->paragraph('Base normativa y resolución institucional aplicable: pendiente de configuración.', 9);
         if ($rows !== [] && (! $recognition || $recognized !== [] || $solicitud->comparacionesAsignaturas->isNotEmpty())) {
             $this->section('Cuadro comparativo de asignaturas');
+            $this->paragraph('Origen: '.$institution.' / '.$originCareer, 10);
+            $this->paragraph('Destino: Universidad Estatal de Bolívar / '.$career, 10);
+            $this->y -= 6;
             $tableRows = array_map(fn ($row, $index) => [
                 (string) ($index + 1), $row['origen'], (string) $row['creditos_origen'], 'N/R',
                 $row['ciclo'], $row['destino'], (string) $row['creditos_destino'], 'N/R', number_format((float) $row['coincidencia'], 2, ',', '.').'%',
@@ -85,6 +88,7 @@ class AcademicReportPdf
             $this->paragraph('N/R: calificación no registrada en el expediente.', 9);
         }
         $this->section('Conclusiones y recomendaciones');
+        $this->paragraph('De acuerdo con el análisis de contenidos y créditos registrado por la coordinación, se detallan a continuación las equivalencias válidas y el alcance del estudio. El resultado corresponde a la malla de destino seleccionada para este expediente.');
         $this->paragraph('Créditos reconocidos: '.$result->total_creditos_reconocidos);
         if ($result->total_creditos_destino !== null) {
             $this->paragraph('Créditos de la malla de destino: '.$result->total_creditos_destino.'. Cobertura: '.number_format((float) $result->porcentaje_cobertura, 2, ',', '.').'%.');
@@ -129,9 +133,10 @@ class AcademicReportPdf
             ['Coordinador/a de la carrera de '.$career, 10],
             ['Adjunto: expediente y análisis académico registrados en el sistema.', 9],
         ];
-        $signatureHeight = 35 + array_sum(array_map(fn ($line) => 15 * count($this->wrap($line[0], 507, $line[1])), $signature));
+        $signatureHeight = 65 + array_sum(array_map(fn ($line) => 15 * count($this->wrap($line[0], 507, $line[1])), $signature));
         $this->ensureSpace($signatureHeight);
         $this->y -= 10;
+        $this->paragraph('Particular que comunico para los trámites correspondientes.');
         $this->paragraph('Atentamente,');
         $this->y -= 10;
         foreach ($signature as [$text, $size]) {
@@ -148,8 +153,8 @@ class AcademicReportPdf
             $this->pages[] = $this->content;
         }
         $this->content = '';
-        $this->text(44, 792, 'UNIVERSIDAD ESTATAL DE BOLÍVAR', 13, true);
-        $this->text(44, 774, $this->reportTitle, 9, true);
+        $this->text(44, 798, 'UNIVERSIDAD ESTATAL DE BOLÍVAR', 14, true);
+        $this->text(44, 778, $this->reportTitle, 11, true);
         $this->line(44, 763, 551, 763);
         $this->y = 744;
     }
@@ -221,7 +226,7 @@ class AcademicReportPdf
         $this->y -= 7;
     }
 
-    private function paragraph(string $text, float $size = 10): void
+    private function paragraph(string $text, float $size = 11): void
     {
         foreach ($this->wrap($text, 507, $size) as $line) {
             $this->ensureSpace(15);
@@ -261,7 +266,7 @@ class AcademicReportPdf
         return $lines;
     }
 
-    /** Anchuras conservadoras de Helvetica para respetar los márgenes también con mayúsculas. */
+    /** Anchuras conservadoras para la tipografía del informe para respetar los márgenes también con mayúsculas. */
     private function textWidth(string $text, float $size): float
     {
         $units = 0;
@@ -277,7 +282,7 @@ class AcademicReportPdf
         return $units * $size / 1000;
     }
 
-    private function text(float $x, float $y, string $text, float $size, bool $bold = false, string $color = '0.09 0.16 0.25'): void
+    private function text(float $x, float $y, string $text, float $size, bool $bold = false, string $color = '0.08 0.08 0.08'): void
     {
         $encoded = mb_convert_encoding($text, 'Windows-1252', 'UTF-8');
         $escaped = str_replace(['\\', '(', ')', "\r", "\n"], ['\\\\', '\\(', '\\)', ' ', ' '], $encoded);
@@ -302,8 +307,8 @@ class AcademicReportPdf
         $objects = [
             '<< /Type /Catalog /Pages 2 0 R >>',
             '<< /Type /Pages /Kids ['.implode(' ', $kids).'] /Count '.$count.' >>',
-            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
-            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+            '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>',
+            '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>',
         ];
         foreach ($this->pages as $index => $page) {
             $this->content = $page;

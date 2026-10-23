@@ -46,3 +46,9 @@ El botón de seguimiento usa `FRONTEND_URL/#/solicitudes/{id}`. La recuperación
 5. Ante fallos, revisa el worker, `php artisan queue:failed` y los logs. No reenvíes ni reintentes todos los trabajos sin identificar los afectados.
 
 Nunca incluyas credenciales SMTP, tokens de recuperación ni contraseñas reales en documentación, capturas públicas o commits.
+
+## Padrón y entrega administrativa
+
+Importar un padrón no crea cuentas ni correos. Al iniciar Secretaría una solicitud, si se crea una cuenta nueva, se intenta enviar su contraseña temporal después de confirmar la transacción; reutilizar una cuenta no cambia su contraseña. Las cuentas con correo `.test` sirven para pruebas locales, no para verificar entrega real.
+
+Los nuevos estados de recepción, pendiente de entrega y cierre pueden producir notificaciones de seguimiento. Registrar medio `correo` en el cierre solo deja constancia de una entrega externa ya realizada; no envía el PDF adjunto. El funcionamiento real de SMTP, worker y enlaces debe comprobarse en el servidor después del despliegue.

@@ -44,7 +44,7 @@ class TechnicalReportTest extends CoordinatorWorkflowTestCase
         $this->assertStringContainsString('FIN-OBSERVACION', $pdf);
         $this->assertStringContainsString(mb_convert_encoding('Créditos reconocidos: 4', 'Windows-1252', 'UTF-8'), $pdf);
         $this->assertStringContainsString(mb_convert_encoding('Página '.$pageCount[1].' de '.$pageCount[1], 'Windows-1252', 'UTF-8'), $pdf);
-        $this->assertStringContainsString('/BaseFont /Helvetica-Bold', $pdf);
+        $this->assertStringContainsString('/BaseFont /Times-Bold', $pdf);
         $this->assertStringContainsString('/MediaBox [0 0 595 842]', $pdf);
         $this->assertSame(90, substr_count($pdf, 'Contenido completo'));
         $this->assertSame(30, substr_count($pdf, 'explicacion'));

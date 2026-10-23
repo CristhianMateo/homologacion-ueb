@@ -1,13 +1,15 @@
 'use client'
 
-import { ReactNode, useEffect, useState } from 'react'
+import { ReactNode, useEffect, useRef, useState } from 'react'
 import { Bell, BookOpen, ClipboardCheck, GraduationCap, LayoutDashboard, LogOut, Menu, UserRound, Users, X } from 'lucide-react'
 import { ApiUser, studentApi, UserRole } from '@/lib/api'
 import { firstName, greeting, initials, todayLabel } from '@/lib/format'
 import { href } from '@/lib/router'
 import { BrandMark } from './brand'
+import { ActionFeedback } from './ui'
 
 export const roleLabels: Record<UserRole, string> = {
+  secretaria: 'Secretaría',
   estudiante: 'Estudiante',
   administrador: 'Administrador',
   coordinador: 'Coordinador académico',
@@ -16,6 +18,7 @@ export const roleLabels: Record<UserRole, string> = {
 type NavItem = { path: string; label: string; icon: typeof LayoutDashboard }
 
 const navByRole: Record<UserRole, NavItem[]> = {
+  secretaria: [{ path: '', label: 'Inicio', icon: LayoutDashboard }, { path: 'estudiantes', label: 'Buscar estudiante', icon: GraduationCap }, { path: 'solicitudes', label: 'Expedientes y seguimiento', icon: ClipboardCheck }],
   estudiante: [
     { path: '', label: 'Panel principal', icon: LayoutDashboard },
     { path: 'solicitudes', label: 'Mis solicitudes', icon: ClipboardCheck },
@@ -31,6 +34,7 @@ const navByRole: Record<UserRole, NavItem[]> = {
   administrador: [
     { path: '', label: 'Panel principal', icon: LayoutDashboard },
     { path: 'usuarios', label: 'Usuarios', icon: Users },
+    { path: 'importar-estudiantes', label: 'Carga de estudiantes', icon: GraduationCap },
     { path: 'requisitos', label: 'Requisitos por carrera', icon: ClipboardCheck },
     { path: 'catalogos', label: 'Facultades y carreras', icon: BookOpen },
     { path: 'estudiantes', label: 'Estudiantes', icon: GraduationCap },
@@ -39,6 +43,16 @@ const navByRole: Record<UserRole, NavItem[]> = {
 
 export function AppShell({ user, role, section, onLogout, children }: { user: ApiUser; role: UserRole; section: string; onLogout: () => void; children: ReactNode }) {
   const RoleIcon = role === 'administrador' ? Users : role === 'coordinador' ? GraduationCap : UserRound
+  const headerRef = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const header = headerRef.current
+    if (!header) return
+    const update = () => document.documentElement.style.setProperty('--app-header-height', `${header.getBoundingClientRect().height}px`)
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(header)
+    return () => { observer.disconnect(); document.documentElement.style.removeProperty('--app-header-height') }
+  }, [])
   const [menuOpen, setMenuOpen] = useState(false)
   const [unread, setUnread] = useState(0)
 
@@ -68,7 +82,7 @@ export function AppShell({ user, role, section, onLogout, children }: { user: Ap
   }, [role, section])
 
   return (
-    <main className="dashboard-shell">
+    <main className="dashboard-shell"><ActionFeedback/>
       <aside id="workspace-menu" className={menuOpen ? 'sidebar open' : 'sidebar'} aria-label="Menú de la cuenta">
         <div className="sidebar-brand"><BrandMark /><button className="mobile-close" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú"><X size={20} /></button></div>
         <div className="workspace-label">ESPACIO DE TRABAJO</div>
@@ -86,7 +100,7 @@ export function AppShell({ user, role, section, onLogout, children }: { user: Ap
       </aside>
       {menuOpen && <button className="sidebar-backdrop" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú" />}
       <section className="dashboard-main">
-        <header className="dashboard-header">
+        <header ref={headerRef} className="dashboard-header">
           <div className="header-title"><button className="menu-button" aria-expanded={menuOpen} aria-controls="workspace-menu" onClick={() => setMenuOpen(true)} aria-label="Abrir menú"><Menu size={21} /></button><div><p>{todayLabel()}</p><h1>{greeting()}, {firstName(user.nombres_completos)} <span>✦</span></h1></div></div>
           <div className="header-actions">
             <span className={`role-chip role-${role}`}><RoleIcon size={14} aria-hidden="true" />{roleLabels[role]}</span>

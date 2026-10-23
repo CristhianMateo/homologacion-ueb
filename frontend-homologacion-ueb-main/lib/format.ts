@@ -11,6 +11,9 @@ export const estadoLabels: Record<string, string> = {
   listo: 'Finalizado',
   revisado: 'Revisado',
   terminado: 'Terminado',
+  en_recepcion: 'Recepción en Secretaría',
+  pendiente_entrega: 'Pendiente de entrega del resultado',
+  cerrado: 'Cerrado administrativamente',
   rechazado: 'Rechazado',
 }
 
@@ -40,7 +43,7 @@ export function estadoLabel(estado?: string | null) {
 }
 
 export function estadoClass(estado?: string | null) {
-  if (estado === 'aprobado' || estado === 'listo' || estado === 'terminado' || estado === 'revisado') return 'approved'
+  if (estado === 'aprobado' || estado === 'listo' || estado === 'terminado' || estado === 'cerrado' || estado === 'revisado') return 'approved'
   if (estado === 'pendiente' || estado === 'en_revision' || estado === 'presentado') return 'received'
   if (estado === 'rechazado') return 'rejected'
   return ''

@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\Admin\RequirementTemplateController;
 use App\Http\Controllers\Api\Admin\ResolutionController;
 use App\Http\Controllers\Api\Admin\SolicitudController;
 use App\Http\Controllers\Api\Admin\StudentController;
+use App\Http\Controllers\Api\Admin\StudentImportController;
 use App\Http\Controllers\Api\Admin\UserController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Coordinator\AnalysisResultController as CoordinatorAnalysisResultController;
@@ -23,10 +24,12 @@ use App\Http\Controllers\Api\Coordinator\SolicitudController as CoordinatorSolic
 use App\Http\Controllers\Api\Coordinator\SolicitudStateController as CoordinatorSolicitudStateController;
 use App\Http\Controllers\Api\Coordinator\StudentController as CoordinatorStudentController;
 use App\Http\Controllers\Api\Coordinator\SubjectController as CoordinatorSubjectController;
+use App\Http\Controllers\Api\Coordinator\SubjectImportController;
 use App\Http\Controllers\Api\Coordinator\SyllabusTopicController as CoordinatorSyllabusTopicController;
 use App\Http\Controllers\Api\Coordinator\TechnicalReportController as CoordinatorTechnicalReportController;
 use App\Http\Controllers\Api\CredentialsController;
 use App\Http\Controllers\Api\PasswordController;
+use App\Http\Controllers\Api\Secretary\WorkflowController;
 use App\Http\Controllers\Api\Student\AcademicBackgroundController;
 use App\Http\Controllers\Api\Student\CatalogController;
 use App\Http\Controllers\Api\Student\DocumentController;
@@ -81,6 +84,12 @@ Route::prefix('v1')->group(function (): void {
         });
 
         Route::prefix('admin')->name('admin.')->middleware('role:administrador')->group(function (): void {
+            Route::get('/student-register/template', [StudentImportController::class, 'template']);
+            Route::get('/student-register', [StudentImportController::class, 'index']);
+            Route::post('/student-imports/preview', [StudentImportController::class, 'preview'])->middleware('throttle:10,1');
+            Route::post('/student-imports/{import}/confirm', [StudentImportController::class, 'confirm'])->whereNumber('import')->middleware('throttle:10,1');
+            Route::get('/student-imports/{import}/errors', [StudentImportController::class, 'errors'])->whereNumber('import');
+
             Route::get('/requirement-templates', [RequirementTemplateController::class, 'index']);
             Route::post('/requirement-templates', [RequirementTemplateController::class, 'store']);
             Route::put('/requirement-templates/{template}', [RequirementTemplateController::class, 'update'])->whereNumber('template');
@@ -116,6 +125,22 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/dashboard', DashboardController::class)->name('dashboard');
         });
 
+        Route::prefix('secretary')->middleware('role:secretaria')->group(function (): void {
+            $controller = WorkflowController::class;
+            Route::get('/catalog', [$controller, 'catalog']);
+            Route::get('/students', [$controller, 'students']);
+            Route::post('/students/{registro}/credentials', [$controller, 'credentials'])->whereNumber('registro')->middleware('throttle:5,1');
+            Route::get('/solicitudes', [$controller, 'index']);
+            Route::post('/solicitudes', [$controller, 'store'])->middleware('throttle:20,1');
+            Route::get('/solicitudes/{solicitud}', [$controller, 'show'])->whereNumber('solicitud');
+            Route::post('/solicitudes/{solicitud}/documents/receive-all', [$controller, 'receiveAll'])->whereNumber('solicitud');
+            Route::post('/solicitudes/{solicitud}/documents/{document}/receive', [$controller, 'receive'])->whereNumber(['solicitud', 'document']);
+            Route::post('/solicitudes/{solicitud}/remit', [$controller, 'remit'])->whereNumber('solicitud');
+            Route::post('/solicitudes/{solicitud}/close', [$controller, 'close'])->whereNumber('solicitud');
+            Route::post('/solicitudes/{solicitud}/resolution', [$controller, 'resolution'])->whereNumber('solicitud');
+            Route::get('/solicitudes/{solicitud}/files/{kind}', [$controller, 'download'])->whereNumber('solicitud')->name('secretary.files.download');
+        });
+
         Route::prefix('coordinator')->name('coordinator.')->middleware('role:coordinador')->group(function (): void {
             Route::get('/catalogo', CoordinatorCatalogController::class)->name('catalogo');
             Route::get('/requirements', [CoordinatorRequirementController::class, 'index'])->name('requirements.index');
@@ -142,6 +167,8 @@ Route::prefix('v1')->group(function (): void {
             Route::patch('/documents/{documento}/review', [CoordinatorDocumentController::class, 'review'])->whereNumber('documento')->name('documents.review');
             Route::post('/documents/{documento}/verification', [CoordinatorDocumentController::class, 'verify'])->whereNumber('documento')->name('documents.verification');
 
+            Route::get('/curricula/subjects-template', [SubjectImportController::class, 'template']);
+            Route::post('/curricula/{malla}/subjects/import', [SubjectImportController::class, 'store'])->whereNumber('malla')->middleware('throttle:10,1');
             Route::get('/curricula', [CoordinatorCurriculumController::class, 'index'])->name('curricula.index');
             Route::post('/curricula', [CoordinatorCurriculumController::class, 'store'])->name('curricula.store');
             Route::get('/curricula/{malla}', [CoordinatorCurriculumController::class, 'show'])->whereNumber('malla')->name('curricula.show');

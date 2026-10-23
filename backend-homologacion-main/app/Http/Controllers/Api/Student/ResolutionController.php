@@ -13,7 +13,7 @@ class ResolutionController extends Controller
     public function report(Request $request, int $solicitud, StudentSolicitudService $service): StreamedResponse
     {
         $record = $service->owned($request->user(), $solicitud);
-        abort_unless(in_array($service->state($record), ['terminado', 'listo'], true), 409, 'El informe estará disponible cuando el proceso esté finalizado.');
+        abort_unless(in_array($service->state($record), ['terminado', 'listo', 'cerrado'], true), 409, 'El informe estará disponible cuando el proceso esté finalizado.');
         $path = $record->resultado?->ruta_informe_tecnico;
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
@@ -25,7 +25,7 @@ class ResolutionController extends Controller
     public function download(Request $request, int $solicitud, StudentSolicitudService $service): StreamedResponse
     {
         $record = $service->owned($request->user(), $solicitud);
-        abort_unless($service->state($record) === 'listo', 409, 'La resolución todavía no está disponible para descarga.');
+        abort_unless(in_array($service->state($record), ['listo', 'cerrado'], true), 409, 'La resolución todavía no está disponible para descarga.');
         $resolution = $record->resolucion;
         abort_unless($resolution && Storage::disk('local')->exists($resolution->ruta_archivo), 404);
 

@@ -59,6 +59,11 @@ class StoreAdminUserRequest extends FormRequest
                 return;
             }
             $user = $this->route('user');
+            $secretary = $this->has('rol_id') ? Role::query()->whereKey($this->input('rol_id'))->where('nombre', 'secretaria')->exists() : ($user?->hasRole('secretaria') ?? false);
+            if ($secretary && (! $user || ! $user->hasRole('secretaria')) && count($this->input('carrera_ids', [])) === 0) {
+                $validator->errors()->add('carrera_ids', 'Asigne al menos una carrera a Secretaría.');
+            }
+
             $coordinator = $this->has('rol_id')
                 ? Role::query()->whereKey($this->input('rol_id'))->where('nombre', 'coordinador')->exists()
                 : ($user?->hasRole('coordinador') ?? false);

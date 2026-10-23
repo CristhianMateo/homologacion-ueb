@@ -28,10 +28,20 @@ Los resultados y créditos se calculan en el servidor. Para reconocimiento sin c
 
 Las descargas requieren Bearer y devuelven binarios; usa una petición autenticada y un Blob. No conviertas las rutas internas de almacenamiento en enlaces públicos.
 
-Para el estudiante, exige estado `terminado` o `listo` y `resultado.informe_download_url` no nulo antes de mostrar descarga. El endpoint también exige finalización. La resolución institucional externa solo aparece en `listo` cuando existe.
+Para el estudiante, exige estado `terminado`, `listo` o `cerrado` y `resultado.informe_download_url` no nulo antes de mostrar descarga. El endpoint también exige finalización. La resolución institucional externa aparece en `listo` o `cerrado` cuando existe.
 
 El correo de seguimiento apunta a `FRONTEND_URL/#/solicitudes/{id}`. Conserva ese destino al iniciar sesión como estudiante. La recuperación apunta a `/restablecer-contrasena` con sus parámetros; después requiere login nuevo.
 
 Los PDF emitidos conservan su archivo. Descargar un expediente antiguo no lo convierte al formato nuevo.
 
 Consulta [API](api.md) y [OpenAPI](openapi.json) para los cuerpos y rutas. Consulta el [flujo académico](flujo-academico-automatico.md) para las decisiones de negocio.
+
+## Secretaría y cargas masivas
+
+Distingue el rol `secretaria` y sus carreras de la coordinación. Su menú permite buscar estudiantes, iniciar trámites y consultar expedientes. Los alcances se verifican en la API y los expedientes anteriores sin Secretaría no se muestran como propios de este módulo.
+
+El administrador importa estudiantes: `/admin/student-imports/preview` recibe `archivo` y `carrera_id`, y devuelve `data.id` y filas; confirmar usa `/admin/student-imports/{id}/confirm`. Estos listados usan paginación nativa con `current_page`, `last_page` y `total` al mismo nivel de `data`, a diferencia de los Resources con `meta`. El padrón no equivale a cuentas activas.
+
+El coordinador importa materias mediante `/coordinator/curricula/{id}/subjects/import`, multipart con `archivo` y `confirmar=0` para vista previa o `1` para guardar. Confirmar reenvía el archivo y lo revalida. Ambas cargas admiten CSV UTF-8, máximo 1000 filas/2 MB; no admiten XLSX. Estudiantes permite importar filas válidas de un archivo mixto; asignaturas exige corregir todos los errores antes de guardar el archivo.
+
+Las barras de pasos permanecen bajo el encabezado y se compactan en móvil. La recepción masiva de Secretaría y la validación masiva del coordinador piden confirmación, conservando la diferencia entre recibir y aprobar. El análisis usa tres pasos; el cierre administrativo presenta un resumen antes de confirmar. Los selectores CSV son verdes y los otros documentos usan azul.

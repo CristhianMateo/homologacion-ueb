@@ -42,13 +42,17 @@ class HomologacionDomainTest extends TestCase
         $this->assertSame(2, TipoTramite::query()->count());
         $this->assertSame(3, TipoProceso::query()->count());
         $this->assertSame(4, EstadoDocumento::query()->count());
-        $this->assertSame(10, EstadoSolicitud::query()->count());
+        $this->assertSame(13, EstadoSolicitud::query()->count());
         $this->assertDatabaseHas('estados_solicitud', ['nombre' => 'revisado']);
         $this->assertDatabaseHas('estados_solicitud', ['nombre' => 'terminado']);
         $this->assertSame(3, TramiteProceso::query()->count());
         $this->assertDatabaseHas('roles', ['nombre' => 'administrador']);
         $this->assertDatabaseHas('roles', ['nombre' => 'coordinador']);
         $this->assertDatabaseHas('roles', ['nombre' => 'estudiante']);
+        $this->assertDatabaseHas('roles', ['nombre' => 'secretaria']);
+        foreach (['en_recepcion', 'pendiente_entrega', 'cerrado'] as $state) {
+            $this->assertDatabaseHas('estados_solicitud', ['nombre' => $state]);
+        }
     }
 
     public function test_initial_administrator_is_created_with_required_profile_and_role(): void

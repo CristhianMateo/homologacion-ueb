@@ -34,6 +34,9 @@ flowchart LR
 | Login y sesión | `app/Http/Controllers/Api/AuthController.php` |
 | Contraseñas | `app/Http/Controllers/Api/PasswordController.php` |
 | Usuarios e integridad histórica | `app/Services/UserService.php`, `app/Models/User.php` |
+| Padrón e importación CSV de estudiantes | `app/Services/StudentImportService.php`, `Admin/StudentImportController.php` |
+| Inicio, recepción y cierre por Secretaría | `app/Services/SecretaryService.php`, `Secretary/WorkflowController.php` |
+| Importación CSV de asignaturas | `Coordinator/SubjectImportController.php` |
 | Registro de estudiantes | `app/Services/CoordinatorStudentService.php` |
 | Solicitud y checklist inicial | `app/Services/StudentSolicitudService.php` |
 | Alcance de coordinación | `app/Services/CoordinatorAccessService.php` |
@@ -50,9 +53,9 @@ flowchart LR
 
 ## Seguridad e integridad
 
-Los roles oficiales son `administrador`, `coordinador` y `estudiante`, almacenados en `roles.nombre` y `user_has_rol`. Las tablas auxiliares de Spatie no constituyen otra fuente de autorización.
+Los roles oficiales son `administrador`, `secretaria`, `coordinador` y `estudiante`, almacenados en `roles.nombre` y `user_has_rol`. Las tablas auxiliares de Spatie no constituyen otra fuente de autorización.
 
-Las solicitudes del coordinador se limitan a `solicitudes.coordinador_id`; compartir una carrera no permite consultar expedientes ajenos. El estudiante solo consulta sus propios expedientes. Un recurso ajeno responde 404. Los requisitos y las mallas institucionales siguen el alcance de las carreras asignadas.
+Las solicitudes del coordinador se limitan a `solicitudes.coordinador_id`; compartir una carrera no permite consultar expedientes ajenos. Secretaría consulta el padrón y los expedientes iniciados por Secretaría de sus carreras activas asignadas; no tiene permisos de validación académica. El estudiante solo consulta sus propios expedientes. Un recurso ajeno responde 404. Los requisitos y las mallas institucionales siguen el alcance de las carreras asignadas.
 
 Las transacciones y bloqueos de filas coordinan validación documental, resultados, estados y generación de archivos. Las claves foráneas y restricciones únicas son la última protección de integridad. Una cuenta con historial o referencias académicas se desactiva; no se elimina.
 

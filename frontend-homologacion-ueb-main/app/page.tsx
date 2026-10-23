@@ -1,5 +1,8 @@
 'use client'
 
+import { AdminStudentImport } from '@/views/admin/importar-estudiantes'
+import { SecretaryStudents, SecretaryRequests, SecretaryDetail } from '@/views/secretary/workflow'
+
 import dynamic from 'next/dynamic'
 import { FormEvent, useEffect, useState } from 'react'
 import { ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react'
@@ -99,6 +102,11 @@ function RoleRoutes({ user, role, segments }: { user: ApiUser; role: UserRole; s
   const [section, param] = segments
   const id = param ? Number(param) : NaN
 
+  if (role === 'secretaria') {
+    if (section === 'estudiantes') return <SecretaryStudents />
+    if (!section || section === 'solicitudes') return Number.isFinite(id) ? <SecretaryDetail id={id} /> : <SecretaryRequests />
+  }
+
   if (!section) return <DashboardView user={user} role={role} />
 
   if (role === 'estudiante') {
@@ -115,6 +123,7 @@ function RoleRoutes({ user, role, segments }: { user: ApiUser; role: UserRole; s
   }
 
   if (role === 'administrador') {
+    if (section === 'importar-estudiantes') return <AdminStudentImport />
     if (section === 'requisitos') return <AdminRequirements />
     if (section === 'catalogos') return <AdminCatalogos />
     if (section === 'usuarios') return <AdminUsuarios me={user} />

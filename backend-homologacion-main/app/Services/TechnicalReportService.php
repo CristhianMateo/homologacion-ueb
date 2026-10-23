@@ -28,7 +28,7 @@ class TechnicalReportService
                 $existingPath = $locked->resultado->ruta_informe_tecnico;
                 if ($existingPath && Storage::disk('local')->exists($existingPath)) {
                     if (in_array($this->workflow->currentState($locked), ['revisado', 'aprobado'], true)) {
-                        $this->workflow->transition($locked, 'terminado', $coordinator, 'Informe académico generado. Proceso terminado automáticamente.');
+                        $this->workflow->transition($locked, $locked->secretaria_id ? 'pendiente_entrega' : 'terminado', $coordinator, $locked->secretaria_id ? 'Informe académico generado. Pendiente de entrega y cierre por Secretaría.' : 'Informe académico generado. Proceso terminado automáticamente.');
                     }
 
                     return $existingPath;
@@ -45,7 +45,7 @@ class TechnicalReportService
                     'informe_generado_at' => now(),
                 ]);
                 if (in_array($this->workflow->currentState($locked), ['revisado', 'aprobado'], true)) {
-                    $this->workflow->transition($locked, 'terminado', $coordinator, 'Informe académico generado. Proceso terminado automáticamente.');
+                    $this->workflow->transition($locked, $locked->secretaria_id ? 'pendiente_entrega' : 'terminado', $coordinator, $locked->secretaria_id ? 'Informe académico generado. Pendiente de entrega y cierre por Secretaría.' : 'Informe académico generado. Proceso terminado automáticamente.');
                 }
 
                 return $path;

@@ -77,9 +77,9 @@ function StudentForm({student,careers,origins,institution,procedures,onDone,onCa
   })
   if(result) onDone(result.message)
  }
- return <Panel title={student?'Editar estudiante':'Registrar estudiante'} actions={<button className="btn btn-ghost" disabled={action.busy} onClick={onCancel}>Cerrar</button>}>
+ return <Panel className="student-wizard-panel" title={student?'Editar estudiante':'Registrar estudiante'} actions={<button className="btn btn-ghost" disabled={action.busy} onClick={onCancel}>Cerrar</button>}>
   <Alert error={action.error} inlineFields/>
-  <nav className="student-wizard-steps" aria-label="Pasos del registro">{stepNames.map((name,index)=>{const Icon=stepIcons[index];return <button type="button" key={name} aria-current={step===index?'step':undefined} className={step===index?'current':step>index?'completed':''} disabled={index>step||action.busy} onClick={()=>setStep(index)}><span>{step>index?<Check size={18}/>:<Icon size={18}/>}</span><div><small>Paso {index+1}</small><strong>{name}</strong></div></button>})}</nav>
+  <nav className="student-wizard-steps" aria-label="Pasos del registro" data-current-label={`Paso ${step+1} de 4: ${stepNames[step]}`}>{stepNames.map((name,index)=>{const Icon=stepIcons[index];return <button type="button" key={name} aria-label={`Paso ${index+1}: ${name}`} aria-current={step===index?'step':undefined} className={step===index?'current':step>index?'completed':''} disabled={index>step||action.busy} onClick={()=>setStep(index)}><span>{step>index?<Check size={18}/>:<Icon size={18}/>}</span><div><small>Paso {index+1}</small><strong>{name}</strong></div></button>})}</nav>
   <form ref={formRef} className="form-grid management-form coordinator-student-form" noValidate onSubmit={submit}>
         <p className="required-fields-note"><span className="required-mark" aria-hidden="true">*</span> Campos obligatorios.</p>
    <fieldset className="student-wizard-fields" aria-label="Trámite y carrera de destino" data-form-step="0" hidden={step!==0} disabled={step!==0||action.busy}>   {!student&&<ProcessSelector procedures={procedures} value={form.tramite_proceso_id} onChange={selectProcedure} disabled={action.busy} error={fieldError(action.error,'tramite_proceso_id')} typeError={fieldError(action.error,'procedure_type')}/>}

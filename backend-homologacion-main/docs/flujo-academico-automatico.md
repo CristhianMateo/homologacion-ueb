@@ -18,25 +18,27 @@ El administrador configura facultades, carreras, modalidades y coordinadores. En
 
 Cada carrera recibe su configuración para ese trámite. El coordinador puede ajustarla dentro de su alcance. Una solicitud nueva necesita al menos un requisito obligatorio activo; su checklist contiene una copia de nombres, instrucciones y obligatoriedad. Cambiar la configuración no altera los expedientes ya registrados.
 
-## 2. Registro del estudiante
+## 2. Padrón e inicio por Secretaría
 
-`CoordinatorStudentService` registra cuenta, antecedentes, asignación académica y solicitud de forma transaccional. El formulario solicita trámite y destino, identidad y contacto, estudios de origen y confirmación final. La identificación y el correo se comprueban antes de avanzar y nuevamente al guardar; las restricciones de la base evitan duplicados concurrentes.
+El administrador asigna carreras al usuario con rol `secretaria` e importa el padrón desde CSV UTF-8 (hasta 1000 filas y 2 MB, coma o punto y coma). Selecciona una carrera por archivo y valida antes de confirmar. La importación inserta estudiantes del padrón; no crea cuentas, contraseñas ni solicitudes. Las filas inválidas se excluyen y los existentes se conservan sin sobrescribirlos.
 
-La solicitud conserva su procedencia y carrera de origen. Modificar la cuenta no crea otro proceso. Para un estudiante existente hay una operación explícita de nueva solicitud; el historial anterior se conserva y no se permite duplicar un expediente activo incompatible.
+Secretaría busca al estudiante por nombre, identificación o correo, elige trámite, coordinación de la misma carrera, modalidad activa y antecedentes. `SecretaryService` crea o reutiliza la cuenta y registra la solicitud transaccionalmente. Si falta una configuración de requisitos obligatorios activos, la creación se rechaza y revierte. Una cuenta nueva recibe credenciales después de confirmar la transacción si el transporte está habilitado. No se reinicia la contraseña de una cuenta reutilizada.
 
-Los procesos previos registrados se muestran al coordinador como información. El coordinador no declara antecedentes anteriores mediante una casilla de registro. El estudiante recibe sus credenciales cuando el envío está configurado y debe cambiar la contraseña temporal.
+La solicitud comienza en `en_recepcion`. Secretaría registra documentos físicos individualmente o con «Recibir todos» y confirmación. Esto no valida su contenido. Tras recibir todos los obligatorios remite a Coordinación y el estado cambia a `en_revision`. La carrera y el estudiante se conservan asociados al expediente.
+
+El registro directo del coordinador mediante `CoordinatorStudentService` sigue disponible como flujo compatible. Conserva su formulario de cuatro pasos y comienza en `en_revision`; no se convierte automáticamente al flujo de Secretaría. El estudiante no crea ni envía solicitudes.
 
 ## 3. Revisión presencial de requisitos
 
 Los documentos se entregan presencialmente. El estudiante consulta checklist, observaciones y progreso; no sube archivos ni envía su solicitud. Los endpoints históricos de archivos solo permiten descargas autorizadas.
 
-El coordinador valida cada requisito con una casilla o registra una observación. Validar registra también recepción, responsable y verificación; no exige una segunda acción previa de recepción. Desmarcar vuelve a recibido cuando la etapa permite editar. La validación conjunta admite documentos seleccionados de la misma solicitud, pero excluye los observados: deben corregirse y revisarse individualmente.
+El coordinador valida cada requisito con una casilla o registra una observación. Validar registra también recepción, responsable y verificación; no exige una segunda acción previa de recepción. Desmarcar vuelve a recibido cuando la etapa permite editar. «Validar todos» pide confirmación antes de guardar; el avance posterior es automático. La validación conjunta admite documentos seleccionados de la misma solicitud, pero excluye los observados: deben corregirse y revisarse individualmente.
 
-Un requisito obligatorio observado lleva la solicitud a `observado`. Al recibir las correcciones pendientes vuelve a `en_revision`. Cuando todos los obligatorios cumplen recepción, validez y verificación, pasa a `en_proceso`. Validar requisitos no aprueba por sí mismo equivalencias académicas.
+Un requisito obligatorio observado lleva la solicitud a `observado`. Secretaría puede registrar la recepción individual de una corrección; el coordinador debe volver a revisar el documento. Al resolver la última observación obligatoria mediante la revisión del coordinador, vuelve a `en_revision`. Cuando todos los obligatorios cumplen recepción, validez y verificación, pasa a `en_proceso`. Validar requisitos no aprueba por sí mismo equivalencias académicas.
 
 ## 4. Análisis académico
 
-El coordinador selecciona una malla de origen del estudiante y una malla institucional de la carrera de destino, ambas activas y con asignaturas. Registra manualmente las equivalencias; puede agrupar varias materias de origen para una de destino. No se decide equivalencia automáticamente por nombres ni mediante `similar_text`.
+El coordinador selecciona una malla de origen del estudiante y una malla institucional de la carrera de destino, ambas activas y con asignaturas. Registra manualmente las equivalencias; puede agrupar varias materias de origen para una de destino. Las mallas y sus materias se pueden registrar manualmente o importar por CSV desde el detalle de cada malla, con plantilla y vista previa. Los conflictos impiden la importación completa de ese archivo de asignaturas. La interfaz avisa desde el inicio del expediente si faltan mallas; esto no impide revisar requisitos. El análisis se presenta en tres pasos: elegir mallas, agregar equivalencias y revisar/finalizar con confirmación. No se decide equivalencia automáticamente por nombres ni mediante `similar_text`.
 
 La similitud de cada equivalencia debe ser **mayor al 75 % y no superar el 100 %**. Se comprueba al crear, editar y finalizar; 75 % exacto no es válido. Este porcentaje es independiente de la cobertura total de la malla.
 
@@ -60,30 +62,39 @@ La instantánea de `criterios_aplicados` conserva mallas, materias, ciclos, cré
 
 ## 5. Informe y finalización
 
-`TechnicalReportService` genera y guarda el PDF privado, registra su fecha y pasa a `terminado`. `AcademicReportPdf` utiliza el formato de homologación basado en el memorando de Mayco para los dos procesos de homologación; para reconocimiento utiliza el formato de cambio de malla basado en Anthony.
+`TechnicalReportService` genera y guarda el PDF privado y registra su fecha. En expedientes iniciados por Secretaría pasa a `pendiente_entrega`. En el flujo directo o anterior sin `secretaria_id` pasa a `terminado`. `AcademicReportPdf` utiliza el formato de homologación basado en el memorando de Mayco para los dos procesos de homologación; para reconocimiento utiliza el formato de cambio de malla basado en Anthony.
 
 Se completan estudiante, identificación, procedencia, carreras, facultad, mallas, créditos, similitudes, ciclos y coordinación con los datos disponibles. El informe separa asignaturas reconocidas y pendientes de matrícula. Las recomendaciones no sustituyen los prerrequisitos ni la programación académica.
 
 Un reconocimiento sin equivalencias puede emitir informe con materias pendientes; se presenta como «Sin asignaturas reconocidas», sin atribuir equivalencias aprobadas. El número de memorando sigue identificado como ejemplo; el nombre del decano y la base normativa particular no están configurados. Las notas ausentes se indican como N/R; no se copian las del ejemplo.
 
-El archivo emitido no se sobrescribe. Volver a generar devuelve el mismo PDF y fecha; todavía no hay una operación de nueva versión. El estudiante solo ve el enlace y puede descargar el informe en `terminado` o `listo`. En otros estados el backend bloquea la descarga aunque exista un PDF antiguo.
+El archivo emitido no se sobrescribe. Volver a generar devuelve el mismo PDF y fecha; todavía no hay una operación de nueva versión. El estudiante solo ve el enlace y puede descargar el informe en `terminado`, `listo` o `cerrado`. En otros estados el backend bloquea la descarga aunque exista un PDF antiguo.
 
 Los expedientes históricos en `en_consejo` conservan el registro de resolución institucional externa y el cierre a `listo`. Esa resolución firmada se carga como PDF; no se genera con el memorando académico.
+
+## 6. Entrega y cierre por Secretaría
+
+En `pendiente_entrega`, Secretaría descarga el informe y, si corresponde, incorpora una resolución oficial externa en PDF con número y fecha. El informe académico no sustituye una resolución institucional. Registra documento entregado disponible, medio (`presencial` o `correo`), referencia y constancia; revisa y confirma el cierre. Se registra `cerrado` y se conserva la trazabilidad.
+
+El formulario acredita una entrega realizada: no envía el PDF por correo. La obligación de resolución firmada depende del procedimiento institucional y debe ratificarse. Al cerrar no se permiten nuevas recepciones, remisiones o cierres; se mantienen consulta y descarga. El estudiante solo obtiene su informe de este flujo tras `cerrado`.
 
 ## Estados y archivos responsables
 
 ```mermaid
 flowchart TD
-    A[CoordinatorStudentService: registro] --> B[en_revision]
-    B --> C[CoordinatorDocumentService: checklist]
-    C -->|Obligatorio observado| D[observado]
-    D -->|Corrección recibida| B
-    C -->|Obligatorios validados| E[en_proceso]
-    E --> F[AcademicAnalysisService: equivalencias y resultado]
-    F --> G[revisado]
-    G --> H[TechnicalReportService + AcademicReportPdf]
-    H --> I[terminado: PDF guardado]
-    I --> J[Estudiante: descarga autorizada]
+    A[Administrador: importar padrón] --> B[Secretaría: seleccionar estudiante]
+    B --> C[en_recepcion: recibir documentos]
+    C --> D[en_revision: remitir al coordinador]
+    D --> E{Checklist}
+    E -->|Obligatorio observado| O[observado: corrección y revisión individual]
+    O --> D
+    E -->|Obligatorios válidos| F[en_proceso: equivalencias manuales]
+    F --> G[revisado: finalizar análisis]
+    G --> H[pendiente_entrega: generar informe]
+    H --> I[Secretaría: registrar entrega]
+    I --> J[cerrado: consulta e informe del estudiante]
+    K[Registro directo del coordinador] --> D
+    G -->|Sin secretaria_id: generar informe| L[terminado: flujo compatible]
 ```
 
 `SolicitudWorkflowService` valida las condiciones y conserva actor, fecha, observación y etapa anterior. Los estados avanzan por acciones reales; el endpoint manual de estado está deshabilitado.
@@ -94,7 +105,7 @@ flowchart TD
 2. Registra un estudiante; comprueba que identificación o correo repetidos no crean datos parciales.
 3. Observa un obligatorio y después corrígelo. Valida los pendientes y comprueba el avance a análisis.
 4. Registra una equivalencia con 75 %: debe rechazarse. Prueba una superior a 75 %, créditos insuficientes y un origen reutilizado.
-5. Finaliza el análisis y genera el informe. Comprueba formato, almacenamiento y estado `terminado`.
+5. Finaliza el análisis y genera el informe. Comprueba formato, almacenamiento y estado `pendiente_entrega` para Secretaría o `terminado` para el flujo compatible. En el primer caso registra la entrega y verifica `cerrado`.
 6. Ingresa como estudiante: descarga solo tras finalizar. Una URL directa anticipada devuelve 409; un expediente ajeno devuelve 404.
 7. Repite la generación: conserva el archivo. Comprueba también reconocimiento sin equivalencias, con justificación y materias pendientes.
 8. Desactiva una cuenta con historial: los procesos permanecen. La eliminación debe rechazarse.

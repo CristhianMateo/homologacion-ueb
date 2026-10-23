@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Carrera;
 use App\Models\Role;
+use App\Models\Solicitud;
 use App\Models\User;
 use App\Notifications\TemporaryPasswordNotification;
 use App\Rules\IdentificationNumber;
@@ -31,6 +32,7 @@ class UserService
                 abort_if($hasHistory, 409, 'El usuario tiene registros académicos o historial. Desactive su cuenta para conservarlos.');
 
                 $user->coordinaciones()->delete();
+                $user->carrerasSecretaria()->detach();
                 $user->tokens()->delete();
                 $user->notifications()->delete();
                 Password::deleteToken($user);
@@ -47,7 +49,7 @@ class UserService
     }
 
     /** @param array<string, mixed> $data */
-    public function create(array $data, User $creator): User
+    public function create(array $data, User $creator, bool $notify = true): User
     {
         // La identificación se valida antes de utilizarla como credencial inicial.
         Validator::make($data, [
@@ -69,9 +71,9 @@ class UserService
                 $this->assignCoordinatorCareers($user, $data['carrera_ids']);
             }
 
-            return $user->load(['roles', 'creador', 'carrerasCoordinadas']);
+            return $user->load(['roles', 'creador', 'carrerasCoordinadas', 'carrerasSecretaria']);
         });
-        $user->credentialsEmailSent = $this->sendCredentials($user, $temporaryPassword);
+        $user->credentialsEmailSent = $notify && $this->sendCredentials($user, $temporaryPassword);
 
         return $user;
     }
@@ -92,7 +94,7 @@ class UserService
         return $this->sendCredentials($user->refresh(), $temporaryPassword);
     }
 
-    private function sendCredentials(User $user, string $password): bool
+    public function sendCredentials(User $user, string $password): bool
     {
         $transport = config('mail.mailers.'.config('mail.default').'.transport');
         if (! in_array($transport, ['smtp', 'array', 'sendmail', 'ses', 'postmark', 'resend', 'mailgun', 'mailtrap-sdk'], true)) {
@@ -120,6 +122,9 @@ class UserService
 
             $user->update($data);
 
+            if ($roleId !== null && ! $user->hasRole((int) $roleId)) {
+                abort_if($user->coordinaciones()->exists() || $user->carrerasSecretaria()->exists(), 409, 'Retire las asignaciones antes de cambiar el rol.');
+            }
             if ($roleId !== null) {
                 $user->syncRoles([Role::query()->findOrFail($roleId)]);
             }
@@ -127,7 +132,7 @@ class UserService
                 abort_unless($this->assignCoordinatorCareers($user, $careerIds), 409, 'No puede retirar carreras con estudiantes asignados. Reasigne los estudiantes primero.');
             }
 
-            return $user->load(['roles', 'creador', 'carrerasCoordinadas']);
+            return $user->load(['roles', 'creador', 'carrerasCoordinadas', 'carrerasSecretaria']);
         });
     }
 
@@ -138,6 +143,18 @@ class UserService
      */
     public function assignCoordinatorCareers(User $coordinator, array $careerIds): bool
     {
+        if ($coordinator->hasRole('secretaria')) {
+            $removed = array_diff($coordinator->carrerasSecretaria()->pluck('carreras.id')->all(), $careerIds);
+            abort_if(Solicitud::where('secretaria_id', $coordinator->id)->whereIn('carrera_id', $removed)->whereHas('ultimoHistorialEstado.estadoSolicitud', fn ($q) => $q->whereNotIn('nombre', ['cerrado', 'listo', 'terminado', 'rechazado']))->exists(), 409, 'No retire carreras con expedientes administrativos activos. Complete su gestión antes de cambiar las asignaciones.');
+
+            $available = Carrera::query()->whereIn('id', $careerIds)->where('activa', true)->where(fn ($q) => $q->whereNull('facultad_id')->orWhereHas('facultad', fn ($f) => $f->where('activa', true)))->count();
+            if ($available !== count($careerIds)) {
+                throw ValidationException::withMessages(['carrera_ids' => 'Seleccione carreras activas de facultades activas.']);
+            }
+            $coordinator->carrerasSecretaria()->sync($careerIds);
+
+            return true;
+        }
         if (! $coordinator->hasRole('coordinador')) {
             throw ValidationException::withMessages(['carrera_ids' => 'Solo los coordinadores pueden tener carreras asignadas.']);
         }

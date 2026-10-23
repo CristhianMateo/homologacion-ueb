@@ -41,22 +41,22 @@ class StudentSolicitudService
     public function create(User $student, array $data, User $actor): Solicitud
     {
         return DB::transaction(function () use ($student, $data, $actor): Solicitud {
-            abort_unless($actor->hasRole('coordinador'), 403, 'Solo el coordinador puede registrar solicitudes.');
+            abort_unless($actor->hasRole(['coordinador', 'secretaria']), 403, 'Solo el coordinador puede registrar solicitudes.');
             abort_unless($student->cuenta_activa, 409, 'Reactive la cuenta del estudiante antes de registrar otro proceso.');
             User::query()->whereKey($student->id)->lockForUpdate()->firstOrFail();
             $enrollment = $student->carrerasComoEstudiante()
                 ->where('coordinador_carrera_id', $data['coordinador_carrera_id'])->firstOrFail();
             $assignment = $enrollment->coordinadorCarrera()->lockForUpdate()->firstOrFail();
             $coordinator = $assignment->coordinador;
-            abort_unless($coordinator?->id === $actor->id, 403, 'La asignación no pertenece a este coordinador.');
+            abort_unless(($actor->hasRole('coordinador') && $coordinator?->id === $actor->id) || ($actor->hasRole('secretaria') && $actor->carrerasSecretaria()->whereKey($assignment->carrera_id)->exists()), 403, 'La asignación no pertenece a este coordinador.');
             abort_unless($assignment->carrera->activa && (! $assignment->carrera->facultad_id || $assignment->carrera->facultad->activa), 409, 'La carrera no está disponible.');
             abort_if($enrollment->modalidad_id && ! $enrollment->modalidad->activa, 409, 'La modalidad está inactiva.');
             abort_unless($coordinator?->cuenta_activa && $coordinator->hasRole('coordinador'), 409, 'La carrera no tiene un coordinador activo.');
 
             $existing = $student->solicitudesComoEstudiante()->where('carrera_id', $assignment->carrera_id)
-                ->where('coordinador_id', $actor->id)
+                ->where('coordinador_id', $coordinator->id)
                 ->where('tramite_proceso_id', $data['tramite_proceso_id'])
-                ->whereHas('ultimoHistorialEstado.estadoSolicitud', fn (Builder $query): Builder => $query->whereNotIn('nombre', ['listo', 'rechazado', 'terminado']))
+                ->whereHas('ultimoHistorialEstado.estadoSolicitud', fn (Builder $query): Builder => $query->whereNotIn('nombre', ['listo', 'rechazado', 'terminado', 'cerrado']))
                 ->exists();
             abort_if($existing, 409, 'Ya tiene una solicitud activa para esta carrera y trámite.');
 
@@ -77,6 +77,7 @@ class StudentSolicitudService
                     : 'La homologación entre carreras de la UEB requiere estudios de origen en la UEB. Revise el trámite elegido.']);
             }
             $solicitud = $student->solicitudesComoEstudiante()->create([
+                'secretaria_id' => $actor->hasRole('secretaria') ? $actor->id : null,
                 'coordinador_id' => $coordinator->id, 'carrera_id' => $assignment->carrera_id,
                 'tramite_proceso_id' => $data['tramite_proceso_id'],
                 'procedencia_estudios' => $background?->universidad_origen ?? ($data['procedencia_estudios'] ?? ''),
@@ -91,7 +92,7 @@ class StudentSolicitudService
                     'estado_documento_id' => $pendingDocument->id,
                 ]);
             }
-            $this->recordState($solicitud, 'en_revision', 'Solicitud creada automáticamente al registrar al estudiante. Pendiente de recepción y revisión documental.', $actor);
+            $this->recordState($solicitud, $actor->hasRole('secretaria') ? 'en_recepcion' : 'en_revision', 'Solicitud creada automáticamente al registrar al estudiante. Pendiente de recepción y revisión documental.', $actor);
 
             return $solicitud;
         });

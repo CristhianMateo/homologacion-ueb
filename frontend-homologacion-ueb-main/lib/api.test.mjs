@@ -60,3 +60,17 @@ test('un 401 de una sesión anterior no cierra la sesión nueva', async (t) => {
   await assert.rejects(current, { status: 401 })
   assert.equal(redirects, 1)
 })
+
+test('la subida informa errores de conexión y respuestas inválidas sin perder la sesión', async (t) => {
+  const previousWindow = globalThis.window
+  const previousFetch = globalThis.fetch
+  globalThis.window = { sessionStorage: makeStorage(), localStorage: makeStorage() }
+  t.after(() => { clearToken(); globalThis.window = previousWindow; globalThis.fetch = previousFetch })
+  setToken('sesion-activa', false)
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch') }
+  await assert.rejects(upload('/admin/student-imports/preview', { carrera_id: '1' }), { status: 0, message: 'No se pudo subir el archivo. Comprueba la conexión con el servidor e intenta nuevamente.' })
+  globalThis.fetch = async () => new Response('<br>PHP upload error', { status: 200 })
+  await assert.rejects(upload('/admin/student-imports/preview', { carrera_id: '1' }), { status: 502 })
+  globalThis.fetch = async () => Response.json({ data: { id: 1 } }, { status: 201 })
+  assert.deepEqual(await upload('/admin/student-imports/preview', { carrera_id: '1' }), { data: { id: 1 } })
+})

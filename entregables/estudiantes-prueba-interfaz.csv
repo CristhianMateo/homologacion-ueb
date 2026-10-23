@@ -1,0 +1,6 @@
+﻿tipo_identificacion;cedula;nombres;apellidos;email;numero_celular
+pasaporte;PRUEBAUI001;Sofía;Molina Prueba Interfaz;sofia.molina.ui@example.test;0990000201
+pasaporte;PRUEBAUI002;Diego;Vargas Prueba Interfaz;diego.vargas.ui@example.test;0990000202
+pasaporte;PRUEBAUI003;Valentina;Castro Prueba Interfaz;valentina.castro.ui@example.test;
+pasaporte;PRUEBAUI001;Sofía;Molina Prueba Interfaz;sofia.molina.ui@example.test;0990000201
+cedula;0000000000;Registro;Inválido Interfaz;invalido.ui@example.test;0990000205

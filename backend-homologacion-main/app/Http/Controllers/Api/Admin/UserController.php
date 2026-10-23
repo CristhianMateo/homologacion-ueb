@@ -32,7 +32,7 @@ class UserController extends Controller
     {
         $filters = $request->validated();
         $users = User::query()
-            ->with(['roles', 'creador', 'carrerasCoordinadas'])
+            ->with(['roles', 'creador', 'carrerasCoordinadas', 'carrerasSecretaria'])
             ->withAcademicHistory()
             ->when($filters['tipo_identificacion'] ?? null, fn (Builder $q, string $type) => $q->where('tipo_identificacion', $type))
             ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
@@ -71,7 +71,7 @@ class UserController extends Controller
      */
     public function show(User $user): JsonResponse
     {
-        $user->load(['roles', 'creador', 'carrerasCoordinadas']);
+        $user->load(['roles', 'creador', 'carrerasCoordinadas', 'carrerasSecretaria']);
 
         return response()->json(['success' => true, 'data' => UserResource::make($user)]);
     }
@@ -126,7 +126,7 @@ class UserController extends Controller
         return response()->json([
             'success' => true,
             'message' => $active ? 'Usuario activado correctamente.' : 'Usuario desactivado correctamente.',
-            'data' => UserResource::make($user->load(['roles', 'creador', 'carrerasCoordinadas'])),
+            'data' => UserResource::make($user->load(['roles', 'creador', 'carrerasCoordinadas', 'carrerasSecretaria'])),
         ]);
     }
 }

@@ -56,7 +56,7 @@ class CoordinatorStudentService
                         || $background->tipo_institucion !== $academicData['tipo_institucion']
                         || $background->procedencia !== $provenance));
                 if ($changed) {
-                    abort_if($student->solicitudesComoEstudiante()->whereHas('ultimoHistorialEstado.estadoSolicitud', fn ($q) => $q->whereNotIn('nombre', ['listo', 'rechazado', 'terminado']))->exists(), 409, 'No puede cambiar la procedencia, institución o carreras mientras existe una solicitud activa.');
+                    abort_if($student->solicitudesComoEstudiante()->whereHas('ultimoHistorialEstado.estadoSolicitud', fn ($q) => $q->whereNotIn('nombre', ['listo', 'rechazado', 'terminado', 'cerrado']))->exists(), 409, 'No puede cambiar la procedencia, institución o carreras mientras existe una solicitud activa.');
                 }
                 $student->update($attributes);
                 foreach ($current as $old) {
@@ -107,7 +107,7 @@ class CoordinatorStudentService
             $student = $this->editable($coordinator, $id);
             $student = User::query()->lockForUpdate()->findOrFail($student->id);
             if (! $active) {
-                abort_if($student->solicitudesComoEstudiante()->whereHas('ultimoHistorialEstado.estadoSolicitud', fn ($q) => $q->whereNotIn('nombre', ['listo', 'rechazado', 'terminado']))->exists(), 409, 'El estudiante tiene solicitudes activas. Debe resolverlas antes de desactivar su cuenta.');
+                abort_if($student->solicitudesComoEstudiante()->whereHas('ultimoHistorialEstado.estadoSolicitud', fn ($q) => $q->whereNotIn('nombre', ['listo', 'rechazado', 'terminado', 'cerrado']))->exists(), 409, 'El estudiante tiene solicitudes activas. Debe resolverlas antes de desactivar su cuenta.');
                 $student->tokens()->delete();
             }
             $student->update(['cuenta_activa' => $active]);

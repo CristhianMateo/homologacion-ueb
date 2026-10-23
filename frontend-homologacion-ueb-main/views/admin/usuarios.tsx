@@ -23,6 +23,7 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
   const [careerSearch, setCareerSearch] = useState('')
   const [form, setForm] = useState(user ? { tipo_identificacion: user.tipo_identificacion ?? 'cedula', nombres: user.nombres ?? '', apellidos: user.apellidos ?? '', cedula: user.cedula ?? '', email: user.email, numero_celular: user.numero_celular ?? '', password: '', rol_id: String(currentRole?.id ?? '') } : emptyForm)
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value })
+  const isSecretary = roles.find(r => String(r.id) === form.rol_id)?.nombre === 'secretaria'
   const isCoordinator = roles.find(r => String(r.id) === form.rol_id)?.nombre === 'coordinador'
 
   async function submit(event: FormEvent) {
@@ -30,10 +31,10 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
     const identityError = identificationError(form.tipo_identificacion, form.cedula)
     if (identityError) { action.setError(new ApiError(identityError,422,{cedula:[identityError]})); return }
     if (isCoordinator && !form.email.trim().toLowerCase().endsWith('@ueb.edu.ec')) { action.setError(new ApiError('Correo institucional requerido.',422,{email:['El coordinador debe usar su correo institucional terminado en @ueb.edu.ec.']})); return }
-    if (isCoordinator && (catalogs.loading || catalogs.error || !catalogs.data)) { action.setError(new Error('Carga los catálogos antes de guardar las carreras.')); return }
-    if (isCoordinator && !user && !careerIds.length) { action.setError(new Error('Selecciona al menos una carrera para el coordinador.')); return }
+    if ((isCoordinator || isSecretary) && (catalogs.loading || catalogs.error || !catalogs.data)) { action.setError(new Error('Carga los catálogos antes de guardar las carreras.')); return }
+    if ((isCoordinator || isSecretary) && !user && !careerIds.length) { action.setError(new Error('Selecciona al menos una carrera para el coordinador.')); return }
     const body: Record<string, unknown> = { ...form, rol_id: Number(form.rol_id) }
-    if (isCoordinator) body.carrera_ids = careerIds
+    if (isCoordinator || isSecretary) body.carrera_ids = careerIds
     delete body.password
     const ok = await action.run(() => api<{ message: string; data: Usuario }>(user ? `/admin/users/${user.id}` : '/admin/users', { method: user ? 'PATCH' : 'POST', body }))
     if (ok) onDone(ok.message)
@@ -54,8 +55,8 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
           <Field label="Rol" error={fieldError(action.error, 'rol_id')}>
           <select required value={form.rol_id} onChange={set('rol_id')}><option value="">Selecciona…</option>{roles.map((r) => <option key={r.id} value={r.id}>{roleLabels[r.nombre as keyof typeof roleLabels] ?? r.nombre}</option>)}</select>
         </Field>
-        {isCoordinator && <div className="admin-user-careers">
-          <div className="admin-form-heading"><span>Carreras que coordinará</span><small>{user ? 'Puedes modificar las asignaciones; las carreras con estudiantes no pueden retirarse.' : 'Selecciona al menos una carrera. La cuenta y las asignaciones se guardan juntas.'}</small></div>
+        {(isCoordinator || isSecretary) && <div className="admin-user-careers">
+          <div className="admin-form-heading"><span>Carreras que podrá gestionar</span><small>{user ? 'Puedes modificar las asignaciones; las carreras con estudiantes no pueden retirarse.' : 'Selecciona al menos una carrera. La cuenta y las asignaciones se guardan juntas.'}</small></div>
           <Alert error={catalogs.error} onRetry={catalogs.reload} />
           {catalogs.loading ? <Loading /> : catalogs.data && !catalogs.error && <>
             <label className="search-input admin-assignment-search"><Search size={16} aria-hidden="true" /><input aria-label="Buscar carrera o facultad" placeholder="Buscar carrera o facultad…" value={careerSearch} onChange={e => setCareerSearch(e.target.value)} /></label>
@@ -72,7 +73,7 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
           </>}
         </div>}
         {!user && <div className="admin-form-note"><Info size={19} aria-hidden="true" /><div><strong>Acceso inicial del usuario</strong><p>Ingresará con su correo y su número de identificación como contraseña. Deberá cambiarla en el primer ingreso.</p>{roles.find(r => String(r.id) === form.rol_id)?.nombre === 'coordinador' && <p>Las carreras seleccionadas se guardarán junto con la nueva cuenta.</p>}</div></div>}
-        <div className="form-actions"><button type="button" className="btn btn-outline" disabled={action.busy} onClick={onCancel}>Cancelar</button><button className="btn btn-primary" disabled={action.busy || (isCoordinator && (catalogs.loading || !!catalogs.error || !catalogs.data || (!user && !careerIds.length)))}>{action.busy ? 'Guardando…' : user ? 'Guardar cambios' : 'Crear usuario'}</button></div>
+        <div className="form-actions"><button type="button" className="btn btn-outline" disabled={action.busy} onClick={onCancel}>Cancelar</button><button className="btn btn-primary" disabled={action.busy || ((isCoordinator || isSecretary) && (catalogs.loading || !!catalogs.error || !catalogs.data || (!user && !careerIds.length)))}>{action.busy ? 'Guardando…' : user ? 'Guardar cambios' : 'Crear usuario'}</button></div>
       </form>
     </Panel>
   )
@@ -124,7 +125,7 @@ export function AdminUsuarios({ me }: { me: ApiUser }) {
           <div className="table-wrap"><table className="data-table">
             <thead><tr><th>Nombres</th><th>Apellidos</th><th>Identificación</th><th>Rol</th><th>Creado</th><th>Cuenta</th><th /></tr></thead>
             <tbody>{list.data.data.map((u) => {
-              const isCoord = u.roles?.includes('coordinador')
+              const isCoord = u.roles?.some(r => ['coordinador', 'secretaria'].includes(r))
               return (
                 <tr key={u.id}>
                   <td><strong>{u.nombres ?? u.nombres_completos}</strong><small className="cell-sub">{u.email}</small></td><td>{u.apellidos ?? 'Pendiente de completar'}</td>

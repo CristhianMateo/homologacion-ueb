@@ -16,7 +16,7 @@ const PENDING_USER_KEY = 'ueb_pending_password_user'
 // Tipos del contrato
 // ---------------------------------------------------------------------------
 
-export type UserRole = 'administrador' | 'coordinador' | 'estudiante'
+export type UserRole = 'administrador' | 'coordinador' | 'estudiante' | 'secretaria'
 
 export type ApiUser = {
   tipo_identificacion?: string;
@@ -234,15 +234,26 @@ export async function api<T = unknown>(path: string, options: RequestOptions = {
 // Archivos
 // ---------------------------------------------------------------------------
 
-/** Sube un PDF en el campo indicado (multipart). No fijar Content-Type: lo pone el navegador. */
+/** Sube archivos mediante multipart. El navegador establece Content-Type y boundary. */
 export async function upload<T = unknown>(path: string, fields: Record<string, string | Blob>): Promise<T> {
   const token = getToken()
   const form = new FormData()
   for (const [key, value] of Object.entries(fields)) form.append(key, value)
-  const response = await fetch(buildUrl(path), { method: 'POST', headers: authHeaders(), body: form })
+  let response: Response
+  try {
+    response = await fetch(buildUrl(path), { method: 'POST', headers: authHeaders(), body: form })
+  } catch {
+    throw new ApiError('No se pudo subir el archivo. Comprueba la conexión con el servidor e intenta nuevamente.', 0)
+  }
   if (!response.ok) return handleFailure(response, false, token)
+  let result: T
+  try {
+    result = await response.json() as T
+  } catch {
+    throw new ApiError('El servidor devolvió una respuesta inválida al cargar el archivo. Intenta nuevamente o contacta al administrador.', 502)
+  }
   invalidateApiCache()
-  return (await response.json()) as T
+  return result
 }
 
 /**
@@ -319,6 +330,7 @@ export async function logoutRequest() {
 export function primaryRole(user: ApiUser): UserRole {
   if (user.roles.includes('administrador')) return 'administrador'
   if (user.roles.includes('coordinador')) return 'coordinador'
+  if (user.roles.includes('secretaria')) return 'secretaria'
   return 'estudiante'
 }
 

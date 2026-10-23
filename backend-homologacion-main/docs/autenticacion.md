@@ -145,3 +145,11 @@ npm.cmd run build
 Las 22 pruebas nuevas incluyen flujo completo de cada rol, rechazo de todas las clases de contraseñas débiles y confirmación, identificación inválida, conservación de cuentas ajenas al reiniciar, revocación, bloqueo de producción, límite de login, emisión de tokens distintos y reversibilidad de la migración. La recuperación tampoco permite reutilizar la contraseña actual. Las pruebas de API no sustituyen la comprobación visual en navegador de los pasos anteriores.
 
 Resultado: **192 pruebas aprobadas, 1241 aserciones**. Pint, exportación OpenAPI sin tipos desconocidos, TypeScript separado, compilación Next.js y comprobación de diff aprobados. La migración figura aplicada en lote 4 y las tres cuentas están creadas en la base local con cambio obligatorio pendiente. No se realizó el recorrido visual en navegador.
+
+## Rol de Secretaría
+
+El catálogo incorpora `secretaria`. Administración crea su cuenta y asigna al menos una carrera activa; el módulo `/secretary` requiere autenticación, cuenta activa y cambio inicial de contraseña completado. Secretaría no obtiene acceso a `/admin`, `/coordinator` ni a expedientes de carreras ajenas.
+
+Para demostración local existe `php artisan db:seed --class=SecretaryDemoSeeder --no-interaction`: exige entorno local/testing y una carrera con coordinación activa; no cambia una contraseña existente. Su cuenta de demostración es `secretaria.demo@example.test`. El procedimiento de tres cuentas de `auth:reset-demo` descrito arriba no incluye esta cuenta. No ejecutar seeders de demostración en producción.
+
+Secretaría solo puede reenviar credenciales de cuentas activas creadas por ese usuario y dentro de su alcance. El reenvío restablece una contraseña temporal según `UserService`; no debe usarse para obtener acceso de otro rol durante una prueba compartida. La importación del padrón no envía credenciales; la creación de cuenta al iniciar el expediente sí intenta enviarlas tras confirmar la transacción.

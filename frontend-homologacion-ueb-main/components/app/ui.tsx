@@ -1,6 +1,6 @@
 'use client'
 
-import { Children, isValidElement, ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { Children, isValidElement, InputHTMLAttributes, ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleX, Clock3, SearchCheck, Inbox, LoaderCircle, RotateCcw, type LucideIcon } from 'lucide-react'
 import { ApiError, invalidateApiCache } from '@/lib/api'
 import { estadoClass, estadoLabel } from '@/lib/format'
@@ -52,22 +52,23 @@ export function useDebouncedValue<T>(value: T, delay = 250) {
 }
 
 /** Ejecuta una acción de escritura mostrando su error y ocupado. */
-export function useAction() {
+export function useAction({ persistErrors = false }: { persistErrors?: boolean } = {}) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError | Error | null>(null)
   const [message, setMessage] = useState('')
 
   useEffect(() => {
     if (!message) return
+    window.dispatchEvent(new CustomEvent('ueb:success', { detail: message }))
     const timer = setTimeout(() => setMessage(''), 5000)
     return () => clearTimeout(timer)
   }, [message])
 
   useEffect(() => {
-    if (!error) return
+    if (!error || persistErrors) return
     const timer = setTimeout(() => setError(null), 12000)
     return () => clearTimeout(timer)
-  }, [error])
+  }, [error, persistErrors])
 
   useEffect(() => {
     const clear = () => { setError(null); setMessage('') }
@@ -155,10 +156,10 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty-row visual-empty"><span className="empty-icon"><Inbox size={24} aria-hidden="true" /></span><div>{children}</div></div>
 }
 
-export function StatusPill({ estado }: { estado?: string | null }) {
+export function StatusPill({ estado, label }: { estado?: string | null; label?: string }) {
   const tone = estadoClass(estado)
   const Icon = tone === 'approved' ? CircleCheck : tone === 'rejected' ? CircleX : estado === 'observado' ? CircleAlert : estado === 'en_revision' || estado === 'en_proceso' ? SearchCheck : Clock3
-  return <span className={`status ${tone}`}><Icon size={15} aria-hidden="true" />{estadoLabel(estado)}</span>
+  return <span className={`status ${tone}`}><Icon size={15} aria-hidden="true" />{label ?? estadoLabel(estado)}</span>
 }
 
 export function Pager({ meta, onPage }: { meta?: { current_page: number; last_page: number; total: number }; onPage: (page: number) => void }) {
@@ -209,4 +210,38 @@ export function Timeline({ items }: { items: { id: number; estado: string; obser
       ))}
     </ol>
   )
+}
+
+/** Etapas del expediente; cada enlace lleva a la tarea correspondiente de la pantalla. */
+export function WorkflowProgress({ steps, current }: { steps: { label: string; description: string; target?: string }[]; current: number }) {
+  return <nav className="workflow-progress" aria-label="Etapas del trámite"><ol>{steps.map((step, index) => <li key={step.label} className={index === current ? 'is-current' : index < current ? 'is-complete' : ''} aria-current={index === current ? 'step' : undefined}>
+    {step.target ? <button type="button" onClick={() => { const section = document.getElementById(step.target!); const details = section?.querySelector('details'); if (details) details.open = true; section?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}><span className="workflow-number">{index + 1}</span><span><strong>{step.label}</strong><small>{step.description}</small></span></button> : <div><span className="workflow-number">{index + 1}</span><span><strong>{step.label}</strong><small>{step.description}</small></span></div>}
+  </li>)}</ol></nav>
+}
+
+/** Confirmación visible incluso cuando el control guardado queda lejos del encabezado. */
+export function ActionFeedback() {
+  const [message, setMessage] = useState('')
+  useEffect(() => {
+    const receive = (event: Event) => setMessage((event as CustomEvent<string>).detail)
+    const clear = () => setMessage('')
+    window.addEventListener('ueb:success', receive)
+    window.addEventListener('hashchange', clear)
+    return () => { window.removeEventListener('ueb:success', receive); window.removeEventListener('hashchange', clear) }
+  }, [])
+  useEffect(() => {
+    if (!message) return
+    const timer = setTimeout(() => setMessage(''), 7000)
+    return () => clearTimeout(timer)
+  }, [message])
+  if (!message) return null
+  return <div className="action-feedback" role="status"><CircleCheck size={20}/><span>{message}</span><button type="button" aria-label="Cerrar confirmación" onClick={()=>setMessage('')}>×</button></div>
+}
+
+export function CsvFileInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  return <input {...props} type="file" accept=".csv,text/csv" className={`csv-file-input ${props.className ?? ''}`}/>
+}
+
+export function CsvInstructions({ steps, children }: { steps: { title:string; description:string }[]; children?:ReactNode }) {
+  return <div className="csv-instructions"><ol>{steps.map((step,index)=><li key={step.title}><span aria-hidden="true">{index+1}</span><div><strong>{step.title}</strong><p>{step.description}</p></div></li>)}</ol><div className="csv-format"><span className="csv-format-badge">CSV UTF-8</span><span>Máximo 1000 filas</span><span>Hasta 2 MB</span><span>Separador: coma o punto y coma</span></div>{children&&<div className="csv-guidance">{children}</div>}</div>
 }

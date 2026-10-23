@@ -5,7 +5,7 @@ Sistema web para gestionar solicitudes de reconocimiento y homologación de estu
 | Carpeta | Tecnología | Función |
 | --- | --- | --- |
 | `backend-homologacion-main` | Laravel 13 + PostgreSQL | API REST: autenticación, reglas de negocio, archivos y reportes |
-| `frontend-homologacion-ueb-main` | Next.js 16 + React | Interfaz web para Administrador, Coordinador y Estudiante |
+| `frontend-homologacion-ueb-main` | Next.js 16 + React | Interfaz web para Administrador, Secretaría, Coordinador y Estudiante |
 
 El frontend se comunica con el backend por HTTP (`/api/v1`) usando tokens Bearer.
 

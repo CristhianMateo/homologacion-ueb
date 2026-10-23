@@ -19,6 +19,9 @@ class StudentActivityObserver
             $solicitud = $record->solicitud;
             $event = 'estado_actualizado';
             $message = match ($record->estadoSolicitud->nombre) {
+                'en_recepcion' => 'Secretaría registró tu solicitud y está recibiendo la documentación.',
+                'pendiente_entrega' => 'La evaluación académica finalizó. Secretaría gestionará la entrega del resultado correspondiente.',
+                'cerrado' => 'Secretaría registró la entrega del resultado y el cierre administrativo de tu trámite.',
                 'pendiente' => 'Tu solicitud está pendiente de revisión.',
                 'en_revision' => 'El coordinador está revisando tu documentación.',
                 'observado' => 'Tu documentación tiene observaciones. Revisa el checklist para saber qué corregir.',

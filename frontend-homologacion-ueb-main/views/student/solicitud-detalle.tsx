@@ -69,7 +69,7 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
         </Panel>
         <Panel title="Resultado">
           {s.resultado ? <KeyValue items={[['Conclusión', academicConclusion(s.tramite?.tipo_tramite, s.resultado.conclusion_general, s.resultado.total_creditos_reconocidos)], ['Créditos reconocidos', s.resultado.total_creditos_reconocidos]]} /> : <Empty>El análisis académico aún no tiene resultado.</Empty>}
-          {['terminado', 'listo'].includes(s.estado_actual ?? '') && s.resultado?.informe_download_url && <button className="btn btn-outline" onClick={() => action.run(() => download(s.resultado!.informe_download_url!, `informe-academico-${s.id}.pdf`))}><Download size={15} /> Descargar informe académico</button>}
+          {['terminado', 'listo', 'cerrado'].includes(s.estado_actual ?? '') && s.resultado?.informe_download_url && <button className="btn btn-outline" onClick={() => action.run(() => download(s.resultado!.informe_download_url!, `informe-academico-${s.id}.pdf`))}><Download size={15} /> Descargar informe académico</button>}
           {s.resolucion && (
             <div className="resolution-box">
               <p>Resolución <strong>{s.resolucion.numero_resolucion}</strong> del {formatDate(s.resolucion.fecha_aprobacion)}</p>

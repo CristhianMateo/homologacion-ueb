@@ -21,6 +21,9 @@ class SolicitudResource extends JsonResource
     {
         return [
             'id' => $this->resource->getKey(),
+            'secretaria_id' => $this->resource->secretaria_id,
+            'remitido_at' => $this->resource->remitido_at,
+            'cerrado_at' => $this->resource->cerrado_at,
             'carrera' => CareerResource::make($this->whenLoaded('carrera')),
             'procedencia_estudios' => $this->resource->procedencia_estudios,
             'carrera_origen' => $this->resource->carrera_origen,
@@ -51,6 +54,8 @@ class SolicitudResource extends JsonResource
                 'documento_requerido' => $document->documentoRequerido,
                 'estado' => $document->estadoDocumento,
                 'validez' => $document->validez,
+                'recibido_at' => $document->recibido_at,
+                'recibido_por_id' => $document->recibido_por_id,
                 'presentado' => $document->ruta_documento_oficio !== null,
                 'download_url' => $request->user()?->hasRole('coordinador') && $document->ruta_documento_oficio !== null
                     ? route('coordinator.documents.download', $document->id, false)

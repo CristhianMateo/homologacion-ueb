@@ -254,3 +254,11 @@ Comprueba que database y backend estén saludables, que migrate termine sin erro
 El webhook debe estar configurado en el proveedor Git para que AutoDeploy publique cambios sin intervención. Activar el interruptor por sí solo no acredita la conexión. Este procedimiento actualiza el servicio Compose seleccionado; no modifica por intención los demás proyectos del servidor.
 
 Conserva los volúmenes y la APP_KEY. Para volver a una versión anterior utiliza un commit conocido y evalúa la compatibilidad de sus migraciones; el rollback del código no restaura por sí mismo datos o PDF.
+
+## Actualizar una instalación existente para Secretaría
+
+Publicar `main` puede iniciar un despliegue si el webhook y Autodeploy están habilitados en Dokploy; el repositorio no demuestra por sí solo el estado de ese panel. Mantén `COMPOSE_PROFILES=application` en una instalación ya operativa. El servicio `migrate` ejecuta las migraciones pendientes antes de iniciar backend/worker/frontend.
+
+Esta entrega requiere `2026_10_23_031944_add_secretary_workflow`: añade tablas, referencias, rol y estados, conservando expedientes existentes. Antes de desplegar conserva un respaldo válido de PostgreSQL y documentos privados. No uses Fresh Volumes ni `migrate:fresh` para actualizar. La reversión de código no elimina las tablas nuevas ni sustituye un respaldo.
+
+Después de un despliegue correcto verifica la salud, crea desde Administración una cuenta real de Secretaría con carreras, y ejecuta una prueba con datos identificados como prueba. No se publican automáticamente las cuentas, contraseñas ni registros locales de demostración. Conserva APP_KEY y las variables SMTP y URL existentes; estos cambios no requieren nuevas variables de producción. Para probar multipart en Windows, `serve-local.cmd` configura la carpeta temporal de subidas dentro de storage sin modificar php.ini global.

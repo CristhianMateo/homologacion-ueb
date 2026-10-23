@@ -13,13 +13,16 @@ class SolicitudWorkflowService
 {
     /** @var array<string, list<string>> */
     private const TRANSITIONS = [
+        'en_recepcion' => ['en_revision'],
+        'pendiente_entrega' => ['cerrado'],
+        'cerrado' => [],
         'pendiente' => ['en_revision'],
         'en_revision' => ['observado', 'en_proceso', 'rechazado'],
         'observado' => ['en_revision', 'rechazado'],
         'en_proceso' => ['aprobado', 'rechazado', 'revisado'],
-        'revisado' => ['terminado'],
+        'revisado' => ['terminado', 'pendiente_entrega'],
         'terminado' => [],
-        'aprobado' => ['en_consejo', 'terminado'],
+        'aprobado' => ['en_consejo', 'terminado', 'pendiente_entrega'],
         'en_consejo' => ['listo', 'rechazado'],
         'listo' => [],
         'rechazado' => [],
@@ -107,7 +110,7 @@ class SolicitudWorkflowService
         if ($target === 'revisado') {
             abort_unless($solicitud->resultado()->whereNotNull('malla_destino_id')->exists(), 409, 'Complete la comparación de mallas antes de concluir la revisión.');
         }
-        if ($target === 'terminado') {
+        if (in_array($target, ['terminado', 'pendiente_entrega'], true)) {
             $result = $solicitud->resultado()->first();
             abort_unless($result?->ruta_informe_tecnico && Storage::disk('local')->exists($result->ruta_informe_tecnico), 409, 'Debe generar el informe académico para terminar.');
         }

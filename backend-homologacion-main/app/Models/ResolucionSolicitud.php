@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['solicitud_id', 'coordinador_id', 'numero_resolucion', 'fecha_aprobacion', 'ruta_archivo'])]
+#[Fillable(['solicitud_id', 'coordinador_id', 'numero_resolucion', 'fecha_aprobacion', 'ruta_archivo', 'registrado_por_id'])]
 class ResolucionSolicitud extends Model
 {
     protected $table = 'resoluciones_solicitud';

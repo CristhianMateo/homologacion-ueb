@@ -8,10 +8,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['estudiante_id', 'coordinador_id', 'carrera_id', 'tramite_proceso_id', 'procedencia_estudios', 'carrera_origen', 'procedencia_origen'])]
+#[Fillable(['estudiante_id', 'coordinador_id', 'carrera_id', 'tramite_proceso_id', 'procedencia_estudios', 'carrera_origen', 'procedencia_origen', 'secretaria_id', 'remitido_at', 'cerrado_at'])]
 class Solicitud extends Model
 {
     protected $table = 'solicitudes';
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['remitido_at' => 'datetime', 'cerrado_at' => 'datetime'];
+    }
 
     /** @return BelongsTo<Carrera, $this> */
     public function carrera(): BelongsTo

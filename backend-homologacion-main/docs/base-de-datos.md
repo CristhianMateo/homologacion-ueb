@@ -24,7 +24,7 @@ roles(id, nombre UNIQUE, timestamps)
 user_has_rol(user_id, rol_id, timestamps, PRIMARY KEY(user_id, rol_id))
 ```
 
-Los valores sembrados son `administrador`, `coordinador` y `estudiante`. La migración correctiva copia asignaciones históricas desde `model_has_roles`, normaliza nombres y elimina esa tabla para impedir dos fuentes de verdad.
+Los valores sembrados son `administrador`, `secretaria`, `coordinador` y `estudiante`. La migración correctiva copia asignaciones históricas desde `model_has_roles`, normaliza nombres y elimina esa tabla para impedir dos fuentes de verdad.
 
 ## Integridad y concurrencia
 
@@ -44,6 +44,7 @@ La base guarda metadatos y rutas privadas; los binarios viven en `storage/app/pr
 | --- | --- | --- |
 | Identidad | `users`, `roles`, `user_has_rol`, `personal_access_tokens` | Cuenta, roles y accesos Bearer |
 | Organización | `facultades`, `carreras`, `modalidades`, `coordinador_carreras` | Oferta académica y alcance de coordinación |
+| Secretaría y padrón | `secretaria_carreras`, `student_registers`, `student_imports`, `movimientos_expediente` | Alcance por carrera, padrón sin cuenta obligatoria, lotes de importación y auditoría administrativa |
 | Procedencia | `antecedentes_academicos` | Estudios de origen; la solicitud conserva su procedencia y carrera |
 | Procesos y requisitos | `tipos_tramite`, `tipos_proceso`, `tramite_proceso`, `requirement_templates`, `documentos_requeridos_proceso` | Combinaciones habilitadas y configuración documental |
 | Expediente | `solicitudes`, `historial_estados_solicitud` | Estudiante, coordinación responsable, carrera y trazabilidad |
@@ -66,3 +67,11 @@ No eliminar cuentas con solicitudes, antecedentes o referencias académicas: uti
 `database/migrations` es el registro ejecutable y ordenado del esquema: incluye roles, configuración de procesos, asignaciones, solicitudes, revisión documental, mallas, resultados, informes y biblioteca de requisitos. Comprueba qué está aplicado con `php artisan migrate:status`; actualiza con `php artisan migrate --force --no-interaction` en producción. Los seeders no sustituyen el historial de migraciones.
 
 Una reversión de código no deshace el esquema ni los datos transformados por migraciones. Respaldar y restaurar debe contemplar conjuntamente PostgreSQL y el almacenamiento privado. Los ajustes de formato de informe y de disponibilidad de descarga no añaden nuevas migraciones.
+
+## Incorporación de Secretaría
+
+La migración `2026_10_23_031944_add_secretary_workflow` añade el rol y los estados `en_recepcion`, `pendiente_entrega` y `cerrado`, crea las cuatro tablas indicadas y añade `secretaria_id`, `remitido_at` y `cerrado_at` a solicitudes y `registrado_por_id` a resoluciones. Las referencias nuevas restringen eliminaciones; no se borran expedientes antiguos ni se les asigna Secretaría automáticamente.
+
+El padrón tiene identificación y correo únicos. Cada registro pertenece actualmente a una carrera y puede enlazarse con una cuenta de estudiante. Validar CSV guarda un lote de vista previa, no estudiantes ni cuentas; confirmar inserta las filas nuevas válidas. Las vistas previas caducan a la hora; confirmar un lote ya confirmado devuelve el resultado previo.
+
+Las asignaturas CSV se agregan a una malla de origen o institucional ya seleccionada. No añaden tablas: la importación reutiliza `asignaturas_creditos`, conserva registros existentes equivalentes y bloquea conflictos. La confirmación revalida el archivo y guarda en una transacción.

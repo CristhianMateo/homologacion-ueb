@@ -25,7 +25,7 @@ class CoordinatorDocumentService
                 return $document->load(['documentoRequerido', 'estadoDocumento', 'observaciones', 'verificaciones.coordinador']);
             }
             $data = ['estado_documento_id' => EstadoDocumento::where('nombre', $state)->firstOrFail()->id, 'validez' => $state === 'aprobado', 'revisado_at' => now(), 'revisado_por_id' => $coordinator->id];
-            if ($state === 'presentado' || ($state === 'aprobado' && ! $document->recibido_at)) {
+            if (($state === 'presentado' && ! $document->recibido_at) || ($state === 'aprobado' && ! $document->recibido_at)) {
                 $data['recibido_at'] = now();
                 $data['recibido_por_id'] = $coordinator->id;
             }

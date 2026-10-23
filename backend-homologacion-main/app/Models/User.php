@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
@@ -45,6 +46,9 @@ class User extends Authenticatable
 
     public function hasAcademicHistory(): bool
     {
+        if (DB::table('movimientos_expediente')->where('usuario_id', $this->id)->exists() || DB::table('student_imports')->where('usuario_id', $this->id)->exists() || DB::table('student_registers')->where('user_id', $this->id)->orWhere('importado_por_id', $this->id)->exists()) {
+            return true;
+        }
         foreach (self::academicHistoryRelations() as $relation) {
             $attribute = Str::snake($relation).'_exists';
             if ($this->getAttribute($attribute) !== null ? $this->getAttribute($attribute) : $this->{$relation}()->exists()) {
@@ -210,6 +214,11 @@ class User extends Authenticatable
     }
 
     /** @return BelongsToMany<Carrera, $this> */
+    public function carrerasSecretaria(): BelongsToMany
+    {
+        return $this->belongsToMany(Carrera::class, 'secretaria_carreras', 'secretaria_id', 'carrera_id')->withTimestamps();
+    }
+
     public function carrerasCoordinadas(): BelongsToMany
     {
         return $this->belongsToMany(Carrera::class, 'coordinador_carreras', 'coordinador_id', 'carrera_id')

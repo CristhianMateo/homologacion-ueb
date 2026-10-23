@@ -27,7 +27,7 @@ class StudentController extends Controller
             })
             ->when(array_key_exists('cuenta_activa', $filters), fn (Builder $query) => $query->where('cuenta_activa', $filters['cuenta_activa']))
             ->when($filters['procedencia'] ?? null, fn (Builder $query, string $provenance) => $query->whereHas('ultimoAntecedenteAcademico', fn (Builder $background) => $background->where('procedencia', $provenance)))
-            ->withCount(['solicitudesComoEstudiante as procesos_registrados_count', 'solicitudesComoEstudiante as procesos_finalizados_count' => fn (Builder $query) => $query->whereHas('ultimoHistorialEstado.estadoSolicitud', fn (Builder $state) => $state->whereIn('nombre', ['listo', 'terminado', 'rechazado']))])
+            ->withCount(['solicitudesComoEstudiante as procesos_registrados_count', 'solicitudesComoEstudiante as procesos_finalizados_count' => fn (Builder $query) => $query->whereHas('ultimoHistorialEstado.estadoSolicitud', fn (Builder $state) => $state->whereIn('nombre', ['listo', 'terminado', 'rechazado', 'cerrado']))])
             ->orderBy($filters['sort'] ?? 'apellidos')->orderBy('nombres_completos')->orderBy('id')
             ->paginate($filters['per_page'] ?? 15)
             ->withQueryString();
