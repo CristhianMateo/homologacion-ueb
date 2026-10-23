@@ -2,7 +2,7 @@
 
 ## Acceso y contraseñas
 
-`POST /api/v1/login` recibe correo y contraseña y devuelve un token Bearer. El registro público está deshabilitado; administración y coordinación crean cuentas dentro de sus permisos. La identificación validada se usa como contraseña inicial en el flujo de alta y obliga a cambiarla antes de acceder al módulo.
+`POST /api/v1/login` recibe correo y contraseña y devuelve un token Bearer. El registro público está deshabilitado; Administración y Coordinación crean cuentas dentro de sus permisos; Secretaría también crea o reutiliza la cuenta al iniciar un expediente desde el padrón. La identificación validada se usa como contraseña inicial en el flujo de alta y obliga a cambiarla antes de acceder al módulo.
 
 `GET /me` representa la sesión. Los middleware exigen cuenta activa y cambio de contraseña; `/change-password` y `/logout` se permiten para completar o abandonar la sesión inicial. Al cambiar la contraseña se revocan accesos anteriores y se utiliza el nuevo token de la respuesta. La recuperación se solicita por `/forgot-password`; `/reset-password` verifica el token y exige iniciar sesión nuevamente.
 
@@ -150,6 +150,6 @@ Resultado: **192 pruebas aprobadas, 1241 aserciones**. Pint, exportación OpenAP
 
 El catálogo incorpora `secretaria`. Administración crea su cuenta y asigna al menos una carrera activa; el módulo `/secretary` requiere autenticación, cuenta activa y cambio inicial de contraseña completado. Secretaría no obtiene acceso a `/admin`, `/coordinator` ni a expedientes de carreras ajenas.
 
-Para demostración local existe `php artisan db:seed --class=SecretaryDemoSeeder --no-interaction`: exige entorno local/testing y una carrera con coordinación activa; no cambia una contraseña existente. Su cuenta de demostración es `secretaria.demo@example.test`. El procedimiento de tres cuentas de `auth:reset-demo` descrito arriba no incluye esta cuenta. No ejecutar seeders de demostración en producción.
+Para demostración local existe `php artisan db:seed --class=SecretaryDemoSeeder --no-interaction`: requiere entorno local/testing y una carrera activa; prioriza una carrera con coordinación activa; no cambia una contraseña existente. Su cuenta de demostración es `secretaria.demo@example.test`. El procedimiento de tres cuentas de `auth:reset-demo` descrito arriba no incluye esta cuenta. No ejecutar seeders de demostración en producción.
 
 Secretaría solo puede reenviar credenciales de cuentas activas creadas por ese usuario y dentro de su alcance. El reenvío restablece una contraseña temporal según `UserService`; no debe usarse para obtener acceso de otro rol durante una prueba compartida. La importación del padrón no envía credenciales; la creación de cuenta al iniciar el expediente sí intenta enviarlas tras confirmar la transacción.
