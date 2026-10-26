@@ -16,12 +16,12 @@ class StudentImportController extends Controller
 {
     public function template(): Response
     {
-        return response("\xEF\xBB\xBF".implode(',', StudentImportService::HEADERS)."\r\npasaporte,AB12345,Nombres,Apellidos,estudiante@example.test,0991234567\r\n", 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="plantilla-estudiantes.csv"', 'Cache-Control' => 'private, no-store']);
+        return response("\xEF\xBB\xBF".implode(',', StudentImportService::HEADERS)."\r\npasaporte,AB12345,Nombres,Apellidos,estudiante@example.test,,NOMBRE EXACTO DE LA CARRERA\r\n", 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="plantilla-estudiantes.csv"', 'Cache-Control' => 'private, no-store']);
     }
 
     public function preview(ImportStudentsRequest $r, StudentImportService $s): JsonResponse
     {
-        return response()->json(['data' => $s->preview($r->file('archivo'), (int) $r->validated('carrera_id'), $r->user())], 201);
+        return response()->json(['data' => $s->preview($r->file('archivo'), $r->filled('carrera_id') ? (int) $r->validated('carrera_id') : null, $r->user())], 201);
     }
 
     public function confirm(Request $r, int $import, StudentImportService $s): JsonResponse
@@ -39,6 +39,10 @@ class StudentImportController extends Controller
     {
         $data = $r->validate(['search' => ['nullable', 'string', 'max:120'], 'page' => ['nullable', 'integer', 'min:1']]);
         $q = StudentRegister::query()->when($data['search'] ?? null, fn ($q, $v) => $q->where(fn ($q) => $q->whereLike('nombres', '%'.$v.'%')->orWhereLike('apellidos', '%'.$v.'%')->orWhereLike('cedula', '%'.$v.'%')->orWhereLike('email', '%'.$v.'%')));
+        if (! $r->user()->hasRole('administrador')) {
+            $q->whereIn('carrera_id', $r->user()->carrerasCoordinadas()->pluck('carreras.id'));
+        }
+        $q->with('carrera:id,nombre');
 
         return response()->json($q->orderBy('apellidos')->paginate(20));
     }

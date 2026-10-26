@@ -116,6 +116,7 @@ function RoleRoutes({ user, role, segments }: { user: ApiUser; role: UserRole; s
   }
 
   if (role === 'coordinador') {
+    if (section === 'importar-estudiantes') return <AdminStudentImport base="/coordinator" />
     if (section === 'solicitudes') return Number.isFinite(id) ? <CoordinatorSolicitudDetalle id={id} /> : <SolicitudesList base="/coordinator" careers={user.carreras_coordinadas} />
     if (section === 'estudiantes') return <CoordinatorStudents me={user} />
     if (section === 'requisitos') return <CoordinatorRequirements />

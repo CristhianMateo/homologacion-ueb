@@ -142,6 +142,11 @@ Route::prefix('v1')->group(function (): void {
         });
 
         Route::prefix('coordinator')->name('coordinator.')->middleware('role:coordinador')->group(function (): void {
+            Route::get('/student-register/template', [StudentImportController::class, 'template']);
+            Route::get('/student-register', [StudentImportController::class, 'index']);
+            Route::post('/student-imports/preview', [StudentImportController::class, 'preview'])->middleware('throttle:10,1');
+            Route::post('/student-imports/{import}/confirm', [StudentImportController::class, 'confirm'])->whereNumber('import')->middleware('throttle:10,1');
+            Route::get('/student-imports/{import}/errors', [StudentImportController::class, 'errors'])->whereNumber('import');
             Route::get('/catalogo', CoordinatorCatalogController::class)->name('catalogo');
             Route::get('/requirements', [CoordinatorRequirementController::class, 'index'])->name('requirements.index');
             Route::post('/requirements', [CoordinatorRequirementController::class, 'store'])->name('requirements.store');
@@ -161,6 +166,7 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/solicitudes', [CoordinatorSolicitudController::class, 'index'])->name('solicitudes.index');
             Route::get('/solicitudes/{solicitud}', [CoordinatorSolicitudController::class, 'show'])->whereNumber('solicitud')->name('solicitudes.show');
             Route::get('/solicitudes/{solicitud}/documents', [CoordinatorDocumentController::class, 'index'])->whereNumber('solicitud')->name('solicitudes.documents.index');
+            Route::put('/solicitudes/{solicitud}/documents/checklist', [CoordinatorDocumentController::class, 'saveChecklist'])->whereNumber('solicitud')->middleware('throttle:20,1');
             Route::get('/documents/{documento}', [CoordinatorDocumentController::class, 'show'])->whereNumber('documento')->name('documents.show');
             Route::get('/documents/{documento}/download', [CoordinatorDocumentController::class, 'download'])->whereNumber('documento')->name('documents.download');
             Route::post('/solicitudes/{solicitud}/documents/validate', [CoordinatorDocumentController::class, 'validateMany'])->whereNumber('solicitud')->middleware('throttle:20,1');

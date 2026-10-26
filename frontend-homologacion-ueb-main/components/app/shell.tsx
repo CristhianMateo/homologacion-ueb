@@ -25,6 +25,7 @@ const navByRole: Record<UserRole, NavItem[]> = {
     { path: 'perfil', label: 'Mi perfil y antecedentes', icon: UserRound },
   ],
   coordinador: [
+    { path: 'importar-estudiantes', label: 'Carga de estudiantes', icon: GraduationCap },
     { path: '', label: 'Panel principal', icon: LayoutDashboard },
     { path: 'solicitudes', label: 'Solicitudes', icon: ClipboardCheck },
     { path: 'estudiantes', label: 'Estudiantes', icon: GraduationCap },

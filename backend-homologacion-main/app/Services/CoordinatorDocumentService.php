@@ -11,6 +11,22 @@ class CoordinatorDocumentService
 {
     public function __construct(private CoordinatorAccessService $access, private SolicitudWorkflowService $workflow) {}
 
+    /** @param list<array{id:int, estado:string, observacion?:string|null}> $rows */
+    public function saveChecklist(User $coordinator, int $solicitudId, array $rows): void
+    {
+        DB::transaction(function () use ($coordinator, $solicitudId, $rows): void {
+            $solicitud = $this->access->solicitud($coordinator, $solicitudId, true);
+            abort_unless(in_array($this->workflow->currentState($solicitud), ['pendiente', 'en_revision', 'observado'], true), 409, 'La solicitud ya no admite cambios documentales.');
+            $ids = $solicitud->documentos()->lockForUpdate()->pluck('id')->sort()->values()->all();
+            $submitted = collect($rows)->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            abort_unless($ids === $submitted, 422, 'Envíe el checklist completo del expediente, sin documentos ajenos ni repetidos.');
+            foreach ($rows as $row) {
+                $this->review($coordinator, (int) $row['id'], $row['estado'], $row['observacion'] ?? null, false);
+            }
+            $this->workflow->advanceToProcessingWhenReady($solicitud, $coordinator);
+        });
+    }
+
     public function review(User $coordinator, int $id, string $state, ?string $observation, bool $advance = true): SolicitudDocumento
     {
         return DB::transaction(function () use ($coordinator, $id, $state, $observation, $advance): SolicitudDocumento {

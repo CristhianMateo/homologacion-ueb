@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Coordinator;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Coordinator\ReviewDocumentRequest;
+use App\Http\Requests\Api\Coordinator\SaveChecklistRequest;
 use App\Http\Requests\Api\Coordinator\ValidateDocumentsRequest;
 use App\Http\Requests\Api\Coordinator\VerifyDocumentRequest;
 use App\Http\Resources\Api\CoordinatorDocumentResource;
@@ -16,6 +17,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DocumentController extends Controller
 {
+    public function saveChecklist(SaveChecklistRequest $request, int $solicitud, CoordinatorDocumentService $service): JsonResponse
+    {
+        $service->saveChecklist($request->user(), $solicitud, $request->validated('documentos'));
+
+        return response()->json(['success' => true, 'message' => 'Checklist y observaciones guardados correctamente.']);
+    }
+
     public function index(Request $request, int $solicitud, CoordinatorAccessService $access): JsonResponse
     {
         $record = $access->solicitud($request->user(), $solicitud);

@@ -81,7 +81,7 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
           if(path==='/coordinator/curricula')return Response.json({data:parsed.searchParams.get('tipo')==='origen'?[origin]:[destination],meta:{current_page:1,last_page:1,total:1}});
           if(path==='/coordinator/curricula/2')return Response.json({data:destination});
           if(path==='/coordinator/curricula/2/subjects/import'){const confirm=options.body.get('confirmar')==='1';window.__confirmed=confirm;return Response.json({data:{filas:[{fila:2,codigo:'CSV-1',nombre:'Nueva asignatura',estado:'nuevo',detalle:'Datos validos'}],nuevos:1,existentes:0,errores:0,confirmado:confirm},message:confirm?'Asignaturas importadas correctamente.':'Archivo validado.'})}
-          if(path==='/coordinator/solicitudes/40/documents/validate'){window.__validated=true;window.__stage='en_proceso';return Response.json({success:true})}
+          if(path==='/coordinator/solicitudes/40/documents/checklist'){window.__validated=true;window.__stage='en_proceso';return Response.json({success:true})}
           if(path==='/coordinator/solicitudes/40/documents')return Response.json({data:[{id:1,requisito:{nombre:'Documento de identidad'},estado:window.__validated?'aprobado':'presentado',obligatorio:true,recibido_at:'2026-10-23T05:00:00Z'}]});
           if(path==='/coordinator/solicitudes/40/comparisons'){
             if(options.method==='POST'){window.__saved=JSON.parse(options.body);window.__rows=[{id:1,asignatura_origen:ref(origin.asignaturas[0],origin),asignaturas_origen:[ref(origin.asignaturas[0],origin)],asignatura_destino:ref(destination.asignaturas[0],destination),porcentaje_coincidencia:90,observacion:'Prueba'}]}
@@ -98,10 +98,12 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
     const setSelect=async(label,value)=>evaluate(`(()=>{const input=Array.from(document.querySelectorAll('label.field')).find(l=>l.textContent.includes(${JSON.stringify(label)})).querySelector('select');input.value=${JSON.stringify(value)};input.dispatchEvent(new Event('change',{bubbles:true}));})()`)
     await send('Emulation.setDeviceMetricsOverride',{width:390,height:1000,deviceScaleFactor:1,mobile:true})
     await send('Page.navigate',{url:`${base}/#/solicitudes/40`})
-    await until("document.body.textContent.includes('Validar todos (1)')")
-    await click('Validar todos (1)')
+    await until("document.body.textContent.includes('Marcar todos como revisados')")
+    await click('Marcar todos como revisados')
     assert.equal(await evaluate('window.__validated'),undefined)
-    await click('Confirmar validación de todos')
+    await click('Revisar y guardar checklist')
+    assert.equal(await evaluate('window.__validated'),undefined)
+    await click('Confirmar y guardar checklist')
     await until("document.body.textContent.includes('Continuar a equivalencias')")
     assert.equal(await evaluate("document.querySelector('.manual-comparison-form')===null"),true,'La selección de mallas es el primer paso')
     await setSelect('Malla de origen','1')

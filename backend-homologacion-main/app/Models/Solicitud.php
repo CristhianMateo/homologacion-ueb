@@ -13,6 +13,21 @@ class Solicitud extends Model
 {
     protected $table = 'solicitudes';
 
+    public function isRecognition(): bool
+    {
+        return $this->tramiteProceso->tipoTramite->nombre === 'reconocimiento';
+    }
+
+    public function minimumSimilarity(): float
+    {
+        return (float) config($this->isRecognition() ? 'homologacion.reconocimiento_coincidencia_minima' : 'homologacion.coincidencia_minima');
+    }
+
+    public function acceptsSimilarity(float $percentage): bool
+    {
+        return $percentage <= 100 && ($this->isRecognition() ? $percentage > $this->minimumSimilarity() : $percentage >= $this->minimumSimilarity());
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {

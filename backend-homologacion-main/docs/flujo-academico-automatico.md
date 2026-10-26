@@ -40,7 +40,7 @@ Un requisito obligatorio observado lleva la solicitud a `observado`. Secretaría
 
 El coordinador selecciona una malla de origen del estudiante y una malla institucional de la carrera de destino, ambas activas y con asignaturas. Registra manualmente las equivalencias; puede agrupar varias materias de origen para una de destino. Las mallas y sus materias se pueden registrar manualmente o importar por CSV desde el detalle de cada malla, con plantilla y vista previa. Los conflictos impiden la importación completa de ese archivo de asignaturas. La interfaz avisa desde el inicio del expediente si faltan mallas; esto no impide revisar requisitos. El análisis se presenta en tres pasos: elegir mallas, agregar equivalencias y revisar/finalizar con confirmación. No se decide equivalencia automáticamente por nombres ni mediante `similar_text`.
 
-La similitud de cada equivalencia debe ser **mayor al 75 % y no superar el 100 %**. Se comprueba al crear, editar y finalizar; 75 % exacto no es válido. Este porcentaje es independiente de la cobertura total de la malla.
+En **Homologación** la similitud debe ser **al menos 80 % y no superar 100 %**; 80 % exacto es válido. En **Reconocimiento** se conserva provisionalmente el criterio anterior, mayor a 75 % y hasta 100 %, pendiente de ratificación. Se comprueba al crear, editar y finalizar. Este porcentaje es independiente de la cobertura total de la malla.
 
 Una materia de origen no se reutiliza en otra equivalencia. Una materia de destino solo se reconoce una vez. La suma de créditos de origen debe cubrir los créditos de destino; si es insuficiente, esa equivalencia no aporta créditos reconocidos.
 
@@ -52,7 +52,8 @@ cobertura = 100 × créditos reconocidos / créditos totales de destino
 
 | Parámetro en `config/homologacion.php` | Valor actual | Interpretación |
 | --- | ---: | --- |
-| `coincidencia_minima` | 75 | La similitud debe superar este valor |
+| `coincidencia_minima` | 80 | Mínimo inclusivo de Homologación |
+| `reconocimiento_coincidencia_minima` | 75 | Mínimo exclusivo provisional de Reconocimiento |
 | `cobertura_parcial_minima` | 30 | Cobertura mínima para conclusión global parcial |
 | `cobertura_total_minima` | 100 | Cobertura total y todas las materias cubiertas |
 
@@ -104,7 +105,7 @@ flowchart TD
 1. Configura requisitos diferentes para reconocimiento y homologación y asígnalos a una carrera.
 2. Registra un estudiante; comprueba que identificación o correo repetidos no crean datos parciales.
 3. Observa un obligatorio y después corrígelo. Valida los pendientes y comprueba el avance a análisis.
-4. Registra una equivalencia con 75 %: debe rechazarse. Prueba una superior a 75 %, créditos insuficientes y un origen reutilizado.
+4. En Homologación comprueba que 79,99 % se rechaza y 80 % se admite. Prueba créditos insuficientes y un origen reutilizado. En Reconocimiento conserva la prueba del criterio provisional mayor a 75 %.
 5. Finaliza el análisis y genera el informe. Comprueba formato, almacenamiento y estado `pendiente_entrega` para Secretaría o `terminado` para el flujo compatible. En el primer caso registra la entrega y verifica `cerrado`.
 6. Ingresa como estudiante: descarga solo tras finalizar. Una URL directa anticipada devuelve 409; un expediente ajeno devuelve 404.
 7. Repite la generación: conserva el archivo. Comprueba también reconocimiento sin equivalencias, con justificación y materias pendientes.

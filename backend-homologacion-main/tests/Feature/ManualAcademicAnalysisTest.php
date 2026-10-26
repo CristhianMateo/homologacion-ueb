@@ -5,10 +5,26 @@ namespace Tests\Feature;
 use App\Models\ComparacionAsignatura;
 use App\Models\MallaCurricular;
 use App\Models\Solicitud;
+use App\Models\TramiteProceso;
 use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
 class ManualAcademicAnalysisTest extends CoordinatorWorkflowTestCase
 {
+    public function test_homologation_accepts_exactly_80_and_rejects_lower_on_create_and_update(): void
+    {
+        $c = $this->scenario('en_proceso');
+        $process = TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->firstOrFail();
+        $c['solicitud']->update(['tramite_proceso_id' => $process->id]);
+        [, , $first, $second, $target] = $this->pair($c);
+        $body = ['asignaturas_origen_ids' => [$first->id, $second->id], 'asignatura_destino_id' => $target->id];
+        $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/comparisons';
+        $this->postJson($url, [...$body, 'porcentaje_coincidencia' => 79.99])->assertUnprocessable();
+        $id = $this->postJson($url, [...$body, 'porcentaje_coincidencia' => 80])->assertCreated()->json('data.id');
+        $this->assertSame(4, $c['solicitud']->fresh()->resultado->total_creditos_reconocidos);
+        $this->putJson('/api/v1/coordinator/comparisons/'.$id, [...$body, 'porcentaje_coincidencia' => 79.99])->assertUnprocessable();
+        $this->assertDatabaseHas('comparaciones_asignatura', ['id' => $id, 'porcentaje_coincidencia' => 80]);
+    }
+
     public function test_legacy_low_similarity_cannot_be_used_to_finalize_the_analysis(): void
     {
         $c = $this->scenario();

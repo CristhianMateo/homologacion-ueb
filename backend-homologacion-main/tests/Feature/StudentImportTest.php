@@ -13,6 +13,35 @@ use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
 class StudentImportTest extends CoordinatorWorkflowTestCase
 {
+    public function test_coordinator_imports_only_assigned_careers_and_phone_is_optional(): void
+    {
+        $c = $this->scenario();
+        $rows = "pasaporte,COOR001,Ana,Perez,coor1@example.test,,{$c['career']->nombre}\n"
+            ."pasaporte,COOR002,Luis,Rios,coor2@example.test,,{$c['otherCareer']->nombre}\n"
+            ."pasaporte,COOR003,Eva,Paz,coor3@example.test,,Carrera inexistente\n";
+        $file = UploadedFile::fake()->createWithContent('estudiantes.csv', implode(',', StudentImportService::HEADERS)."\n".$rows);
+        $id = $this->postJson('/api/v1/coordinator/student-imports/preview', ['archivo' => $file])
+            ->assertCreated()->assertJsonPath('data.filas.0.estado', 'nuevo')
+            ->assertJsonPath('data.filas.1.estado', 'error')->assertJsonPath('data.filas.2.estado', 'error')->json('data.id');
+        $this->postJson('/api/v1/coordinator/student-imports/'.$id.'/confirm')->assertOk()->assertJsonPath('data.resultado.creados', 1);
+        $this->assertDatabaseHas('student_registers', ['cedula' => 'COOR001', 'numero_celular' => null, 'carrera_id' => $c['career']->id]);
+        $this->getJson('/api/v1/coordinator/student-register?search=Perez')->assertOk()->assertJsonCount(1, 'data');
+        $this->asUser($c['otherCoordinator']);
+        $this->getJson('/api/v1/coordinator/student-register')->assertOk()->assertJsonCount(0, 'data');
+        $this->postJson('/api/v1/coordinator/student-imports/'.$id.'/confirm')->assertNotFound();
+    }
+
+    public function test_confirmation_rechecks_coordinator_assignment(): void
+    {
+        $c = $this->scenario();
+        $file = UploadedFile::fake()->createWithContent('estudiantes.csv', implode(',', StudentImportService::HEADERS)."\npasaporte,SCOPE001,Ana,Perez,scope@example.test,,{$c['career']->nombre}\n");
+        $id = $this->postJson('/api/v1/coordinator/student-imports/preview', ['archivo' => $file])->assertCreated()->json('data.id');
+        $c['assignment']->estudiantes()->delete();
+        $c['coordinator']->carrerasCoordinadas()->detach($c['career']->id);
+        $this->postJson('/api/v1/coordinator/student-imports/'.$id.'/confirm')->assertOk()->assertJsonPath('data.resultado.creados', 0)->assertJsonPath('data.resultado.errores', 1);
+        $this->assertDatabaseMissing('student_registers', ['cedula' => 'SCOPE001']);
+    }
+
     private function admin(): User
     {
         $u = User::factory()->create();
@@ -24,7 +53,7 @@ class StudentImportTest extends CoordinatorWorkflowTestCase
 
     private function csv(string $rows): UploadedFile
     {
-        return UploadedFile::fake()->createWithContent('estudiantes.csv', implode(',', StudentImportService::HEADERS)."\n".$rows);
+        return UploadedFile::fake()->createWithContent('estudiantes.csv', implode(',', array_slice(StudentImportService::HEADERS, 0, -1))."\n".$rows);
     }
 
     public function test_preview_and_confirm_preserve_history_and_import_only_valid_rows_without_accounts_or_emails(): void

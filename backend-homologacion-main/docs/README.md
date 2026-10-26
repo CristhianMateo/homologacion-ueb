@@ -4,6 +4,7 @@ Esta documentación describe el sistema actual, no un historial de modificacione
 
 | Guía | Qué explica |
 | --- | --- |
+| [Implementación y relevo de la revisión de octubre](implementacion-y-relevo-2026-10-25.md) | Acuerdos nuevos, primer paquete implementado, contratos y reparto de pendientes entre ambos desarrolladores; trabajo en curso |
 | [Guía de roles y pruebas](guia-roles-y-pruebas.md) | Responsabilidades, recorrido por pantallas, ejemplos y resultados esperados para validar en equipo |
 | [Arquitectura](arquitectura-backend.md) | Responsabilidades, archivos principales, seguridad y recorrido de una petición |
 | [Flujo académico](flujo-academico-automatico.md) | Procesos, requisitos, registro, checklist, equivalencias, estados e informes |

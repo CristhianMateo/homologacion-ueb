@@ -23,13 +23,8 @@ class AcademicAnalysisService
     public function createComparison(User $coordinator, Solicitud $solicitud, array $data): ComparacionAsignatura
     {
         return DB::transaction(function () use ($coordinator, $solicitud, $data): ComparacionAsignatura {
-            if ((float) $data['porcentaje_coincidencia'] <= config('homologacion.coincidencia_minima')) {
-                throw ValidationException::withMessages([
-                    'porcentaje_coincidencia' => 'La similitud debe ser mayor a 75 % para registrar una equivalencia.',
-                ]);
-            }
-
             $locked = $this->access->solicitud($coordinator, $solicitud->id, true);
+            $this->validateSimilarity($locked, $data['porcentaje_coincidencia']);
             abort_unless($this->workflow->currentState($locked) === 'en_proceso', 409, 'La solicitud no está en etapa de análisis académico.');
             [$origins, $destination] = $this->validatedGroup($locked, $data);
             $origin = $origins->first();
@@ -55,14 +50,9 @@ class AcademicAnalysisService
     public function updateComparison(User $coordinator, int $id, array $data): ComparacionAsignatura
     {
         return DB::transaction(function () use ($coordinator, $id, $data): ComparacionAsignatura {
-            if ((float) $data['porcentaje_coincidencia'] <= config('homologacion.coincidencia_minima')) {
-                throw ValidationException::withMessages([
-                    'porcentaje_coincidencia' => 'La similitud debe ser mayor a 75 % para registrar una equivalencia.',
-                ]);
-            }
-
             $comparison = $this->access->comparison($coordinator, $id);
             $solicitud = $this->access->solicitud($coordinator, $comparison->solicitud_id, true);
+            $this->validateSimilarity($solicitud, $data['porcentaje_coincidencia']);
             abort_unless($this->workflow->currentState($solicitud) === 'en_proceso', 409, 'La solicitud no está en etapa de análisis académico.');
             [$origins, $destination] = $this->validatedGroup($solicitud, $data, $comparison->id);
             $comparison->update([
@@ -137,7 +127,7 @@ class AcademicAnalysisService
         $usedOrigins = $recognized = [];
         foreach ($comparisons as $comparison) {
             $sources = $comparison->asignaturasOrigen->isNotEmpty() ? $comparison->asignaturasOrigen : collect([$comparison->asignaturaOrigen]);
-            if ($sources->sum('numero_creditos') < $comparison->asignaturaDestino->numero_creditos || $sources->contains(fn ($subject) => isset($usedOrigins[$subject->id])) || (float) $comparison->porcentaje_coincidencia <= config('homologacion.coincidencia_minima') || isset($usedOrigins[$comparison->asignatura_origen_id]) || isset($recognized[$comparison->asignatura_destino_id])) {
+            if ($sources->sum('numero_creditos') < $comparison->asignaturaDestino->numero_creditos || $sources->contains(fn ($subject) => isset($usedOrigins[$subject->id])) || ! $solicitud->acceptsSimilarity((float) $comparison->porcentaje_coincidencia) || isset($usedOrigins[$comparison->asignatura_origen_id]) || isset($recognized[$comparison->asignatura_destino_id])) {
                 continue;
             }
             $recognized[$comparison->asignatura_destino_id] = $comparison;
@@ -155,7 +145,7 @@ class AcademicAnalysisService
             'total_creditos_reconocidos' => $credits, 'total_creditos_destino' => $total,
             'porcentaje_cobertura' => round($coverage, 2), 'conclusion_general' => $conclusion, 'observacion' => $observation ?? $existing?->observacion,
             'criterios_aplicados' => [
-                ...config('homologacion'), 'metodo' => 'Equivalencias seleccionadas manualmente por el coordinador; suma de créditos de origen y destino reconocido una sola vez.',
+                ...config('homologacion'), 'coincidencia_minima' => $solicitud->minimumSimilarity(), 'minimo_inclusivo' => ! $solicitud->isRecognition(), 'metodo' => 'Equivalencias seleccionadas manualmente por el coordinador; suma de créditos de origen y destino reconocido una sola vez.',
                 'malla_origen' => $origin->nombre, 'malla_destino' => $destination->nombre,
                 'asignaturas' => $subjects->map(function ($subject) use ($recognized): array {
                     $comparison = $recognized[$subject->id] ?? null;
@@ -174,6 +164,7 @@ class AcademicAnalysisService
     private function validatedGroup(Solicitud $solicitud, array $data, ?int $excluded = null): array
     {
         $ids = $data['asignaturas_origen_ids'] ?? [$data['asignatura_origen_id']];
+        abort_unless(count($ids) >= 1 && count($ids) <= 2, 422, 'Seleccione una o dos asignaturas de origen por equivalencia.');
         $origins = AsignaturaCredito::query()->with('mallaCurricular')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
         abort_unless($origins->count() === count($ids), 422, 'Seleccione materias de origen existentes y sin repetir.');
         $destination = null;
@@ -188,10 +179,19 @@ class AcademicAnalysisService
         return [$origins, $destination];
     }
 
+    private function validateSimilarity(Solicitud $solicitud, float|int|string $percentage): void
+    {
+        if (! $solicitud->acceptsSimilarity((float) $percentage)) {
+            $condition = $solicitud->isRecognition() ? 'mayor a ' : 'al menos ';
+            throw ValidationException::withMessages(['porcentaje_coincidencia' => 'La coincidencia debe ser '.$condition.$solicitud->minimumSimilarity().' % y no superar 100 %.']);
+        }
+    }
+
     private function assertValidSimilarities(Solicitud $solicitud): void
     {
-        abort_if($solicitud->comparacionesAsignaturas()->where('porcentaje_coincidencia', '<=', config('homologacion.coincidencia_minima'))->exists(), 422,
-            'Hay equivalencias con similitud de 75 % o menos. Corríjalas o elimínelas antes de finalizar el análisis.');
+        foreach ($solicitud->comparacionesAsignaturas()->get() as $comparison) {
+            $this->validateSimilarity($solicitud, $comparison->porcentaje_coincidencia);
+        }
     }
 
     /** @return array{AsignaturaCredito, AsignaturaCredito} */

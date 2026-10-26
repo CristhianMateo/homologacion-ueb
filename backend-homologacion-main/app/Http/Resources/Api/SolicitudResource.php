@@ -21,6 +21,7 @@ class SolicitudResource extends JsonResource
     {
         return [
             'id' => $this->resource->getKey(),
+            'criterio_coincidencia' => ['minimo' => $this->resource->minimumSimilarity(), 'inclusivo' => ! $this->resource->isRecognition()],
             'secretaria_id' => $this->resource->secretaria_id,
             'remitido_at' => $this->resource->remitido_at,
             'cerrado_at' => $this->resource->cerrado_at,

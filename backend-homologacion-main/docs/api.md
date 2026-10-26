@@ -296,7 +296,7 @@ Los ciclos admitidos son `primero` a `decimo`. La carga horaria no se solicita, 
 | Método | Endpoint | Query/body y validación | Respuesta correcta | Errores específicos |
 | --- | --- | --- | --- | --- |
 | GET | `/coordinator/solicitudes/{id}/comparisons` | — | 200; matriz con códigos, créditos, ciclo y porcentaje | 404 solicitud ajena |
-| POST | `/coordinator/solicitudes/{id}/comparisons` | IDs origen/destino distintos; porcentaje mayor a 75 y hasta 100; observación opcional | 201; comparación | 403 destino ajeno; 409 etapa/duplicado; 422 |
+| POST | `/coordinator/solicitudes/{id}/comparisons` | IDs origen/destino distintos; Homologación: porcentaje desde 80 hasta 100; Reconocimiento: mayor a 75 hasta ratificación; observación opcional | 201; comparación | 403 destino ajeno; 409 etapa/duplicado; 422 |
 | PUT | `/coordinator/comparisons/{id}` | cuerpo completo de comparación | 200; comparación actualizada | 403, 404, 409, 422 |
 | DELETE | `/coordinator/comparisons/{id}` | — | 200; confirmación | 404 ajena; 409 fuera de análisis |
 | GET | `/coordinator/solicitudes/{id}/result` | — | 200; resultado | 404 solicitud/resultado |
@@ -390,7 +390,7 @@ Prueba manual: entrar como coordinador, configurar un documento obligatorio para
 - `UserResource.puede_eliminar` impide ofrecer eliminación de cuentas con historial o referencias académicas. La eliminación devuelve 409 si existe historial; usar activación/desactivación para conservar relaciones.
 - `POST /coordinator/students/validate-identity` comprueba identificación y correo antes de completar el registro. Guardar vuelve a validar y la base protege las restricciones únicas.
 - `POST /coordinator/solicitudes/{solicitud}/documents/validate` recibe `documentos_ids` (1–100 enteros distintos). Valida en una transacción; documentos ajenos a la solicitud responden 404 y documentos observados requieren revisión individual (409).
-- Equivalencias: `porcentaje_coincidencia` debe ser mayor a 75 y menor o igual a 100. Se admiten `asignaturas_origen_ids` para agrupación; no se reutilizan orígenes ni destinos. Créditos y conclusión se calculan en el servidor. La revisión de mallas es manual.
+- Equivalencias: `porcentaje_coincidencia` debe ser de al menos 80 en Homologación; en Reconocimiento conserva provisionalmente mayor a 75. El máximo es 100. Se admiten `asignaturas_origen_ids` con una o dos materias para agrupación; no se reutilizan orígenes ni destinos. Créditos y conclusión se calculan en el servidor. La revisión de mallas es manual.
 - `GET /student/solicitudes/{id}/informe/download` exige `terminado` o `listo` (409 antes de finalizar). El detalle devuelve `informe_download_url=null` en otros estados. Propiedad y existencia del archivo también se comprueban.
 - Los formatos PDF se eligen según el trámite. Se conserva el archivo emitido; generar no crea una nueva versión. El memorando sigue con numeración provisional; calificaciones ausentes se muestran como N/R.
 
@@ -564,3 +564,12 @@ Obtenido con `php artisan route:list --path=api --except-vendor --json`. Las rut
 | POST | `/api/v1/student/solicitudes/{solicitud}/enviar` | `Student\SolicitudController@submit` |
 | GET / HEAD | `/api/v1/student/solicitudes/{solicitud}/informe/download` | `Student\ResolutionController@report` |
 | GET / HEAD | `/api/v1/student/solicitudes/{solicitud}/resolucion/download` | `Student\ResolutionController@download` |
+
+
+### Contratos de la revisión de octubre (paquete inicial)
+
+La importación de estudiantes incorpora `carrera` como séptima columna CSV y permite celular vacío. Los endpoints `/admin/student-register`, `/admin/student-register/template`, `/admin/student-imports/preview`, `/admin/student-imports/{id}/confirm` y `/admin/student-imports/{id}/errors` también están disponibles bajo `/coordinator`. Coordinación consulta e importa únicamente en carreras asignadas, revalidadas al confirmar. Un lote solo puede confirmarse o consultarse por su propietario.
+
+`PUT /coordinator/solicitudes/{id}/documents/checklist` recibe `documentos`, una lista completa de objetos `{id, estado, observacion?}`. Guarda aprobaciones y observaciones en una transacción; observado exige motivo. No admite documentos ajenos, repetidos o faltantes. El recurso de solicitud expone `criterio_coincidencia: {minimo, inclusivo}` para sincronizar la interfaz con el procedimiento.
+
+El detalle de implementación, alcance pendiente y reparto está en [Implementación y relevo](implementacion-y-relevo-2026-10-25.md). Estas mejoras no significan que las nuevas bandejas, firmas o resoluciones estén terminadas.

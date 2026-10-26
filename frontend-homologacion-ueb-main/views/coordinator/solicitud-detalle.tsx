@@ -11,6 +11,7 @@ import { Malla } from './catalogo'
 
 type Detalle = {
   id: number
+  criterio_coincidencia?: {minimo:number;inclusivo:boolean}
   carrera_origen?: string | null
   procedencia_estudios: string
   carrera?: { id: number; nombre: string } | null
@@ -44,44 +45,34 @@ type Comparacion = { id: number; asignatura_origen?: SubjectRef; asignaturas_ori
 
 function Documentos({ solicitudId, estado, onChanged }: { solicitudId: number; estado: string; onChanged: () => void }) {
   const docs = useAsync(() => api<{ data: Documento[] }>(`/coordinator/solicitudes/${solicitudId}/documents`).then(r => r.data), [solicitudId, estado])
-  const action = useAction()
-  const [confirmAll, setConfirmAll] = useState(false)
-  const [observing, setObserving] = useState<number | null>(null)
-  const [observacion, setObservacion] = useState('')
+  const action = useAction({persistErrors:true})
+  type Review = {estado:string;observacion:string}
+  const [draft, setDraft] = useState<Record<number,Review>>({})
+  const [confirmSave, setConfirmSave] = useState(false)
   const editable = ['pendiente', 'en_revision', 'observado'].includes(estado)
-  const pending = (docs.data ?? []).filter(d => d.estado !== 'aprobado' && d.estado !== 'observado')
-
-  async function changed() { setObserving(null); setObservacion(''); await docs.reload(); onChanged() }
-  async function review(doc: Documento, nuevo: 'presentado' | 'aprobado' | 'observado') {
-    const result = await action.run(() => api(`/coordinator/documents/${doc.id}/review`, { method: 'PATCH', body: nuevo === 'observado' ? { estado: nuevo, observacion } : { estado: nuevo } }), nuevo === 'aprobado' ? 'Documento validado.' : nuevo === 'presentado' ? 'Validación retirada.' : 'Observación registrada.')
-    if (result) await changed()
+  const reviewOf = (d:Documento):Review => draft[d.id] ?? {estado:d.estado ?? 'presentado',observacion:d.observaciones?.at(-1)?.observacion ?? ''}
+  function update(d:Documento, changes:Partial<Review>) {setDraft(previous=>({...previous,[d.id]:{...reviewOf(d),...changes}}));setConfirmSave(false);action.setError(null)}
+  function markAll() {
+    setDraft(previous=>Object.fromEntries((docs.data ?? []).map(d=>[d.id,{...(previous[d.id] ?? reviewOf(d)),estado:reviewOf(d).estado === 'observado' ? 'observado' : 'aprobado'}])))
+    setConfirmSave(false)
   }
-  async function validateAll() {
-    const result = await action.run(() => api(`/coordinator/solicitudes/${solicitudId}/documents/validate`, { method: 'POST', body: { documentos_ids: pending.map(d => d.id) } }), 'Documentos pendientes validados.')
-    if (result) { setConfirmAll(false); await changed() }
+  async function save() {
+    const rows=(docs.data ?? []).map(d=>({id:d.id,estado:reviewOf(d).estado === 'pendiente' ? 'presentado' : reviewOf(d).estado,observacion:reviewOf(d).estado === 'observado' ? reviewOf(d).observacion : null}))
+    const ok=await action.run(()=>api(`/coordinator/solicitudes/${solicitudId}/documents/checklist`,{method:'PUT',body:{documentos:rows}}),'Checklist y observaciones guardados correctamente.')
+    if(ok){setDraft({});setConfirmSave(false);await docs.reload();onChanged()}
   }
-
-  return <Panel title="Checklist documental" actions={editable && pending.length > 0 ? <button type="button" className="btn btn-outline" disabled={action.busy} onClick={() => setConfirmAll(true)}>Validar todos ({pending.length})</button> : null}>
-    {confirmAll && <div className="confirm-banner" role="alert"><div><strong>¿Validar los {pending.length} documentos pendientes?</strong><p>Confirma que revisaste su contenido. Al validar todos los obligatorios, el expediente avanzará automáticamente al análisis académico. Los observados se revisan individualmente.</p></div><button className="btn btn-outline" disabled={action.busy} onClick={() => setConfirmAll(false)}>Cancelar</button><button className="btn btn-primary" disabled={action.busy} onClick={() => void validateAll()}>Confirmar validación de todos</button></div>}
-    <p className="checklist-note">Marca la casilla cuando hayas revisado el documento físico. El estado de la solicitud se actualiza automáticamente. Los documentos observados deben corregirse y validarse individualmente.</p>
-    <Alert error={docs.error ?? action.error} message={action.message} />
-    {docs.loading && !docs.data ? <Loading /> : !docs.data?.length ? <Empty>Sin documentos requeridos.</Empty> : <div className="doc-list coordinator-checklist">{docs.data.map(d => <article key={d.id} className="doc-item">
-      <div className="document-check">
-        <input type="checkbox" aria-label={`Validar ${d.requisito?.nombre ?? 'documento'}`} checked={d.estado === 'aprobado'} disabled={!editable || action.busy} onChange={e => void review(d, e.target.checked ? 'aprobado' : 'presentado')} />
-        <div className="doc-main">
-          <strong>{d.requisito?.nombre ?? `Documento #${d.id}`}</strong>
-          {d.requisito?.descripcion && <p>{d.requisito.descripcion}</p>}
-          <p>{d.obligatorio ? 'Obligatorio' : 'Complementario'}{d.recibido_at ? ` · Recibido el ${formatDate(d.recibido_at)}` : ' · Pendiente de entrega presencial'}</p>
-          {d.observaciones?.map(o => <p key={o.id} className="doc-observation">{formatDate(o.created_at)}: {o.observacion}</p>)}
-          {observing === d.id && <div className="observe-box">
-            <textarea aria-label="Motivo de la observación" placeholder="Explica qué debe corregir el estudiante" value={observacion} maxLength={2000} onChange={e => { setObservacion(e.target.value); action.setError(null) }} />
-            <div><button className="btn btn-ghost" disabled={action.busy} onClick={() => setObserving(null)}>Cancelar</button><button className="btn btn-danger" disabled={!observacion.trim() || action.busy} onClick={() => void review(d, 'observado')}>Guardar observación</button></div>
-          </div>}
+  const incomplete=(docs.data ?? []).some(d=>reviewOf(d).estado === 'observado' && !reviewOf(d).observacion.trim())
+  return <Panel title="Revisión de requisitos" actions={editable && docs.data?.length ? <button className="btn btn-outline" disabled={action.busy} onClick={markAll}>Marcar todos como revisados</button>:null}>
+    <p className="checklist-note">Revisa cada requisito, marca los aprobados y escribe las correcciones de los observados. Los cambios solo se guardan al confirmar el checklist completo.</p>
+    <Alert error={docs.error ?? action.error} message={action.message}/>
+    {docs.loading && !docs.data ? <Loading/> : !docs.data?.length ? <Empty>Sin requisitos configurados para este expediente.</Empty> : <div className="doc-list coordinator-checklist">{docs.data.map(d=><article key={d.id} className="doc-item">
+      <div className="document-check"><input type="checkbox" aria-label={`Aprobar ${d.requisito?.nombre ?? 'requisito'}`} checked={reviewOf(d).estado==='aprobado'} disabled={!editable || action.busy} onChange={e=>update(d,{estado:e.target.checked?'aprobado':'presentado'})}/>
+        <div className="doc-main"><strong>{d.requisito?.nombre ?? `Requisito #${d.id}`}</strong>{d.requisito?.descripcion && <p>{d.requisito.descripcion}</p>}<p>{d.obligatorio?'Obligatorio':'Complementario'}{d.recibido_at?` · Recibido el ${formatDate(d.recibido_at)}`:''}</p>
+          {editable ? <><Field label="Resultado de la revisión"><select value={reviewOf(d).estado==='pendiente'?'presentado':reviewOf(d).estado} disabled={action.busy} onChange={e=>update(d,{estado:e.target.value})}><option value="presentado">Pendiente de aprobación</option><option value="aprobado">Aprobado</option><option value="observado">Observado: requiere corrección</option></select></Field>{reviewOf(d).estado==='observado' && <Field label="Corrección requerida" required><textarea value={reviewOf(d).observacion} maxLength={2000} disabled={action.busy} onChange={e=>update(d,{observacion:e.target.value})}/></Field>}</> : d.observaciones?.map(o=><p key={o.id} className="doc-observation">{o.observacion}</p>)}
         </div>
-      </div>
-      <StatusPill estado={d.estado} label={docEstadoLabels[d.estado ?? '']} />
-      {editable && <div className="doc-actions"><button className="btn btn-ghost" disabled={action.busy} onClick={() => { setObserving(d.id); setObservacion(''); action.setError(null) }}>Observar</button></div>}
+      </div><StatusPill estado={reviewOf(d).estado} label={docEstadoLabels[reviewOf(d).estado]}/>
     </article>)}</div>}
+    {editable && !!docs.data?.length && <div className="form-actions">{confirmSave ? <><p>¿Guardar la revisión completa? Si todos los requisitos obligatorios están aprobados, se habilitará el análisis académico.</p><button className="btn btn-outline" disabled={action.busy} onClick={()=>setConfirmSave(false)}>Volver a revisar</button><button className="btn btn-primary" disabled={action.busy || incomplete} onClick={()=>void save()}>Confirmar y guardar checklist</button></>:<button className="btn btn-primary" disabled={action.busy || incomplete || !Object.keys(draft).length} onClick={()=>setConfirmSave(true)}>Revisar y guardar checklist</button>}</div>}
   </Panel>
 }
 
@@ -95,6 +86,7 @@ async function loadCurricula(query: Record<string, string | number>) {
 
 function Analisis({ s, onChanged }: { s: Detalle; onChanged: () => void }) {
   const estado = s.estado_actual?.nombre ?? ''
+  const criterion = s.criterio_coincidencia ?? (s.tramite?.tipo_tramite.nombre === 'reconocimiento' ? {minimo:75,inclusivo:false} : {minimo:80,inclusivo:true})
   const editable = estado === 'en_proceso'
   const comps = useAsync(() => api<{ data: Comparacion[] }>(`/coordinator/solicitudes/${s.id}/comparisons`).then(r => r.data), [s.id, estado])
   const curricula = useAsync(async () => {
@@ -115,6 +107,7 @@ function Analisis({ s, onChanged }: { s: Detalle; onChanged: () => void }) {
   const [origins, setOrigins] = useState<number[]>([])
   const [target, setTarget] = useState('')
   const [percentage, setPercentage] = useState('')
+  const invalidPercentage = percentage !== '' && (criterion.inclusivo ? Number(percentage) < criterion.minimo : Number(percentage) <= criterion.minimo)
   const [note, setNote] = useState('')
   const [conclusionNote, setConclusionNote] = useState('')
   const rows = comps.data ?? []
@@ -163,12 +156,12 @@ function Analisis({ s, onChanged }: { s: Detalle; onChanged: () => void }) {
       </div><div className="form-actions"><button type="button" className="btn btn-primary" disabled={!selectedOrigin || !selectedDestination} onClick={() => setPhase(1)}>Continuar a equivalencias</button></div></div>}
       {activePhase === 1 && selectedOrigin && selectedDestination && <form className="form-grid manual-comparison-form" onSubmit={save}>
         <Field label="1. Materia que se reconocerá en la UEB"><select required value={target} onChange={e => setTarget(e.target.value)}><option value="">Selecciona una materia</option>{destinations.map(a => <option key={a.id} value={a.id} disabled={usedTargets.has(a.id)}>{a.codigo_asignatura} · {a.nombre_asignatura} ({a.numero_creditos} créditos){usedTargets.has(a.id) ? ' · Ya comparada' : ''}</option>)}</select></Field>
-        <fieldset className="origin-subjects"><legend>2. Materias de origen que la respaldan <span className="required-mark">*</span></legend><p className="field-hint">Selecciona una o varias. Los créditos se suman; una materia no puede utilizarse dos veces.</p><input type="search" aria-label="Buscar materias de origen" placeholder="Buscar por código o nombre…" value={sourceSearch} onChange={e=>setSourceSearch(e.target.value)}/>{sources.filter(a=>`${a.codigo_asignatura} ${a.nombre_asignatura}`.toLocaleLowerCase().includes(sourceSearch.toLocaleLowerCase())).map(a => <label key={a.id}><input type="checkbox" disabled={usedOrigins.has(a.id)} checked={origins.includes(a.id)} onChange={e => setOrigins(e.target.checked ? [...origins, a.id] : origins.filter(id => id !== a.id))} /><span><strong>{a.codigo_asignatura} · {a.nombre_asignatura}</strong><small>{a.numero_creditos} créditos{usedOrigins.has(a.id) ? ' · Ya utilizada' : ''}</small></span></label>)}</fieldset>
+        <fieldset className="origin-subjects"><legend>2. Materias de origen que la respaldan <span className="required-mark">*</span></legend><p className="field-hint">Selecciona una o dos (1:1 o 2:1). Los créditos se suman; una materia no puede utilizarse dos veces.</p><input type="search" aria-label="Buscar materias de origen" placeholder="Buscar por código o nombre…" value={sourceSearch} onChange={e=>setSourceSearch(e.target.value)}/>{sources.filter(a=>`${a.codigo_asignatura} ${a.nombre_asignatura}`.toLocaleLowerCase().includes(sourceSearch.toLocaleLowerCase())).map(a => <label key={a.id}><input type="checkbox" disabled={usedOrigins.has(a.id) || (!origins.includes(a.id) && origins.length >= 2)} checked={origins.includes(a.id)} onChange={e => setOrigins(e.target.checked ? [...origins, a.id] : origins.filter(id => id !== a.id))} /><span><strong>{a.codigo_asignatura} · {a.nombre_asignatura}</strong><small>{a.numero_creditos} créditos{usedOrigins.has(a.id) ? ' · Ya utilizada' : ''}</small></span></label>)}</fieldset>
 
-        <Field label="3. Similitud de contenidos (%)" hint="La similitud debe ser mayor a 75 % y no superar 100 %." error={fieldError(action.error, 'porcentaje_coincidencia') ?? (percentage !== '' && Number(percentage) <= 75 ? 'La similitud debe ser mayor a 75 %.' : undefined)}><input required type="number" min={75.01} max={100} step="0.01" value={percentage} onChange={e => { setPercentage(e.target.value); action.setError(null) }} /></Field>
+        <Field label="3. Similitud de contenidos (%)" hint={`Coincidencia ${criterion.inclusivo ? "mínima de" : "mayor a"} ${criterion.minimo} %; máximo 100 %.`} error={fieldError(action.error, 'porcentaje_coincidencia') ?? (invalidPercentage ? `Revisa el mínimo de ${criterion.minimo} % indicado.` : undefined)}><input required type="number" min={criterion.minimo + (criterion.inclusivo ? 0 : 0.01)} max={100} step="0.01" value={percentage} onChange={e => { setPercentage(e.target.value); action.setError(null) }} /></Field>
         <Field label="Justificación de la equivalencia"><textarea maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder="Describe los contenidos revisados y el motivo de tu decisión." /></Field>
         <div className="analysis-credit-summary">Créditos de origen: <strong>{credits}</strong> · Destino: <strong>{destinationCredits}</strong>{target && credits < destinationCredits && <p>Los créditos de origen son insuficientes para cubrir la materia de destino.</p>}</div>
-        <div className="form-actions comparison-save"><span className="field-hint">{!target ? 'Selecciona primero la materia de destino.' : !origins.length ? 'Marca al menos una materia de origen.' : !percentage ? 'Indica el porcentaje de similitud.' : 'Guarda esta equivalencia para agregar la siguiente.'}</span>{editing && <button type="button" className="btn btn-outline" onClick={clearForm}>Cancelar edición</button>}<button className="btn btn-primary" disabled={action.busy || !origins.length || !target || percentage === '' || Number(percentage) <= 75 || Number(percentage) > 100}>{editing ? 'Guardar equivalencia' : 'Añadir equivalencia'}</button></div>
+        <div className="form-actions comparison-save"><span className="field-hint">{!target ? 'Selecciona primero la materia de destino.' : !origins.length ? 'Marca al menos una materia de origen.' : !percentage ? 'Indica el porcentaje de similitud.' : 'Guarda esta equivalencia para agregar la siguiente.'}</span>{editing && <button type="button" className="btn btn-outline" onClick={clearForm}>Cancelar edición</button>}<button className="btn btn-primary" disabled={action.busy || !origins.length || !target || percentage === '' || invalidPercentage || Number(percentage) > 100}>{editing ? 'Guardar equivalencia' : 'Añadir equivalencia'}</button></div>
       </form>}
     </>)}
     {editable && activePhase === 1 && rows.length > 0 && <div className="form-actions"><span>{rows.length} equivalencia(s) guardada(s).</span><button type="button" className="btn btn-outline" disabled={editing !== null} onClick={() => setPhase(2)}>Continuar a revisión final</button></div>}

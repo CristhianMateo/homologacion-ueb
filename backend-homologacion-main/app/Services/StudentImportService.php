@@ -13,12 +13,12 @@ use Illuminate\Support\Facades\Validator;
 
 class StudentImportService
 {
-    public const HEADERS = ['tipo_identificacion', 'cedula', 'nombres', 'apellidos', 'email', 'numero_celular'];
+    public const HEADERS = ['tipo_identificacion', 'cedula', 'nombres', 'apellidos', 'email', 'numero_celular', 'carrera'];
 
-    public function preview(UploadedFile $file, int $careerId, User $actor): StudentImport
+    public function preview(UploadedFile $file, ?int $careerId, User $actor): StudentImport
     {
-        $career = Carrera::query()->with('facultad')->findOrFail($careerId);
-        abort_unless($career->activa && (! $career->facultad || $career->facultad->activa), 422, 'Seleccione una carrera activa.');
+        abort_unless($actor->hasRole(['administrador', 'coordinador']), 403);
+        $careers = Carrera::query()->with('facultad')->get();
         abort_unless(mb_check_encoding(file_get_contents($file->getRealPath()), 'UTF-8'), 422, 'Guarde el archivo como CSV UTF-8 e intente nuevamente.');
         $handle = fopen($file->getRealPath(), 'r');
         try {
@@ -27,7 +27,8 @@ class StudentImportService
             $first = preg_replace('/^\xEF\xBB\xBF/', '', $first);
             $delimiter = substr_count($first, ';') > substr_count($first, ',') ? ';' : ',';
             $header = array_map('trim', str_getcsv($first, $delimiter, '"', ''));
-            abort_unless($header === self::HEADERS, 422, 'Use la plantilla CSV y conserve el orden de las columnas.');
+            $legacy = $header === array_slice(self::HEADERS, 0, -1) && $careerId !== null;
+            abort_unless($header === self::HEADERS || $legacy, 422, 'Use la plantilla CSV con la columna carrera y conserve el orden de las columnas.');
             $rows = [];
             $seenIds = [];
             $seenEmails = [];
@@ -39,11 +40,13 @@ class StudentImportService
                 }
                 abort_if(count($rows) >= 1000, 422, 'El límite es de 1000 estudiantes por archivo.');
                 $data = count($values) === count($header) ? array_combine($header, array_map(fn ($v) => trim((string) $v), $values)) : [];
-                $data['carrera_id'] = $careerId;
+                $careerName = mb_strtolower(trim($data['carrera'] ?? ''));
+                $matches = $careers->filter(fn (Carrera $career): bool => $legacy ? $career->id === $careerId : mb_strtolower(trim($career->nombre)) === $careerName);
+                $data['carrera_id'] = $matches->count() === 1 ? $matches->first()->id : null;
                 $data['cedula'] = strtoupper($data['cedula'] ?? '');
                 $data['email'] = strtolower($data['email'] ?? '');
                 $data['numero_celular'] = ($data['numero_celular'] ?? '') ?: null;
-                $result = $this->validateRow($data);
+                $result = $this->validateRow($data, $actor);
                 if (isset($seenIds[$data['cedula']]) || isset($seenEmails[$data['email']])) {
                     $result = ['estado' => 'error', 'errores' => ['La identificación o el correo se repite dentro del archivo.']];
                 }
@@ -59,7 +62,7 @@ class StudentImportService
         return StudentImport::create(['usuario_id' => $actor->id, 'filas' => $rows, 'expires_at' => now()->addHour()]);
     }
 
-    public function validateRow(array $data): array
+    public function validateRow(array $data, ?User $actor = null): array
     {
         $v = Validator::make($data, [
             'tipo_identificacion' => ['required', 'in:cedula,pasaporte'],
@@ -69,6 +72,9 @@ class StudentImportService
             'carrera_id' => ['required', 'integer', 'exists:carreras,id']]);
         if ($v->fails()) {
             return ['estado' => 'error', 'errores' => $v->errors()->all()];
+        }
+        if ($actor && ! $actor->hasRole('administrador') && ! $actor->carrerasCoordinadas()->where('carreras.id', $data['carrera_id'])->exists()) {
+            return ['estado' => 'error', 'errores' => ['La carrera no está asignada al coordinador que realiza la importación.']];
         }
         $career = Carrera::with('facultad')->find($data['carrera_id']);
         if (! $career->activa || ($career->facultad && ! $career->facultad->activa)) {
@@ -90,6 +96,8 @@ class StudentImportService
 
     public function confirm(int $id, User $actor): StudentImport
     {
+        abort_unless($actor->hasRole(['administrador', 'coordinador']), 403);
+
         return DB::transaction(function () use ($id, $actor) {
             $batch = StudentImport::where('usuario_id', $actor->id)->lockForUpdate()->findOrFail($id);
             if ($batch->confirmado_at) {
@@ -106,10 +114,10 @@ class StudentImportService
                     continue;
                 }
                 $data = $row['datos'];
-                $result = $this->validateRow($data);
+                $result = $this->validateRow($data, $actor);
                 if ($result['estado'] === 'nuevo') {
                     $user = User::where('cedula', $data['cedula'])->first();
-                    StudentRegister::create([...$data, 'user_id' => $user?->id, 'importado_por_id' => $actor->id]);
+                    StudentRegister::create([...collect($data)->except('carrera')->all(), 'user_id' => $user?->id, 'importado_por_id' => $actor->id]);
                     $counts['creados']++;
                 } elseif ($result['estado'] === 'existente') {
                     $counts['existentes']++;

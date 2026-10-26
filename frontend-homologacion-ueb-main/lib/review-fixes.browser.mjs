@@ -68,7 +68,7 @@ test('formularios, checklist y panel conservan controles en móvil y escritorio'
         if (coordinator) sessionStorage.setItem('ueb_token', 'token-simulado');
         if (new URL(location.href).searchParams.has('student')) { sessionStorage.clear(); localStorage.clear(); }
         const original = window.fetch.bind(window);
-        const docs = [{id: 1, requisito: {nombre: 'Documento de identidad'}, estado: 'pendiente', obligatorio: true}, {id: 2, requisito: {nombre: 'Certificado observado'}, estado: 'observado', obligatorio: true}];
+        const docs = [{id: 1, requisito: {nombre: 'Documento de identidad'}, estado: 'pendiente', obligatorio: true}, {id: 2, requisito: {nombre: 'Certificado observado'}, estado: 'observado', obligatorio: true, observaciones:[{id:1,observacion:'Falta certificación'}]}];
         window.fetch = async (url, options = {}) => {
           const parsed = new URL(typeof url === 'string' ? url : url.url, location.origin);
           if (!parsed.pathname.includes('/api/v1/')) return original(url, options);
@@ -78,8 +78,8 @@ test('formularios, checklist y panel conservan controles en móvil y escritorio'
           if (path === '/coordinator/reports/solicitudes') return Response.json({data: {total: 7, por_estado: [{estado: 'en_revision', total: 3}, {estado: 'terminado', total: 4}], registros: [{id: 40, estudiante: {nombres_completos: 'Estudiante de prueba'}, carrera: {nombre: 'Software'}, procedencia_estudios: 'UEB', estado_actual: {nombre: 'en_revision'}}]}});
           if (path === '/me') return Response.json({user: {id: 4, nombres_completos: 'Coordinador de prueba', email: 'coordinador@example.test', roles: ['coordinador'], cuenta_activa: true}});
           if (path === '/coordinator/solicitudes/40') return Response.json({data: {id: 40, estudiante: {id: 5, nombres_completos: 'Estudiante de prueba'}, carrera: {id: 1, nombre: 'Software'}, estado_actual: {nombre: 'en_revision'}, historial_estados: [], created_at: '2026-10-07T12:00:00Z'}});
-          if (path.endsWith('/documents/validate')) {
-            window.__selectedIds = JSON.parse(options.body).documentos_ids;
+          if (path.endsWith('/documents/checklist')) {
+            window.__selectedIds = JSON.parse(options.body).documentos.map(d=>d.id);
             return Response.json({message: 'Error temporal de prueba'}, {status: 500});
           }
           if (path.endsWith('/documents')) return Response.json({data: docs});
@@ -104,11 +104,12 @@ test('formularios, checklist y panel conservan controles en móvil y escritorio'
       assert.equal(check.count, 2)
       assert.equal(check.receiptButtons, false)
       assert.equal(check.overflow, false)
-      await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Validar todos')).click()")
+      await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Marcar todos como revisados')).click()")
       assert.equal(await evaluate('window.__selectedIds'), undefined, 'La selección masiva pide confirmación antes de guardar')
-      await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Confirmar validación de todos')).click()")
+      await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Revisar y guardar checklist')).click()")
+      await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Confirmar y guardar checklist')).click()")
       await until("document.querySelector('.api-alert')")
-      assert.deepEqual(await evaluate('window.__selectedIds'), [1], 'La validación masiva excluye documentos observados')
+      assert.deepEqual(await evaluate('window.__selectedIds'), [1,2], 'Se guarda el checklist completo, incluidas las observaciones')
       await send('Page.reload')
       await until("document.querySelector('.coordinator-checklist')")
       assert.equal(await evaluate("document.querySelector('.api-alert') === null"), true, 'La recarga elimina el error anterior')

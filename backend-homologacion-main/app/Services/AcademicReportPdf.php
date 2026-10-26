@@ -33,7 +33,7 @@ class AcademicReportPdf
         $career = $solicitud->carrera->nombre;
         $criteria = $result->criterios_aplicados ?? [];
         $subjects = $result->mallaDestino?->asignaturas ?? collect();
-        $rows = $criteria['asignaturas'] ?? $solicitud->comparacionesAsignaturas->map(function ($comparison): array {
+        $rows = $criteria['asignaturas'] ?? $solicitud->comparacionesAsignaturas->map(function ($comparison) use ($solicitud): array {
             $sources = $comparison->asignaturasOrigen->isNotEmpty() ? $comparison->asignaturasOrigen : collect([$comparison->asignaturaOrigen]);
             $credits = $sources->sum('numero_creditos');
 
@@ -43,7 +43,7 @@ class AcademicReportPdf
                 'creditos_origen' => $credits, 'creditos_destino' => $comparison->asignaturaDestino->numero_creditos,
                 'coincidencia' => (float) $comparison->porcentaje_coincidencia,
                 'ciclo' => $comparison->asignaturaDestino->nivel_ciclo,
-                'creditos_reconocidos' => (float) $comparison->porcentaje_coincidencia > config('homologacion.coincidencia_minima') && $credits >= $comparison->asignaturaDestino->numero_creditos ? $comparison->asignaturaDestino->numero_creditos : 0,
+                'creditos_reconocidos' => $solicitud->acceptsSimilarity((float) $comparison->porcentaje_coincidencia) && $credits >= $comparison->asignaturaDestino->numero_creditos ? $comparison->asignaturaDestino->numero_creditos : 0,
             ];
         })->all();
         foreach ($rows as &$row) {
@@ -73,7 +73,7 @@ class AcademicReportPdf
         $this->paragraph('Malla de origen: '.($criteria['malla_origen'] ?? $result->mallaOrigen?->nombre ?? 'No registrada').'.');
         $this->paragraph('Malla de destino: '.($criteria['malla_destino'] ?? $result->mallaDestino?->nombre ?? 'No registrada').'.');
         $this->section('Antecedentes y criterio del estudio');
-        $this->paragraph('La comparación corresponde a las equivalencias registradas y revisadas por la coordinación académica. Cada equivalencia debe tener similitud mayor al 75 % y créditos de origen suficientes para cubrir la asignatura de destino.');
+        $this->paragraph('La comparación corresponde a las equivalencias registradas por la coordinación. Coincidencia '.(($criteria['minimo_inclusivo'] ?? ! $recognition) ? 'mínima de ' : 'mayor a ').($criteria['coincidencia_minima'] ?? $solicitud->minimumSimilarity()).' % y créditos de origen suficientes para cubrir la asignatura de destino.');
         $this->paragraph('Base normativa y resolución institucional aplicable: pendiente de configuración.', 9);
         if ($rows !== [] && (! $recognition || $recognized !== [] || $solicitud->comparacionesAsignaturas->isNotEmpty())) {
             $this->section('Cuadro comparativo de asignaturas');
