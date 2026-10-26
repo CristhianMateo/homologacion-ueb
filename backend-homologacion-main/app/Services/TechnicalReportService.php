@@ -27,7 +27,9 @@ class TechnicalReportService
                 abort_unless($locked->resultado !== null, 409, 'La solicitud todavía no tiene resultado académico.');
                 $existingPath = $locked->resultado->ruta_informe_tecnico;
                 if ($existingPath && Storage::disk('local')->exists($existingPath)) {
-                    if (in_array($this->workflow->currentState($locked), ['revisado', 'aprobado'], true)) {
+                    if ($locked->circuito_electronico) {
+                        app(DecanatoWorkflowService::class)->begin($coordinator, $locked);
+                    } elseif (in_array($this->workflow->currentState($locked), ['revisado', 'aprobado'], true)) {
                         $this->workflow->transition($locked, $locked->secretaria_id ? 'pendiente_entrega' : 'terminado', $coordinator, $locked->secretaria_id ? 'Informe académico generado. Pendiente de entrega y cierre por Secretaría.' : 'Informe académico generado. Proceso terminado automáticamente.');
                     }
 
@@ -44,7 +46,9 @@ class TechnicalReportService
                     'ruta_informe_tecnico' => $path,
                     'informe_generado_at' => now(),
                 ]);
-                if (in_array($this->workflow->currentState($locked), ['revisado', 'aprobado'], true)) {
+                if ($locked->circuito_electronico) {
+                    app(DecanatoWorkflowService::class)->begin($coordinator, $locked);
+                } elseif (in_array($this->workflow->currentState($locked), ['revisado', 'aprobado'], true)) {
                     $this->workflow->transition($locked, $locked->secretaria_id ? 'pendiente_entrega' : 'terminado', $coordinator, $locked->secretaria_id ? 'Informe académico generado. Pendiente de entrega y cierre por Secretaría.' : 'Informe académico generado. Proceso terminado automáticamente.');
                 }
 

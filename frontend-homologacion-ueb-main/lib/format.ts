@@ -2,6 +2,14 @@
 export const academicCycles = ['Primer', 'Segundo', 'Tercer', 'Cuarto', 'Quinto', 'Sexto', 'Séptimo', 'Octavo', 'Noveno', 'Décimo'].map(cycle => `${cycle} ciclo / semestre`)
 
 export const estadoLabels: Record<string, string> = {
+  decanato_informe_pendiente_firma:'Informe pendiente de firma',
+  decanato_informe_enviado:'Informe enviado a Secretaría',
+  decanato_informe_recibido:'Informe recibido en Secretaría',
+  decanato_resolucion_borrador:'Resolución en borrador',
+  decanato_resolucion_enviada:'En revisión del Decano',
+  decanato_resolucion_devuelta:'Resolución devuelta para corrección',
+  decanato_resolucion_firmada:'Resolución firmada por el Decano',
+
   pendiente: 'Pendiente',
   en_revision: 'En revisión',
   observado: 'Observado',

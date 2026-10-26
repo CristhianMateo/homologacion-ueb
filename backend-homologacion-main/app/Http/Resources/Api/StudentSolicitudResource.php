@@ -53,7 +53,7 @@ class StudentSolicitudResource extends JsonResource
                 'porcentaje_cobertura' => $this->resource->resultado->porcentaje_cobertura,
                 'informe_download_url' => ! in_array($state, ['terminado', 'listo', 'cerrado'], true) || $this->resource->resultado->ruta_informe_tecnico === null ? null : route('student.informe.download', $this->resource->id, false),
             ]),
-            'resolucion' => $this->whenLoaded('resolucion', fn () => ! in_array($state, ['listo', 'cerrado'], true) || $this->resource->resolucion === null ? null : [
+            'resolucion' => $this->resource->circuito_electronico ? $this->electronicResolution($state) : $this->whenLoaded('resolucion', fn () => ! in_array($state, ['listo', 'cerrado'], true) || $this->resource->resolucion === null ? null : [
                 'numero_resolucion' => $this->resource->resolucion->numero_resolucion,
                 'fecha_aprobacion' => $this->resource->resolucion->fecha_aprobacion?->toDateString(),
                 'download_url' => route('student.resolucion.download', $this->resource->id, false),
@@ -61,5 +61,16 @@ class StudentSolicitudResource extends JsonResource
             'created_at' => $this->resource->created_at,
             'updated_at' => $this->resource->updated_at,
         ];
+    }
+
+    private function electronicResolution(?string $state): ?array
+    {
+        $e = $this->resource->decanatoExpediente;
+        if ($state !== 'cerrado' || ! $e?->remision_final_at) {
+            return null;
+        }
+        $doc = $e->documentos()->where('tipo', 'resolucion')->whereNotNull('firma_verificada_at')->orderByDesc('version')->first();
+
+        return $doc ? ['numero_resolucion' => $doc->contenido['numero'], 'fecha_aprobacion' => $e->consejo_fecha?->toDateString(), 'download_url' => route('student.resolucion.download', $this->resource->id, false)] : null;
     }
 }

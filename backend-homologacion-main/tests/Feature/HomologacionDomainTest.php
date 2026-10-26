@@ -42,7 +42,8 @@ class HomologacionDomainTest extends TestCase
         $this->assertSame(2, TipoTramite::query()->count());
         $this->assertSame(3, TipoProceso::query()->count());
         $this->assertSame(4, EstadoDocumento::query()->count());
-        $this->assertSame(13, EstadoSolicitud::query()->count());
+        $this->assertSame(20, EstadoSolicitud::query()->count());
+        $this->assertDatabaseHas('roles', ['nombre' => 'decano']);
         $this->assertDatabaseHas('estados_solicitud', ['nombre' => 'revisado']);
         $this->assertDatabaseHas('estados_solicitud', ['nombre' => 'terminado']);
         $this->assertSame(3, TramiteProceso::query()->count());

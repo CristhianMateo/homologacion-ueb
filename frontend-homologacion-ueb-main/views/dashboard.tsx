@@ -72,6 +72,7 @@ async function loadDashboard(role: UserRole, user: ApiUser): Promise<DashboardDa
 }
 
 const roleCopy: Record<UserRole, { title: string; subtitle: string; cta: string; path: string }> = {
+  decano:{title:'Decanato',subtitle:'Revisión de resoluciones de tus facultades.',cta:'Abrir bandeja',path:'decanato'},
   secretaria: { title: 'Gestión de expedientes', subtitle: 'Recepción, remisión y entrega de resultados.', cta: 'Ver expedientes', path: 'solicitudes' },
   estudiante: { title: 'Mi proceso de homologación', subtitle: 'Consulta tus avances, documentos y equivalencias académicas.', cta: 'Ver mi avance', path: 'solicitudes' },
   administrador: { title: 'Control administrativo', subtitle: 'Supervisa usuarios, permisos y el flujo completo de homologaciones.', cta: 'Gestionar usuarios', path: 'usuarios' },

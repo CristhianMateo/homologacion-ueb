@@ -51,6 +51,8 @@ class UpdateAdminUserRequest extends FormRequest
             'rol_id' => ['sometimes', 'required', 'integer', Rule::exists('roles', 'id')],
             'carrera_ids' => ['sometimes', 'array'],
             'carrera_ids.*' => ['integer', 'distinct', Rule::exists('carreras', 'id')],
+            'facultad_ids' => ['sometimes', 'array'],
+            'facultad_ids.*' => ['integer', 'distinct', Rule::exists('facultades', 'id')],
         ];
     }
 
@@ -64,6 +66,14 @@ class UpdateAdminUserRequest extends FormRequest
             $secretary = $this->has('rol_id') ? Role::query()->whereKey($this->input('rol_id'))->where('nombre', 'secretaria')->exists() : ($user?->hasRole('secretaria') ?? false);
             if ($secretary && (! $user || ! $user->hasRole('secretaria')) && count($this->input('carrera_ids', [])) === 0) {
                 $validator->errors()->add('carrera_ids', 'Asigne al menos una carrera a Secretaría.');
+            }
+
+            $dean = $this->has('rol_id') ? Role::whereKey($this->input('rol_id'))->where('nombre', 'decano')->exists() : ($user?->hasRole('decano') ?? false);
+            if ($dean && (! $user || ! $user->hasRole('decano')) && count($this->input('facultad_ids', [])) === 0) {
+                $validator->errors()->add('facultad_ids', 'Asigne al menos una facultad al Decano.');
+            }
+            if (! $dean && $this->has('facultad_ids')) {
+                $validator->errors()->add('facultad_ids', 'Solo el Decano puede tener estas asignaciones de facultad.');
             }
 
             $coordinator = $this->has('rol_id')

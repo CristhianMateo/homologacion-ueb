@@ -67,6 +67,7 @@ test('secretaria recibe, remite y cierra; administrador importa CSV', { timeout:
       if(location.origin === ${JSON.stringify(new URL(base).origin)}) {
         sessionStorage.setItem('ueb_token','test-secretary');
         const admin=new URL(location.href).searchParams.has('admin');
+        const dean=new URL(location.href).searchParams.has('dean');
         window.__stage=new URL(location.href).searchParams.has('ready')?'pendiente_entrega':'en_recepcion';
         window.__received=false;
         const original=window.fetch.bind(window);
@@ -76,12 +77,15 @@ test('secretaria recibe, remite y cierra; administrador importa CSV', { timeout:
           const path=new URL(typeof url==='string'?url:url.url,location.origin).pathname.split('/api/v1')[1];
           if(!path)return original(url,options);
           const paged=data=>({data,current_page:1,last_page:1,total:data.length});
-          if(path==='/me')return Response.json({user:{id:3,nombres_completos:'Secretaria Prueba',roles:[admin?'administrador':'secretaria'],cuenta_activa:true,email:'secretaria@example.test'}});
+          if(path==='/me')return Response.json({user:{id:3,nombres_completos:'Secretaria Prueba',roles:[admin?'administrador':dean?'decano':'secretaria'],cuenta_activa:true,email:'secretaria@example.test'}});
+          if(path==='/decanato/solicitudes/40/documentos/2/pdf')return new Response('%PDF-1.4\\nprueba de vista previa',{headers:{'Content-Type':'application/pdf'}});
+          if(path==='/decanato/solicitudes/40/devolver'){window.__returned=JSON.parse(options.body);return Response.json({success:true})}
+          if(path==='/decanato/solicitudes/40')return Response.json({data:{id:1,solicitud_id:40,estado:window.__returned?'resolucion_devuelta':'resolucion_enviada',solicitud:{estudiante:{nombres_completos:'Ana Perez',cedula:'AB12345'},carrera:{nombre:'Software'}}},documentos:[{id:2,tipo:'resolucion',version:1,firmado:false,pdf_disponible:true,firma_verificada_at:null}],decanos:[],eventos:[],firma_disponible:false});
           if(path==='/admin/catalogs')return Response.json({data:{carreras:[{id:1,nombre:'Software',activa:true}]}});
           if(path==='/admin/student-register')return Response.json(paged([]));
           if(path==='/admin/student-imports/preview'){window.__csv=options.body.get('archivo').name;return Response.json({data:{id:1,filas:[row],confirmado_at:null}})}
           if(path==='/admin/student-imports/1/confirm'){window.__confirmed=true;return Response.json({data:{id:1,filas:[row],confirmado_at:'2026-10-22',resultado:{creados:1,existentes:0,errores:0}}})}
-          if(path==='/secretary/catalog')return Response.json({data:{carreras:[{id:1,nombre:'Software',modalidades:[{id:1,nombre:'Presencial',activa:true}]}],coordinaciones:[{id:1,carrera_id:1,coordinador:'Coordinador Prueba'}],tramites:[{id:1,tipo_tramite:'homologacion',tipo_proceso:'carreras_facultad'}],carreras_origen:[{id:1,nombre:'Software'}]}});
+          if(path==='/secretary/catalog')return Response.json({data:{carreras:[{id:1,nombre:'Software',facultad_id:1,modalidades:[{id:1,nombre:'Presencial',activa:true}]}],coordinaciones:[{id:1,carrera_id:1,coordinador:'Coordinador Prueba'}],tramites:[{id:1,tipo_tramite:'homologacion',tipo_proceso:'carreras_facultad'}],carreras_origen:[{id:1,nombre:'Software'}]}});
           if(path==='/secretary/students')return Response.json(paged([student]));
           if(path==='/secretary/solicitudes' && options.method==='POST'){window.__created=JSON.parse(options.body);return Response.json({data:{id:40}})}
           if(path==='/secretary/solicitudes')return Response.json(paged([]));
@@ -137,6 +141,18 @@ test('secretaria recibe, remite y cierra; administrador importa CSV', { timeout:
     await until("document.body.textContent.includes('Resultado:')")
     assert.equal(await evaluate('window.__confirmed'),true)
     assert.equal(await evaluate('window.__csv'),'estudiantes.csv')
+    await send('Page.navigate',{url:`${base}/?dean=1#/decanato/40`})
+    await until("document.body.textContent.includes('Revisión del Decano')")
+    assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Firma electrónica pendiente')).disabled"),true)
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Previsualizar PDF')).click()")
+    await until("document.querySelector('iframe')?.src.startsWith('blob:')")
+    await evaluate("(()=>{const input=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'Corregir el número de resolución.');input.dispatchEvent(new Event('input',{bubbles:true}))})()")
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Revisar devolución')).click()")
+    assert.equal(await evaluate('Boolean(window.__returned)'),false,'Devolver requiere confirmación explícita')
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Confirmar operación')).click()")
+    await until("document.body.textContent.includes('Devuelto para corrección')")
+    assert.equal(await evaluate('window.__returned.motivo'),'Corregir el número de resolución.')
+
   } finally {
     socket?.close()
     if (browser.exitCode === null && browser.signalCode === null) {

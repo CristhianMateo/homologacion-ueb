@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Facultad;
 use App\Models\Modalidad;
 use App\Models\Role;
 use App\Models\Solicitud;
@@ -18,6 +19,8 @@ class SecretaryWorkflowTest extends CoordinatorWorkflowTestCase
     protected function scenario(string $state = 'en_revision'): array
     {
         $c = parent::scenario($state);
+        $faculty = Facultad::create(['nombre' => 'Facultad de prueba de Secretaría', 'activa' => true]);
+        $c['career']->update(['facultad_id' => $faculty->id]);
         $process = TramiteProceso::whereHas('tipoProceso', fn ($q) => $q->where('nombre', 'otra_universidad'))->firstOrFail();
         $c['solicitud']->update(['tramite_proceso_id' => $process->id]);
         $c['solicitud']->documentos()->firstOrFail()->documentoRequerido->update(['tramite_proceso_id' => $process->id]);

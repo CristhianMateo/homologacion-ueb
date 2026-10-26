@@ -580,3 +580,8 @@ El detalle de implementación, alcance pendiente y reparto está en [Implementac
 `GET /coordinator/student-register/catalog` proporciona las carreras propias, coordinaciones y opciones de Reconocimiento. `POST /coordinator/student-register/solicitudes` inicia únicamente Reconocimiento usando `registro_id`, `coordinador_carrera_id`, `tramite_proceso_id`, `modalidad_id` y antecedentes de origen. Retorna HTTP 201 con `data.id`; rechaza Homologación con 403 y expedientes activos duplicados con 409.
 
 `POST /secretary/solicitudes` inicia únicamente Homologación. Reconocimiento aplica solo los requisitos activos definidos por Coordinación para esa carrera/trámite, sin copiar los globales o administrativos. Si no hay obligatorios, inicia en análisis; si hay, inicia en revisión. No se borran requisitos de expedientes anteriores. Los endpoints administrativos de preparar y asignar precargados rechazan Reconocimiento.
+
+
+## Circuito electrónico del Decanato (validación de octubre)
+
+Los endpoints, permisos, nuevas tablas y contrato de integración de firma están descritos en [Implementación y relevo, apartado 11](implementacion-y-relevo-2026-10-25.md#11-tercer-paquete-decanato-documentos-y-decisiones-oficiales). El prefijo es `/api/v1/decanato`. Las nuevas homologaciones se detienen en firma pendiente hasta conectar un proveedor verificable; Reconocimiento no incorpora este circuito.

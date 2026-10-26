@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\DecanatoExpediente;
 use App\Models\Solicitud;
 use Illuminate\Support\Str;
 
@@ -18,9 +19,12 @@ class AcademicReportPdf
 
     private string $reportTitle = '';
 
+    private string $footerLabel = 'Informe académico';
+
     /** Memorando académico A4; los datos ausentes no se sustituyen por información ficticia. */
     public function render(Solicitud $solicitud): string
     {
+        $this->footerLabel = 'Informe académico';
         $this->pages = [];
         $this->content = '';
         $this->requestId = $solicitud->id;
@@ -142,6 +146,31 @@ class AcademicReportPdf
         foreach ($signature as [$text, $size]) {
             $this->paragraph($text, $size);
         }
+        $this->pages[] = $this->content;
+
+        return $this->document();
+    }
+
+    public function renderResolution(DecanatoExpediente $expediente, array $content): string
+    {
+        $s = $expediente->solicitud;
+        $this->pages = [];
+        $this->content = '';
+        $this->requestId = $s->id;
+        $this->footerLabel = 'Proyecto de resolución';
+        $this->reportTitle = 'PROYECTO DE RESOLUCIÓN - PLANTILLA PROVISIONAL';
+        $this->newPage();
+        $this->paragraph('Referencia: '.$content['numero']);
+        $this->paragraph('Facultad: '.$s->carrera->facultad->nombre);
+        $this->paragraph('Estudiante: '.$s->estudiante->nombres_completos.' | Identificación: '.$s->estudiante->cedula);
+        $this->paragraph('Carrera: '.$s->carrera->nombre);
+        $this->paragraph('Decisión del Consejo: '.$expediente->consejo_resultado.' | Fecha: '.$expediente->consejo_fecha->format('d/m/Y'));
+        $this->paragraph('Referencia oficial del Consejo: '.$expediente->consejo_referencia);
+        foreach (['antecedentes' => 'Antecedentes', 'fundamentos' => 'Fundamentos', 'disposiciones' => 'Disposiciones'] as $key => $title) {
+            $this->section($title);
+            $this->paragraph($content[$key] ?? '');
+        }
+        $this->paragraph('Este documento usa una plantilla provisional pendiente de validación institucional. El nombre de una persona o una imagen no acredita firma electrónica.', 9);
         $this->pages[] = $this->content;
 
         return $this->document();
@@ -313,7 +342,7 @@ class AcademicReportPdf
         foreach ($this->pages as $index => $page) {
             $this->content = $page;
             $this->line(44, 59, 551, 59);
-            $this->text(44, 43, 'UEB | Informe académico | Expediente '.$this->requestId, 8);
+            $this->text(44, 43, 'UEB | '.$this->footerLabel.' | Expediente '.$this->requestId, 8);
             $this->text(460, 43, 'Página '.($index + 1).' de '.$count, 8);
             $stream = $this->content;
             $objects[] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '.(6 + $index * 2).' 0 R >>';

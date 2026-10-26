@@ -16,7 +16,7 @@ const PENDING_USER_KEY = 'ueb_pending_password_user'
 // Tipos del contrato
 // ---------------------------------------------------------------------------
 
-export type UserRole = 'administrador' | 'coordinador' | 'estudiante' | 'secretaria'
+export type UserRole = 'administrador' | 'coordinador' | 'estudiante' | 'secretaria' | 'decano'
 
 export type ApiUser = {
   tipo_identificacion?: string;
@@ -33,6 +33,7 @@ export type ApiUser = {
   puede_eliminar?: boolean
   cuenta_activa: boolean
   roles: UserRole[]
+  facultades?: {id:number;nombre:string}[]
   carreras_coordinadas?: { id: number; nombre: string }[]
 }
 
@@ -260,6 +261,16 @@ export async function upload<T = unknown>(path: string, fields: Record<string, s
  * Descarga un archivo protegido. Acepta un download_url relativo del backend
  * ("/api/v1/...") o una ruta relativa a la API ("/student/...").
  */
+export async function pdfPreview(path: string): Promise<Blob> {
+  const token=getToken()
+  let response:Response
+  try { response=await fetch(buildUrl(path),{headers:authHeaders(),cache:'no-store'}) }
+  catch { throw new ApiError('No se pudo cargar la vista previa del PDF.',0) }
+  if(!response.ok)return handleFailure(response,false,token)
+  if(!response.headers.get('content-type')?.includes('application/pdf'))throw new ApiError('El servidor no devolvió un documento PDF.',502)
+  return response.blob()
+}
+
 export async function download(pathOrUrl: string, filename = 'documento.pdf') {
   const origin = new URL(API_URL).origin
   const url = pathOrUrl.startsWith('/api/') ? new URL(pathOrUrl, origin).toString() : buildUrl(pathOrUrl)
@@ -330,6 +341,7 @@ export async function logoutRequest() {
 export function primaryRole(user: ApiUser): UserRole {
   if (user.roles.includes('administrador')) return 'administrador'
   if (user.roles.includes('coordinador')) return 'coordinador'
+  if (user.roles.includes('decano')) return 'decano'
   if (user.roles.includes('secretaria')) return 'secretaria'
   return 'estudiante'
 }

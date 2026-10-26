@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Carrera;
+use App\Models\DecanatoExpediente;
+use App\Models\Facultad;
 use App\Models\Role;
 use App\Models\Solicitud;
 use App\Models\User;
@@ -33,6 +35,7 @@ class UserService
 
                 $user->coordinaciones()->delete();
                 $user->carrerasSecretaria()->detach();
+                $user->facultadesDecano()->detach();
                 $user->tokens()->delete();
                 $user->notifications()->delete();
                 Password::deleteToken($user);
@@ -59,7 +62,7 @@ class UserService
         $temporaryPassword = $data['cedula'];
         $user = DB::transaction(function () use ($data, $creator, $temporaryPassword): User {
             $role = Role::query()->findOrFail($data['rol_id']);
-            $attributes = Arr::except($data, ['rol_id', 'password', 'carrera_ids']);
+            $attributes = Arr::except($data, ['rol_id', 'password', 'carrera_ids', 'facultad_ids']);
             $attributes['password'] = Hash::make($temporaryPassword);
             $attributes['creador_id'] = $creator->getKey();
             $attributes['cuenta_activa'] = true;
@@ -71,7 +74,11 @@ class UserService
                 $this->assignCoordinatorCareers($user, $data['carrera_ids']);
             }
 
-            return $user->load(['roles', 'creador', 'carrerasCoordinadas', 'carrerasSecretaria']);
+            if (array_key_exists('facultad_ids', $data)) {
+                $this->assignDeanFaculties($user, $data['facultad_ids']);
+            }
+
+            return $user->load(['roles', 'creador', 'carrerasCoordinadas', 'carrerasSecretaria', 'facultadesDecano']);
         });
         $user->credentialsEmailSent = $notify && $this->sendCredentials($user, $temporaryPassword);
 
@@ -117,13 +124,14 @@ class UserService
         return DB::transaction(function () use ($user, $data): User {
             $roleId = Arr::pull($data, 'rol_id');
             $careerIds = Arr::pull($data, 'carrera_ids');
+            $facultyIds = Arr::pull($data, 'facultad_ids');
 
             unset($data['password']);
 
             $user->update($data);
 
             if ($roleId !== null && ! $user->hasRole((int) $roleId)) {
-                abort_if($user->coordinaciones()->exists() || $user->carrerasSecretaria()->exists(), 409, 'Retire las asignaciones antes de cambiar el rol.');
+                abort_if($user->coordinaciones()->exists() || $user->carrerasSecretaria()->exists() || $user->facultadesDecano()->exists(), 409, 'Retire las asignaciones antes de cambiar el rol.');
             }
             if ($roleId !== null) {
                 $user->syncRoles([Role::query()->findOrFail($roleId)]);
@@ -132,8 +140,24 @@ class UserService
                 abort_unless($this->assignCoordinatorCareers($user, $careerIds), 409, 'No puede retirar carreras con estudiantes asignados. Reasigne los estudiantes primero.');
             }
 
-            return $user->load(['roles', 'creador', 'carrerasCoordinadas', 'carrerasSecretaria']);
+            if ($facultyIds !== null) {
+                $this->assignDeanFaculties($user, $facultyIds);
+            }
+
+            return $user->load(['roles', 'creador', 'carrerasCoordinadas', 'carrerasSecretaria', 'facultadesDecano']);
         });
+    }
+
+    /** @param list<int> $ids */
+    public function assignDeanFaculties(User $user, array $ids): void
+    {
+        abort_unless($user->hasRole('decano'), 422, 'Solo puede asignar facultades al Decano.');
+        $removed = array_diff($user->facultadesDecano()->pluck('facultades.id')->all(), $ids);
+        abort_if(DecanatoExpediente::where('decano_id', $user->id)->whereIn('facultad_id', $removed)->whereNull('remision_final_at')->exists(), 409, 'No retire facultades con expedientes pendientes asignados al Decano.');
+        if (Facultad::whereIn('id', $ids)->where('activa', true)->count() !== count($ids)) {
+            throw ValidationException::withMessages(['facultad_ids' => 'Seleccione facultades activas y sin repetir.']);
+        }
+        $user->facultadesDecano()->sync($ids);
     }
 
     /**

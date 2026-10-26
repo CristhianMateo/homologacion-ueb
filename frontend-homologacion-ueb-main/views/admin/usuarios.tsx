@@ -18,11 +18,13 @@ const emptyForm = { tipo_identificacion: 'cedula', nombres: '', apellidos: '', c
 function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: Usuario; onDone: (message?: string) => void; onCancel: () => void }) {
   const action = useAction()
   const currentRole = roles.find((r) => user?.roles?.includes(r.nombre))
-  const catalogs = useAsync(() => api<{ data: { carreras: Career[]; facultades: { id: number; activa: boolean }[] } }>('/admin/catalogs').then(r => r.data), [])
+  const catalogs = useAsync(() => api<{ data: { carreras: Career[]; facultades: { id: number; nombre:string; activa: boolean }[] } }>('/admin/catalogs').then(r => r.data), [])
+  const [facultyIds,setFacultyIds]=useState<number[]>(user?.facultades?.map(f=>f.id)??[])
   const [careerIds, setCareerIds] = useState<number[]>(user?.carreras?.map(c => c.id) ?? [])
   const [careerSearch, setCareerSearch] = useState('')
   const [form, setForm] = useState(user ? { tipo_identificacion: user.tipo_identificacion ?? 'cedula', nombres: user.nombres ?? '', apellidos: user.apellidos ?? '', cedula: user.cedula ?? '', email: user.email, numero_celular: user.numero_celular ?? '', password: '', rol_id: String(currentRole?.id ?? '') } : emptyForm)
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value })
+  const isDean=roles.find(r=>String(r.id)===form.rol_id)?.nombre==='decano'
   const isSecretary = roles.find(r => String(r.id) === form.rol_id)?.nombre === 'secretaria'
   const isCoordinator = roles.find(r => String(r.id) === form.rol_id)?.nombre === 'coordinador'
 
@@ -33,8 +35,10 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
     if (isCoordinator && !form.email.trim().toLowerCase().endsWith('@ueb.edu.ec')) { action.setError(new ApiError('Correo institucional requerido.',422,{email:['El coordinador debe usar su correo institucional terminado en @ueb.edu.ec.']})); return }
     if ((isCoordinator || isSecretary) && (catalogs.loading || catalogs.error || !catalogs.data)) { action.setError(new Error('Carga los catálogos antes de guardar las carreras.')); return }
     if ((isCoordinator || isSecretary) && !user && !careerIds.length) { action.setError(new Error('Selecciona al menos una carrera para el coordinador.')); return }
+    if(isDean && ((!user && !facultyIds.length) || catalogs.loading || catalogs.error)){action.setError(new Error('Selecciona al menos una facultad activa para el Decano.'));return}
     const body: Record<string, unknown> = { ...form, rol_id: Number(form.rol_id) }
     if (isCoordinator || isSecretary) body.carrera_ids = careerIds
+    if(isDean)body.facultad_ids=facultyIds
     delete body.password
     const ok = await action.run(() => api<{ message: string; data: Usuario }>(user ? `/admin/users/${user.id}` : '/admin/users', { method: user ? 'PATCH' : 'POST', body }))
     if (ok) onDone(ok.message)
@@ -55,6 +59,7 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
           <Field label="Rol" error={fieldError(action.error, 'rol_id')}>
           <select required value={form.rol_id} onChange={set('rol_id')}><option value="">Selecciona…</option>{roles.map((r) => <option key={r.id} value={r.id}>{roleLabels[r.nombre as keyof typeof roleLabels] ?? r.nombre}</option>)}</select>
         </Field>
+        {isDean && <div className="admin-user-careers"><div className="admin-form-heading"><span>Facultades autorizadas del Decano</span><small>Solo podrá revisar expedientes remitidos a su cuenta y correspondientes a estas facultades.</small></div><Alert error={catalogs.error}/>{catalogs.loading?<Loading/>:catalogs.data?.facultades.map(f=><label className="admin-career-option" key={f.id}><input type="checkbox" disabled={action.busy || (!f.activa && !facultyIds.includes(f.id))} checked={facultyIds.includes(f.id)} onChange={e=>setFacultyIds(old=>e.target.checked?[...old,f.id]:old.filter(id=>id!==f.id))}/><strong>{f.nombre}{f.activa?'':' (inactiva)'}</strong></label>)}</div>}
         {(isCoordinator || isSecretary) && <div className="admin-user-careers">
           <div className="admin-form-heading"><span>Carreras que podrá gestionar</span><small>{user ? 'Puedes modificar las asignaciones; las carreras con estudiantes no pueden retirarse.' : 'Selecciona al menos una carrera. La cuenta y las asignaciones se guardan juntas.'}</small></div>
           <Alert error={catalogs.error} onRetry={catalogs.reload} />

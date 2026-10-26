@@ -19,6 +19,7 @@ type Detalle = {
   tramite?: { tipo_tramite: { nombre: string }; tipo_proceso: { nombre: string } }
   estado_actual?: { id: number; nombre: string } | null
   historial_estados?: { id: number; estado: { nombre: string }; observacion: string | null; etapa_origen: string | null; usuario_responsable: { nombres_completos: string } | null; created_at: string }[]
+  circuito_electronico?:boolean
   secretaria_id?: number | null
   resultado?: { conclusion_general: string; total_creditos_reconocidos: number; total_creditos_destino?: number | null; porcentaje_cobertura?: number | null; informe_tecnico_disponible: boolean; informe_generado_at: string | null } | null
   resolucion?: { numero_resolucion: string; fecha_aprobacion: string; download_url: string } | null
@@ -236,6 +237,7 @@ export function CoordinatorSolicitudDetalle({ id }: { id: number }) {
   return (
     <>
       <PageHeader icon={FileText} back={s.tramite?.tipo_tramite.nombre ?? "solicitudes"} kicker={`SOLICITUD #${s.id}`} title={s.estudiante?.nombres_completos ?? `Solicitud #${s.id}`} subtitle={s.tramite ? tramiteLabel(s.tramite) : undefined} actions={<StatusPill estado={estado} />} />
+      {s.circuito_electronico && s.resultado?.informe_tecnico_disponible && <div className="workflow-next"><strong>Continúa con la firma y remisión electrónica del informe.</strong><a className="btn btn-primary" href={href(`decanato/${s.id}`)}>Abrir circuito de Decanato</a></div>}
       <WorkflowProgress current={['pendiente', 'en_revision', 'observado', 'en_recepcion'].includes(estado) ? 0 : estado === 'en_proceso' ? 1 : ['revisado', 'aprobado'].includes(estado) ? 2 : 3} steps={[{ label: s.tramite?.tipo_tramite.nombre === 'reconocimiento' ? 'Requisitos propios' : 'Documentos', description: 'Revisar los configurados', target: 'review-documents' }, { label: 'Análisis académico', description: 'Comparar asignaturas', target: 'review-analysis' }, { label: 'Informe', description: 'Generar resultado', target: 'review-analysis' }, { label: s.secretaria_id ? 'Entrega por Secretaría' : 'Finalización', description: estado === 'cerrado' ? 'Trámite cerrado' : 'Consultar resultado', target: 'review-analysis' }]} />
       {['pendiente', 'en_revision', 'observado', 'en_proceso'].includes(estado) && <CurriculumReadiness s={s} />}
       <Alert error={detail.error} onRetry={detail.reload} />

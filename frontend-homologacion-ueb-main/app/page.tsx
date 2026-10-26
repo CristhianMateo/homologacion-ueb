@@ -1,5 +1,6 @@
 'use client'
 
+import { DecanatoInbox, DecanatoDetail } from '@/views/decanato'
 import { AdminStudentImport } from '@/views/admin/importar-estudiantes'
 import { SecretaryStudents, SecretaryRequests, SecretaryDetail } from '@/views/secretary/workflow'
 
@@ -101,6 +102,9 @@ function NotFound() {
 function RoleRoutes({ user, role, segments }: { user: ApiUser; role: UserRole; segments: string[] }) {
   const [section, param] = segments
   const id = param ? Number(param) : NaN
+
+  if (['coordinador','secretaria','decano'].includes(role) && section === 'decanato') return Number.isFinite(id)?<DecanatoDetail id={id} role={role}/>:<DecanatoInbox role={role}/>
+  if(role === 'decano' && !section)return <DecanatoInbox role={role}/>
 
   if (role === 'secretaria') {
     if (section === 'estudiantes') return <SecretaryStudents />

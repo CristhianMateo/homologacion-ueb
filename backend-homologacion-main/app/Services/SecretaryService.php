@@ -81,6 +81,7 @@ class SecretaryService
     {
         DB::transaction(function () use ($actor, $id, $data) {
             $s = $this->solicitud($actor, $id, true);
+            abort_if($s->circuito_electronico, 409, 'Utilice la remisión electrónica de informe y resolución del circuito de Decanato.');
             abort_unless($this->workflow->currentState($s) === 'pendiente_entrega', 409, 'El expediente aún no está disponible para entrega y cierre.');
             $path = $data['documento_entregado'] === 'resolucion' ? $s->resolucion?->ruta_archivo : $s->resultado?->ruta_informe_tecnico;
             abort_unless($path && Storage::disk('local')->exists($path), 409, 'El documento seleccionado no está disponible.');

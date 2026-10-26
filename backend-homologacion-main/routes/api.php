@@ -64,6 +64,13 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/change-password', [PasswordController::class, 'change'])->withoutMiddleware('password.changed')->middleware('throttle:5,1');
         Route::get('/roles', [AuthController::class, 'roles'])->middleware('role:administrador');
 
+        Route::prefix('decanato')->middleware('role:coordinador,secretaria,decano')->group(function (): void {
+            Route::get('/expedientes', [App\Http\Controllers\Api\Decanato\WorkflowController::class, 'index']);
+            Route::get('/solicitudes/{solicitud}', [App\Http\Controllers\Api\Decanato\WorkflowController::class, 'show'])->whereNumber('solicitud');
+            Route::get('/solicitudes/{solicitud}/documentos/{documento}/pdf', [App\Http\Controllers\Api\Decanato\WorkflowController::class, 'pdf'])->whereNumber(['solicitud', 'documento']);
+            Route::post('/solicitudes/{solicitud}/{accion}', [App\Http\Controllers\Api\Decanato\WorkflowController::class, 'action'])->whereNumber('solicitud')->where('accion', 'remitir-informe|recibir-informe|consejo|borrador|remitir-decano|devolver|remitir-final|recibir-final')->middleware('throttle:20,1');
+        });
+
         Route::prefix('student')->name('student.')->middleware('role:estudiante')->group(function (): void {
             Route::get('/catalogo', CatalogController::class)->name('catalogo');
             Route::get('/solicitudes', [StudentSolicitudController::class, 'index'])->name('solicitudes.index');

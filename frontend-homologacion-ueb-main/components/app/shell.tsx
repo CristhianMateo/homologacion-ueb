@@ -1,7 +1,7 @@
 'use client'
 
 import { ReactNode, useEffect, useRef, useState } from 'react'
-import { Bell, BookOpen, ClipboardCheck, GraduationCap, LayoutDashboard, LogOut, Menu, UserRound, Users, X } from 'lucide-react'
+import { Bell, FileText, BookOpen, ClipboardCheck, GraduationCap, LayoutDashboard, LogOut, Menu, UserRound, Users, X } from 'lucide-react'
 import { ApiUser, studentApi, UserRole } from '@/lib/api'
 import { firstName, greeting, initials, todayLabel } from '@/lib/format'
 import { href } from '@/lib/router'
@@ -10,6 +10,7 @@ import { ActionFeedback } from './ui'
 
 export const roleLabels: Record<UserRole, string> = {
   secretaria: 'Secretaría del Decanato',
+  decano: 'Decano',
   estudiante: 'Estudiante',
   administrador: 'Administrador',
   coordinador: 'Coordinador académico',
@@ -18,7 +19,8 @@ export const roleLabels: Record<UserRole, string> = {
 type NavItem = { path: string; label: string; icon: typeof LayoutDashboard }
 
 const navByRole: Record<UserRole, NavItem[]> = {
-  secretaria: [{ path: '', label: 'Inicio', icon: LayoutDashboard }, { path: 'estudiantes', label: 'Buscar estudiante', icon: GraduationCap }, { path: 'solicitudes', label: 'Expedientes y seguimiento', icon: ClipboardCheck }],
+  decano: [{path:'',label:'Bandeja del Decanato',icon:ClipboardCheck}],
+  secretaria: [{path:'decanato',label:'Bandeja electrónica',icon:FileText}, { path: '', label: 'Inicio', icon: LayoutDashboard }, { path: 'estudiantes', label: 'Buscar estudiante', icon: GraduationCap }, { path: 'solicitudes', label: 'Expedientes y seguimiento', icon: ClipboardCheck }],
   estudiante: [
     { path: '', label: 'Panel principal', icon: LayoutDashboard },
     { path: 'solicitudes', label: 'Mis solicitudes', icon: ClipboardCheck },
@@ -28,6 +30,7 @@ const navByRole: Record<UserRole, NavItem[]> = {
     { path: '', label: 'Panel principal', icon: LayoutDashboard },
     { path: 'importar-estudiantes', label: 'Carga de estudiantes', icon: GraduationCap },
     { path: 'homologacion', label: 'Homologación', icon: ClipboardCheck },
+    {path:'decanato',label:'Informes y resoluciones',icon:FileText},
     { path: 'reconocimiento', label: 'Reconocimiento', icon: ClipboardCheck },
     { path: 'estudiantes', label: 'Estudiantes', icon: GraduationCap },
     { path: 'requisitos', label: 'Requisitos por trámite', icon: ClipboardCheck },

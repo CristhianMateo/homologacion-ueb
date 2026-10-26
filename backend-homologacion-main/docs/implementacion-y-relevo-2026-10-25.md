@@ -21,7 +21,7 @@ Este documento distingue cambios implementados de trabajo pendiente. No certific
 - FirmaEC es la opción mencionada, pero su método de integración y los certificados de prueba siguen pendientes. No declarar una firma como válida sin verificarla.
 - Catálogos institucionales precargados mediante seeders. Solo Administración los modifica; los demás roles consultan la información que necesitan.
 
-## 2. Cambios implementados en este primer paquete
+## 2. Cambios implementados en los paquetes iniciales
 
 ### Carga masiva y consulta del padrón
 
@@ -131,6 +131,8 @@ Este valor corresponde al procedimiento de esa solicitud. No reutilizar el de Ho
 
 ## 5. Reparto del trabajo restante
 
+**Actualización:** este reparto se formuló antes del tercer paquete. Roles, bandejas, borradores, estados y previsualización ya tienen implementación; para el trabajo pendiente vigente consultar el apartado 11.
+
 ### Desarrollador del flujo y frontend: trabajo pendiente
 
 1. Separación de inicio desde el padrón implementada. Pendiente retirar los endpoints individuales históricos después de verificar todos los consumidores.
@@ -167,6 +169,8 @@ Este valor corresponde al procedimiento de esa solicitud. No reutilizar el de Ho
 
 ## 6. Base de datos
 
+**Actualización:** la propuesta inicial siguiente se concretó con la migración y los nombres de tablas del apartado 11. No crear tablas duplicadas para las mismas funciones.
+
 Los dos paquetes implementados **no crean ni modifican tablas**. Reutiliza `student_registers`, `student_imports`, documentos, observaciones, verificaciones, historial y resultados existentes. Carrera continúa almacenándose como `carrera_id`; el nombre del CSV solo sirve para resolver la relación. Celular vacío se almacena como `null`.
 
 Cambios futuros que deben diseñarse conjuntamente, todavía no implementados:
@@ -182,6 +186,8 @@ Cambios futuros que deben diseñarse conjuntamente, todavía no implementados:
 La estructura concreta y sus migraciones deben quedar aprobadas entre ambos desarrolladores antes de programar firmas y bandejas sobre ellas.
 
 ## 7. Secuencia de integración
+
+Secuencia inicial de referencia; los pasos de roles, documentos y bandejas ya avanzaron en el tercer paquete. Consultar su contrato antes de modificar archivos compartidos.
 
 1. Revisar este paquete y sus pruebas. Los cambios locales aún no equivalen a un commit compartido.
 2. Integrar y verificar el commit remoto del catálogo académico que ya estaba pendiente; conservar el trabajo de los compañeros.
@@ -269,3 +275,82 @@ Los identificadores del ejemplo deben reemplazarse por los del catálogo real. S
 Verificación adicional del segundo paquete: las cinco pruebas de `ProcessSeparationTest` pasaron, incluido el recorrido desde padrón hasta comparación e informe PDF sin requisitos precargados ni Secretaría. La suite completa anterior de este paquete pasó con 316 pruebas; después se añadió esta comprobación integral y se ejecutó la clase completa de cinco casos.
 
 Pruebas añadidas en `ProcessSeparationTest`: inicio correcto sin requisitos precargados, requisitos propios, rechazo por rol o coordinación ajena, ausencia de cuentas parciales, inicio de Homologación por Secretaría y asociación al estudiante del padrón.
+
+
+## 11. Tercer paquete: Decanato, documentos y decisiones oficiales
+
+Este apartado actualiza los pendientes anteriores: ya existe la base de roles, bandejas, estados, borradores y previsualización. **La firma criptográfica real, las plantillas institucionales definitivas y el correo publicado siguen pendientes.** No desplegarlo como circuito completo mientras falten esas integraciones.
+
+### Flujo y permisos implementados
+
+1. Administración crea el usuario **Decano**, asignándole al menos una facultad activa. El rol conserva los controles de cuenta activa y cambio de contraseña inicial. Secretaría continúa asignada por carreras y Coordinación por sus coordinaciones.
+2. Las nuevas solicitudes de Homologación creadas por Secretaría utilizan `circuito_electronico=true`. Debe existir una facultad activa asociada a la carrera. Reconocimiento conserva su circuito exclusivo del Coordinador.
+3. El Coordinador revisa documentos, compara y genera el informe técnico. La nueva Homologación queda en **Informe pendiente de firma**, sin cerrarse automáticamente. La generación repetida no duplica el documento.
+4. El envío del informe exige la firma verificada del Coordinador responsable. Solo después del envío aparece en la bandeja de la Secretaría destinataria, que confirma su recepción.
+5. Secretaría registra el resultado oficial del Consejo (`aprobado`, `rechazado` o `devuelto`), fecha y referencia. No se envía una aprobación al estudiante al guardar ese formulario.
+6. Secretaría prepara la resolución con datos del expediente y apartados editables: número, antecedentes, fundamentos y disposiciones. Cada guardado genera una versión nueva y un PDF privado previsualizable dentro del sistema.
+7. Secretaría remite al Decano activo de la misma facultad. El Decano ve los documentos remitidos y puede devolver la resolución con motivo; Secretaría corrige en una nueva versión. Un borrador corregido aún no remitido no aparece al Decano.
+8. La firma verificada del Decano deja la resolución lista para remisión final. Una versión firmada no puede devolverse para editarla.
+9. La remisión final exige ambas firmas, integridad de archivos, decisión oficial y formato institucional validado. El Coordinador confirma la recepción final. Solo entonces se habilitan los documentos firmados al estudiante y se comunica el resultado oficial registrado, incluyendo rechazo o devolución cuando corresponda.
+
+**Límite actual deliberado:** el adaptador real de firma aún no está conectado. El botón de firma permanece deshabilitado, no se puede remitir un informe sin firmar y la plantilla provisional no se publica como resolución oficial. No existe una ruta HTTP que acepte una bandera de «firmado» o permita desactivar el carácter provisional. Las pruebas usan un adaptador simulado exclusivamente para verificar las transiciones; no acreditan una firma real.
+
+Los expedientes anteriores conservan `circuito_electronico=false` y su flujo anterior. No se migran automáticamente al nuevo circuito ni se altera su historial. Acordar por separado cualquier conversión de expedientes existentes.
+
+### Cambios de base de datos
+
+Migración: `2026_10_26_024908_add_decanato_electronic_workflow`.
+
+| Elemento | Función |
+| --- | --- |
+| `decano_facultades` | Asignación de facultades autorizadas al Decano. |
+| `solicitudes.circuito_electronico` | Diferencia nuevas homologaciones del flujo anterior. |
+| `decanato_expedientes` | Facultad y destinatarios, etapa, decisión oficial y acuses con fecha. |
+| `expediente_documentos` | Versiones, textos autorizados, autor, rutas privadas, SHA-256 y evidencia de firma. |
+| Rol `decano` y siete estados `decanato_*` | Permisos e historial del nuevo circuito. |
+
+Los eventos incluyen usuario, fecha y observación en `movimientos_expediente`; los cambios de etapa se reflejan además en el historial general. No se borran usuarios con actividad documental ni se permite retirar facultades de un Decano con expedientes pendientes asignados. La migración descendente conserva los catálogos de roles/estados para no eliminar referencias históricas.
+
+Aplicar en cada entorno integrado, después del respaldo correspondiente y con su configuración correcta:
+
+```powershell
+php artisan migrate --no-interaction
+```
+
+No se agregaron dependencias nuevas. No se incluyen certificados, claves privadas, documentos personales ni credenciales en el repositorio.
+
+### Contrato HTTP del circuito
+
+Prefijo `/api/v1/decanato`, autenticación y rol autorizado; todas las lecturas y operaciones verifican el expediente y su ámbito.
+
+| Método y ruta | Acción |
+| --- | --- |
+| `GET /expedientes` | Bandeja paginada y búsqueda. |
+| `GET /solicitudes/{id}` | Estado, documentos, versiones y movimientos autorizados. |
+| `GET /solicitudes/{id}/documentos/{documento}/pdf` | Previsualización privada; verifica integridad de la copia firmada. |
+| `POST /solicitudes/{id}/remitir-informe` | Coordinador envía su informe firmado. |
+| `POST /solicitudes/{id}/recibir-informe` | Secretaría acusa recepción. |
+| `POST /solicitudes/{id}/consejo` | Secretaría registra `resultado`, `fecha`, `referencia`. |
+| `POST /solicitudes/{id}/borrador` | Secretaría guarda `numero`, `antecedentes`, `fundamentos`, `disposiciones`. |
+| `POST /solicitudes/{id}/remitir-decano` | Secretaría selecciona `decano_id` autorizado. |
+| `POST /solicitudes/{id}/devolver` | Decano registra `motivo` de corrección. |
+| `POST /solicitudes/{id}/remitir-final` | Secretaría remite documentos oficiales firmados. |
+| `POST /solicitudes/{id}/recibir-final` | Coordinador acusa recepción final. |
+
+Administración envía `facultad_ids` al crear/editar un Decano. La respuesta de usuario incorpora `facultades` para ese rol. Las rutas físicas y la evidencia técnica de firma no se exponen al cliente. El detalle informa actualmente `firma_disponible=false`.
+
+### Relevo concreto al compañero de Backend
+
+1. **Firma real:** implementar `App\Contracts\SignedPdfVerifier`, reemplazando el enlace a `UnavailableSignedPdfVerifier` en `AppServiceProvider`. El adaptador actual responde 503 y no valida firmas. El verificador real debe comprobar criptografía PDF, identidad del firmante esperado, vigencia y revocación del certificado, relación con el PDF original y hash del archivo recibido. Debe devolver `certificate_fingerprint`, `signed_at`, `verified_hash` y `provider` únicamente tras verificarlo.
+2. **Ceremonia de firma dentro de la plataforma:** integrar FirmaEC/proveedor confirmado, autenticación y autorización de la operación, desafío de firma y recepción segura del PDF. Al completar, usar `DecanatoWorkflowService::acceptSignedPdf`; es un punto interno, no una ruta pública de carga. No aceptar del navegador evidencia de firma como prueba de validez. No conservar contraseñas o certificados privados sin definir su manejo seguro. Conectar después el botón real y el indicador de disponibilidad.
+3. **Formatos institucionales:** conectar los informes por carrera y los textos autorizados, Formato V y la resolución definitiva. El PDF actual de resolución usa tipografía Times, datos reales del expediente y aviso visible de plantilla provisional. Sustituir su generación por una plantilla institucional validada y registrar su versión. El cliente nunca podrá establecer `plantilla_provisional=false` por sí mismo.
+4. **Notificaciones y acceso inicial:** completar enlace seguro de establecimiento de contraseña y avisos por correo a los responsables de cada envío, recepción, devolución y firma. Las bandejas e historial ya funcionan, pero esto no equivale a correos enviados. Revisar SMTP, colas y logs del sitio publicado; no se ha acreditado su funcionamiento remoto.
+5. **Integración restante:** incorporar sin sobrescribir el catálogo remoto pendiente, confirmar campos institucionales adicionales y el criterio definitivo de Reconocimiento. Probar con certificados válidos y formatos autorizados antes de habilitar el circuito completo en producción.
+
+### Validación del tercer paquete
+
+Se añadieron ocho pruebas de Backend: asignación del Decano y permisos, bloqueo de informes sin firma, rechazo de banderas de firma del cliente, adaptador no configurado, recepción idempotente, versiones y devolución, ámbito de facultad, integridad de archivos firmados, bloqueo de plantilla provisional, resultado oficial correcto y generación de informe sin cierre automático. Algunos casos reúnen varias de estas comprobaciones.
+
+El navegador verifica también el rol Decano, la vista previa PDF dentro de la plataforma, el botón de firma deshabilitado y la devolución con confirmación explícita. La API de esas pruebas de navegador es simulada. Las pruebas completas, TypeScript, compilación y formato se reportan con el resultado final del paquete; no sustituyen una prueba institucional con firma y correo reales.
+
+Resultado final del tercer paquete: **325 pruebas de backend, 2377 aserciones, 10 pruebas unitarias de frontend y 3 recorridos de navegador correctos**; TypeScript, compilación de producción y Pint correctos. Migración aplicada únicamente a la base local del proyecto. No se publicaron cambios ni se probó SMTP o firma real en producción.

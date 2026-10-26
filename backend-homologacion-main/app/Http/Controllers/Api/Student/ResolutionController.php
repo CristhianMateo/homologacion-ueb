@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Student;
 
 use App\Http\Controllers\Controller;
+use App\Services\DecanatoWorkflowService;
 use App\Services\StudentSolicitudService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -14,7 +15,14 @@ class ResolutionController extends Controller
     {
         $record = $service->owned($request->user(), $solicitud);
         abort_unless(in_array($service->state($record), ['terminado', 'listo', 'cerrado'], true), 409, 'El informe estará disponible cuando el proceso esté finalizado.');
-        $path = $record->resultado?->ruta_informe_tecnico;
+        if ($record->circuito_electronico) {
+            $e = $record->decanatoExpediente;
+            abort_unless($e?->remision_final_at, 409, 'Los documentos electrónicos todavía no fueron remitidos.');
+            $workflow = app(DecanatoWorkflowService::class);
+            $path = $workflow->signedPath($workflow->latest($e, 'informe'));
+        } else {
+            $path = $record->resultado?->ruta_informe_tecnico;
+        }
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return Storage::disk('local')->download($path, 'informe-academico-'.$record->id.'.pdf', [
@@ -26,6 +34,14 @@ class ResolutionController extends Controller
     {
         $record = $service->owned($request->user(), $solicitud);
         abort_unless(in_array($service->state($record), ['listo', 'cerrado'], true), 409, 'La resolución todavía no está disponible para descarga.');
+        if ($record->circuito_electronico) {
+            $e = $record->decanatoExpediente;
+            abort_unless($e?->remision_final_at, 409, 'La resolución electrónica no fue remitida.');
+            $workflow = app(DecanatoWorkflowService::class);
+            $path = $workflow->signedPath($workflow->latest($e, 'resolucion'));
+
+            return Storage::disk('local')->download($path, 'resolucion-'.$record->id.'.pdf', ['Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        }
         $resolution = $record->resolucion;
         abort_unless($resolution && Storage::disk('local')->exists($resolution->ruta_archivo), 404);
 

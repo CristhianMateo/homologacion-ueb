@@ -2,10 +2,12 @@
 
 namespace App\Providers;
 
+use App\Contracts\SignedPdfVerifier;
 use App\Models\HistorialEstadoSolicitud;
 use App\Models\ObservacionDocumentacion;
 use App\Models\ResolucionSolicitud;
 use App\Observers\StudentActivityObserver;
+use App\Services\UnavailableSignedPdfVerifier;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -15,7 +17,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(SignedPdfVerifier::class, UnavailableSignedPdfVerifier::class);
     }
 
     /**

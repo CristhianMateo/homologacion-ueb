@@ -33,6 +33,7 @@ class UserResource extends JsonResource
                 'nombres_completos' => $this->resource->creador->nombres_completos,
             ]),
             'carreras' => CareerResource::collection($this->resource->hasRole('secretaria') ? $this->whenLoaded('carrerasSecretaria') : $this->whenLoaded('carrerasCoordinadas')),
+            'facultades' => $this->whenLoaded('facultadesDecano', fn () => $this->resource->facultadesDecano->map(fn ($f) => ['id' => $f->id, 'nombre' => $f->nombre])),
             'created_at' => $this->resource->created_at,
             'updated_at' => $this->resource->updated_at,
         ];

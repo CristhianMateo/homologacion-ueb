@@ -19,6 +19,11 @@ class StudentActivityObserver
             $solicitud = $record->solicitud;
             $event = 'estado_actualizado';
             $message = match ($record->estadoSolicitud->nombre) {
+                'decanato_informe_pendiente_firma' => 'El informe técnico está preparado y pendiente de firma electrónica.',
+                'decanato_informe_enviado' => 'El Coordinador remitió el informe firmado a Secretaría del Decanato.',
+                'decanato_informe_recibido' => 'Secretaría del Decanato confirmó la recepción de tu informe.',
+                'decanato_resolucion_enviada' => 'La resolución está en revisión del Decano.',
+                'decanato_resolucion_devuelta' => 'El Decano solicitó correcciones del documento administrativo.',
                 'en_recepcion' => 'Secretaría registró tu solicitud y está recibiendo la documentación.',
                 'pendiente_entrega' => 'La evaluación académica finalizó. Secretaría gestionará la entrega del resultado correspondiente.',
                 'cerrado' => 'Secretaría registró la entrega del resultado y el cierre administrativo de tu trámite.',
@@ -27,7 +32,7 @@ class StudentActivityObserver
                 'observado' => 'Tu documentación tiene observaciones. Revisa el checklist para saber qué corregir.',
                 'en_proceso' => 'Tu documentación fue validada. La solicitud pasó al análisis académico.',
                 'revisado' => 'El análisis académico de tu solicitud fue revisado.',
-                'aprobado' => 'Tu solicitud fue aprobada en la etapa académica.',
+                'aprobado' => $solicitud->circuito_electronico ? 'Se registró una evaluación académica. El resultado oficial del Consejo todavía debe registrarse.' : 'Tu solicitud fue aprobada en la etapa académica.',
                 'en_consejo' => 'Tu solicitud pasó a revisión del Consejo.',
                 'listo' => 'Tu proceso finalizó. Ya puedes consultar y descargar la resolución.',
                 'terminado' => 'Tu proceso académico ha terminado.',

@@ -46,7 +46,7 @@ class User extends Authenticatable
 
     public function hasAcademicHistory(): bool
     {
-        if (DB::table('movimientos_expediente')->where('usuario_id', $this->id)->exists() || DB::table('student_imports')->where('usuario_id', $this->id)->exists() || DB::table('student_registers')->where('user_id', $this->id)->orWhere('importado_por_id', $this->id)->exists()) {
+        if (DB::table('decanato_expedientes')->where('secretaria_id', $this->id)->orWhere('decano_id', $this->id)->exists() || DB::table('expediente_documentos')->where('autor_id', $this->id)->orWhere('firmante_id', $this->id)->exists() || DB::table('movimientos_expediente')->where('usuario_id', $this->id)->exists() || DB::table('student_imports')->where('usuario_id', $this->id)->exists() || DB::table('student_registers')->where('user_id', $this->id)->orWhere('importado_por_id', $this->id)->exists()) {
             return true;
         }
         foreach (self::academicHistoryRelations() as $relation) {
@@ -217,6 +217,11 @@ class User extends Authenticatable
     public function carrerasSecretaria(): BelongsToMany
     {
         return $this->belongsToMany(Carrera::class, 'secretaria_carreras', 'secretaria_id', 'carrera_id')->withTimestamps();
+    }
+
+    public function facultadesDecano(): BelongsToMany
+    {
+        return $this->belongsToMany(Facultad::class, 'decano_facultades', 'decano_id', 'facultad_id')->withTimestamps();
     }
 
     public function carrerasCoordinadas(): BelongsToMany

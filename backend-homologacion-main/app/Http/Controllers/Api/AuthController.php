@@ -83,6 +83,9 @@ class AuthController extends Controller
             'roles' => $user->getRoleNames()->values()->all(),
         ];
 
+        if ($user->hasRole('decano')) {
+            $data['facultades'] = $user->facultadesDecano()->get(['facultades.id', 'facultades.nombre'])->toArray();
+        }
         if ($user->hasRole('secretaria')) {
             $data['carreras_asignadas'] = $user->carrerasSecretaria()->get(['carreras.id', 'carreras.nombre'])->toArray();
         }

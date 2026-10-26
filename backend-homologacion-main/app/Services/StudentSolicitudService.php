@@ -51,6 +51,7 @@ class StudentSolicitudService
                 ->where('coordinador_carrera_id', $data['coordinador_carrera_id'])->firstOrFail();
             $assignment = $enrollment->coordinadorCarrera()->lockForUpdate()->firstOrFail();
             $coordinator = $assignment->coordinador;
+            abort_if(! $recognition && (! $assignment->carrera->facultad_id || ! $assignment->carrera->facultad?->activa), 409, 'Configure una facultad activa para la carrera antes de iniciar Homologación.');
             abort_unless(($actor->hasRole('coordinador') && $coordinator?->id === $actor->id) || ($actor->hasRole('secretaria') && $actor->carrerasSecretaria()->whereKey($assignment->carrera_id)->exists()), 403, 'La asignación no pertenece a este coordinador.');
             abort_unless($assignment->carrera->activa && (! $assignment->carrera->facultad_id || $assignment->carrera->facultad->activa), 409, 'La carrera no está disponible.');
             abort_if($enrollment->modalidad_id && ! $enrollment->modalidad->activa, 409, 'La modalidad está inactiva.');
@@ -81,6 +82,7 @@ class StudentSolicitudService
             }
             $solicitud = $student->solicitudesComoEstudiante()->create([
                 'secretaria_id' => ! $recognition ? $actor->id : null,
+                'circuito_electronico' => ! $recognition,
                 'coordinador_id' => $coordinator->id, 'carrera_id' => $assignment->carrera_id,
                 'tramite_proceso_id' => $data['tramite_proceso_id'],
                 'procedencia_estudios' => $background?->universidad_origen ?? ($data['procedencia_estudios'] ?? ''),

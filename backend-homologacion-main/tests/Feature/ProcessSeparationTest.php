@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\DocumentoRequeridoProceso;
+use App\Models\Facultad;
 use App\Models\MallaCurricular;
 use App\Models\Modalidad;
 use App\Models\Solicitud;
@@ -38,6 +39,10 @@ class ProcessSeparationTest extends CoordinatorWorkflowTestCase
     private function intake(array $c, bool $recognition): array
     {
         Notification::fake();
+        if (! $recognition) {
+            $faculty = Facultad::create(['nombre' => 'Facultad de prueba del proceso', 'activa' => true]);
+            $c['career']->update(['facultad_id' => $faculty->id]);
+        }
         $c['solicitud']->documentos()->firstOrFail()->documentoRequerido->update(['origen_configuracion' => 'administrador']);
         $record = StudentRegister::create(['tipo_identificacion' => 'pasaporte', 'cedula' => 'SEP001', 'nombres' => 'Ana', 'apellidos' => 'Perez', 'email' => 'separacion@example.test', 'carrera_id' => $c['career']->id, 'importado_por_id' => $c['coordinator']->id]);
         $modality = Modalidad::firstOrFail();
