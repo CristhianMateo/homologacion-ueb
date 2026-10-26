@@ -8,11 +8,11 @@ import { href, navigate } from '@/lib/router'
 import { Alert, Empty, Loading, PageHeader, Pager, Panel, StatusPill, useAsync } from '@/components/app/ui'
 
 /** Listado de solicitudes para Administrador (/admin) y Coordinador (/coordinator). */
-export function SolicitudesList({ base, careers }: { base: '/admin' | '/coordinator'; careers?: { id: number; nombre: string }[] }) {
+export function SolicitudesList({ base, careers, procedure }: { base: '/admin' | '/coordinator'; careers?: { id: number; nombre: string }[]; procedure?: 'homologacion'|'reconocimiento' }) {
   const [filters, setFilters] = useState({ estado: '', carrera: '', estudiante: '' })
   const [draft, setDraft] = useState(filters.estudiante)
   const [page, setPage] = useState(1)
-  const list = useAsync(() => api<Paginated<SolicitudResumen>>(`${base}/solicitudes`, { query: { ...filters, page } }), [base, filters, page])
+  const list = useAsync(() => api<Paginated<SolicitudResumen>>(`${base}/solicitudes`, { query: { ...filters, page, tipo_tramite:procedure } }), [base, filters, page, procedure])
 
   function search(event: FormEvent) {
     event.preventDefault()
@@ -22,7 +22,7 @@ export function SolicitudesList({ base, careers }: { base: '/admin' | '/coordina
 
   return (
     <>
-      <PageHeader icon={ClipboardCheck} kicker="EXPEDIENTES" title="Solicitudes" subtitle={base === '/coordinator' ? 'Solicitudes de las carreras que coordinas.' : 'Todas las solicitudes del sistema.'} />
+      <PageHeader icon={ClipboardCheck} kicker="EXPEDIENTES" title={procedure==='homologacion'?'Homologación':procedure==='reconocimiento'?'Reconocimiento':'Solicitudes'} actions={procedure==='reconocimiento'?<a className="btn btn-primary" href={href('iniciar-reconocimiento')}>Iniciar reconocimiento</a>:null} subtitle={base === '/coordinator' ? 'Solicitudes de las carreras que coordinas.' : 'Todas las solicitudes del sistema.'} />
       <Panel>
         <form className="toolbar" onSubmit={search}>
           <div className="search-input"><Search size={15} /><input placeholder="Buscar por estudiante" value={draft} onChange={(e) => setDraft(e.target.value)} /></div>

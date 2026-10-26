@@ -33,7 +33,7 @@ class WorkflowController extends Controller
             'carreras' => Carrera::with('modalidades')->whereIn('id', $ids)->get(),
             'coordinaciones' => CoordinadorCarrera::with(['coordinador', 'carrera'])->whereIn('carrera_id', $ids)->whereHas('coordinador', fn ($q) => $q->where('cuenta_activa', true)->role('coordinador'))->get()->map(fn ($a) => ['id' => $a->id, 'carrera_id' => $a->carrera_id, 'coordinador' => $a->coordinador->nombres_completos]),
             'carreras_origen' => Carrera::where('activa', true)->where(fn ($q) => $q->whereNull('facultad_id')->orWhereHas('facultad', fn ($f) => $f->where('activa', true)))->get(['id', 'nombre']),
-            'tramites' => TramiteProceso::with(['tipoTramite', 'tipoProceso'])->get()->map(fn ($p) => ['id' => $p->id, 'tipo_tramite' => $p->tipoTramite->nombre, 'tipo_proceso' => $p->tipoProceso->nombre]),
+            'tramites' => TramiteProceso::with(['tipoTramite', 'tipoProceso'])->whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->get()->map(fn ($p) => ['id' => $p->id, 'tipo_tramite' => $p->tipoTramite->nombre, 'tipo_proceso' => $p->tipoProceso->nombre]),
             'universidad_interna' => AntecedenteAcademico::UEB_NAME,
         ]]);
     }

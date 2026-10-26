@@ -58,7 +58,7 @@ class SolicitudWorkflowService
     {
         $documents = $solicitud->documentos()->where('obligatorio', true)->with(['estadoDocumento', 'verificaciones'])->get();
 
-        return $documents->isNotEmpty() && $documents->every(function (SolicitudDocumento $document): bool {
+        return ($documents->isNotEmpty() || $solicitud->isRecognition()) && $documents->every(function (SolicitudDocumento $document): bool {
             return $document->estadoDocumento->nombre === 'aprobado'
                 && $document->validez
                 && ($document->recibido_at !== null || ($document->ruta_documento_oficio !== null && Storage::disk('local')->exists($document->ruta_documento_oficio)))
@@ -82,6 +82,8 @@ class SolicitudWorkflowService
 
     private function assertConditions(Solicitud $solicitud, string $current, string $target): void
     {
+        abort_if($solicitud->isRecognition() && in_array($target, ['en_consejo', 'pendiente_entrega', 'cerrado'], true), 409, 'Reconocimiento no utiliza el circuito de Secretaría del Decanato.');
+
         if ($target === 'observado') {
             abort_unless($solicitud->documentos()->where('obligatorio', true)->whereHas('estadoDocumento', fn ($query) => $query->where('nombre', 'observado'))->exists(), 409, 'No existen documentos observados.');
         }

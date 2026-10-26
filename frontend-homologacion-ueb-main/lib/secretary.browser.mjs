@@ -81,7 +81,7 @@ test('secretaria recibe, remite y cierra; administrador importa CSV', { timeout:
           if(path==='/admin/student-register')return Response.json(paged([]));
           if(path==='/admin/student-imports/preview'){window.__csv=options.body.get('archivo').name;return Response.json({data:{id:1,filas:[row],confirmado_at:null}})}
           if(path==='/admin/student-imports/1/confirm'){window.__confirmed=true;return Response.json({data:{id:1,filas:[row],confirmado_at:'2026-10-22',resultado:{creados:1,existentes:0,errores:0}}})}
-          if(path==='/secretary/catalog')return Response.json({data:{carreras:[{id:1,nombre:'Software',modalidades:[{id:1,nombre:'Presencial',activa:true}]}],coordinaciones:[{id:1,carrera_id:1,coordinador:'Coordinador Prueba'}],tramites:[{id:1,tipo_tramite:'reconocimiento',tipo_proceso:'malla_a_malla'}],carreras_origen:[{id:1,nombre:'Software'}]}});
+          if(path==='/secretary/catalog')return Response.json({data:{carreras:[{id:1,nombre:'Software',modalidades:[{id:1,nombre:'Presencial',activa:true}]}],coordinaciones:[{id:1,carrera_id:1,coordinador:'Coordinador Prueba'}],tramites:[{id:1,tipo_tramite:'homologacion',tipo_proceso:'carreras_facultad'}],carreras_origen:[{id:1,nombre:'Software'}]}});
           if(path==='/secretary/students')return Response.json(paged([student]));
           if(path==='/secretary/solicitudes' && options.method==='POST'){window.__created=JSON.parse(options.body);return Response.json({data:{id:40}})}
           if(path==='/secretary/solicitudes')return Response.json(paged([]));
@@ -98,7 +98,7 @@ test('secretaria recibe, remite y cierra; administrador importa CSV', { timeout:
     await until("document.body.textContent.includes('Ana Perez')")
     await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Iniciar trámite')).click()")
     await until("document.querySelector('.process-choice-menu')")
-    await evaluate("document.querySelector('input[value=reconocimiento]').click()")
+    await evaluate("document.querySelector('input[value=homologacion]').click()")
     const setSelect=async(label,value)=>evaluate(`(()=>{const label=Array.from(document.querySelectorAll('label')).find(l=>l.textContent.includes(${JSON.stringify(label)}));const input=label?.querySelector('select')??label?.parentElement.querySelector('select');input.value=${JSON.stringify(value)};input.dispatchEvent(new Event('change',{bubbles:true}))})()`)
     await setSelect('Coordinador responsable','1')
     await setSelect('Modalidad de destino','1')

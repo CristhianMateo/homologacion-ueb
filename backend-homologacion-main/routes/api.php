@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\Coordinator\ResolutionController as CoordinatorReso
 use App\Http\Controllers\Api\Coordinator\SolicitudController as CoordinatorSolicitudController;
 use App\Http\Controllers\Api\Coordinator\SolicitudStateController as CoordinatorSolicitudStateController;
 use App\Http\Controllers\Api\Coordinator\StudentController as CoordinatorStudentController;
+use App\Http\Controllers\Api\Coordinator\StudentRegisterController;
 use App\Http\Controllers\Api\Coordinator\SubjectController as CoordinatorSubjectController;
 use App\Http\Controllers\Api\Coordinator\SubjectImportController;
 use App\Http\Controllers\Api\Coordinator\SyllabusTopicController as CoordinatorSyllabusTopicController;
@@ -142,6 +143,8 @@ Route::prefix('v1')->group(function (): void {
         });
 
         Route::prefix('coordinator')->name('coordinator.')->middleware('role:coordinador')->group(function (): void {
+            Route::get('/student-register/catalog', [StudentRegisterController::class, 'catalog']);
+            Route::post('/student-register/solicitudes', [StudentRegisterController::class, 'store'])->middleware('throttle:20,1');
             Route::get('/student-register/template', [StudentImportController::class, 'template']);
             Route::get('/student-register', [StudentImportController::class, 'index']);
             Route::post('/student-imports/preview', [StudentImportController::class, 'preview'])->middleware('throttle:10,1');

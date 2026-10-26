@@ -62,6 +62,22 @@ pasaporte,PRUEBA001,Ana,Perez,ana@example.test,,NOMBRE EXACTO DE LA CARRERA
 - El resultado guarda una instantánea del criterio utilizado. El PDF existente refleja ese mínimo; su nueva plantilla institucional completa sigue pendiente.
 - No se modifican ni regeneran automáticamente informes históricos ya emitidos.
 
+### Segundo paquete: separación operativa de procedimientos
+
+- `StudentIntakeService` centraliza el inicio desde el padrón y conserva transacciones, asociación al estudiante e historial de apertura.
+- Solo Secretaría del Decanato puede iniciar nuevas Homologaciones. Solo el Coordinador puede iniciar Reconocimiento; debe seleccionar su propia coordinación y una carrera asignada.
+- El catálogo de inicio de Secretaría contiene únicamente Homologación; el de inicio de Coordinación únicamente Reconocimiento. El servidor impide alterar el procedimiento para saltarse esta restricción.
+- Reconocimiento copia exclusivamente requisitos activos de su carrera con `origen_configuracion=coordinador`. Los globales o configurados por Administración se ignoran en las solicitudes nuevas de este proceso.
+- El Coordinador configura requisitos por carrera y trámite con la pantalla existente. La solicitud guarda una copia de nombre, descripción y obligatoriedad para conservar su historia. Si en el futuro se requieren listas distintas por estudiante, falta añadir la edición específica por expediente.
+- Si Reconocimiento no tiene requisitos obligatorios configurados, inicia en `en_proceso`. Si tiene obligatorios propios, inicia en `en_revision` y usa el guardado conjunto del checklist.
+- Homologación conserva la exigencia de requisitos obligatorios y comienza en `en_recepcion` por Secretaría.
+- Administración ya no puede copiar ni asignar la biblioteca precargada a Reconocimiento. Los registros históricos no se eliminan ni se reasignan automáticamente.
+- La navegación de Coordinación separa los listados Homologación y Reconocimiento, filtra por procedimiento y ofrece iniciar Reconocimiento seleccionando del padrón. La entrada de alta individual se retira del panel principal de estudiantes; la edición de cuentas existentes permanece.
+- Los endpoints antiguos de alta individual de Coordinación siguen por compatibilidad y ahora rechazan Homologación. Su retirada definitiva queda pendiente; el recorrido recomendado siempre usa el padrón.
+- Reconocimiento rechaza transiciones nuevas a Consejo, entrega por Secretaría o cierre administrativo. Los historiales previos se conservan; no se migran expedientes antiguos de oficio.
+- El nombre técnico de rol sigue siendo `secretaria` para no romper sus asignaciones; la interfaz lo presenta como Secretaría del Decanato.
+- El final actual de Reconocimiento conserva la generación del informe y estado `terminado`. La nueva firma, notificación y cierre definitivo deben integrarse antes de validar ese circuito como completo.
+
 ## 3. Contrato HTTP disponible
 
 Todas las rutas parten de `/api/v1`, requieren autenticación, cuenta activa y contraseña cambiada.
@@ -75,6 +91,8 @@ Todas las rutas parten de `/api/v1`, requieren autenticación, cuenta activa y c
 | `POST /{admin o coordinator}/student-imports/{id}/confirm` | Propietario del lote y rol permitido | Guarda filas válidas y devuelve conteos |
 | `GET /{admin o coordinator}/student-imports/{id}/errors` | Propietario del lote | CSV de errores |
 | `GET /{admin o coordinator}/student-register?search=...&page=1` | Según rol | Padrón paginado; Coordinador ve sus carreras |
+| `GET /coordinator/student-register/catalog` | Coordinador | Carreras propias, coordinaciones y procedimiento de Reconocimiento |
+| `POST /coordinator/student-register/solicitudes` | Coordinador | Inicio de Reconocimiento desde `registro_id`; HTTP 201 |
 | `PUT /coordinator/solicitudes/{id}/documents/checklist` | Coordinador responsable | Guarda revisión conjunta |
 
 Ejemplo del checklist:
@@ -103,7 +121,7 @@ Este valor corresponde al procedimiento de esa solicitud. No reutilizar el de Ho
 | Área | Archivos |
 | --- | --- |
 | Importación | `app/Services/StudentImportService.php`, `app/Http/Controllers/Api/Admin/StudentImportController.php`, `app/Http/Requests/Api/Admin/ImportStudentsRequest.php` |
-| Padrón | `app/Models/StudentRegister.php` |
+| Padrón e inicio | `app/Models/StudentRegister.php`, `app/Services/StudentIntakeService.php`, `app/Http/Controllers/Api/Coordinator/StudentRegisterController.php` |
 | Checklist | `app/Services/CoordinatorDocumentService.php`, `app/Http/Requests/Api/Coordinator/SaveChecklistRequest.php`, `app/Http/Controllers/Api/Coordinator/DocumentController.php` |
 | Criterios académicos | `app/Models/Solicitud.php`, `app/Services/AcademicAnalysisService.php`, `config/homologacion.php`, `app/Http/Resources/Api/SolicitudResource.php` |
 | Equivalencias | `app/Http/Requests/Api/Coordinator/StoreComparisonRequest.php`, `UpdateComparisonRequest.php` |
@@ -115,10 +133,10 @@ Este valor corresponde al procedimiento de esa solicitud. No reutilizar el de Ho
 
 ### Desarrollador del flujo y frontend: trabajo pendiente
 
-1. Completar la separación de inicio de Homologación por Secretaría y Reconocimiento por Coordinador desde el padrón. El flujo publicado anterior aún permite combinaciones que deben restringirse.
+1. Separación de inicio desde el padrón implementada. Pendiente retirar los endpoints individuales históricos después de verificar todos los consumidores.
 2. Incorporar rol Decano y ámbito de facultad; presentar Secretaría como Secretaría del Decanato sin perder asignaciones existentes.
-3. Excluir requisitos precargados de Reconocimiento y utilizar únicamente los definidos por el Coordinador. Acordar alcance por carrera o expediente y conservar instantáneas históricas.
-4. Separar las entradas de navegación Homologación y Reconocimiento; implementar agrupación por ciclo y selección de estudiante sin volver a registrarlo individualmente.
+3. Exclusión de precargados en nuevos Reconocimientos implementada. Configuración por carrera y trámite; validar si harán falta excepciones por expediente.
+4. Entradas de navegación separadas y selección desde padrón implementadas. Falta agrupación por ciclo.
 5. Definir ciclos numéricos y migración compatible con los valores actuales en texto. No reinterpretar el período académico como ciclo sin confirmación.
 6. Implementar estados, bandejas y permisos del nuevo circuito electrónico, incluidas devoluciones. No reutilizar el cierre por entrega física como sustituto del circuito nuevo.
 7. Incorporar el registro del resultado del Consejo con respaldo y controles antes de notificar.
@@ -149,7 +167,7 @@ Este valor corresponde al procedimiento de esa solicitud. No reutilizar el de Ho
 
 ## 6. Base de datos
 
-Este primer paquete **no crea ni modifica tablas**. Reutiliza `student_registers`, `student_imports`, documentos, observaciones, verificaciones, historial y resultados existentes. Carrera continúa almacenándose como `carrera_id`; el nombre del CSV solo sirve para resolver la relación. Celular vacío se almacena como `null`.
+Los dos paquetes implementados **no crean ni modifican tablas**. Reutiliza `student_registers`, `student_imports`, documentos, observaciones, verificaciones, historial y resultados existentes. Carrera continúa almacenándose como `carrera_id`; el nombre del CSV solo sirve para resolver la relación. Celular vacío se almacena como `null`.
 
 Cambios futuros que deben diseñarse conjuntamente, todavía no implementados:
 
@@ -201,7 +219,7 @@ $env:UEB_TEST_FRONTEND_URL='http://127.0.0.1:3100'
 npm.cmd run test:browser
 ```
 
-Verificación ejecutada del paquete: **312 pruebas de backend y 2299 aserciones**, **10 pruebas unitarias de frontend**, **3 pruebas de navegador con API simulada**, TypeScript y compilación de producción correctos. Estas pruebas locales no certifican SMTP, firma ni despliegue en producción.
+Verificación ejecutada del paquete: **316 pruebas de backend y 2293 aserciones**, **10 pruebas unitarias de frontend**, **3 pruebas de navegador con API simulada**, TypeScript y compilación de producción correctos. Estas pruebas locales no certifican SMTP, firma ni despliegue en producción.
 
 Casos añadidos: importación del Coordinador con celular vacío, carrera ajena/inexistente, consulta por ámbito, lote de otro usuario, permisos retirados antes de confirmar, 80 % exacto, rechazo de 79,99 %, guardado conjunto con observaciones y rechazo de documentos ajenos.
 
@@ -228,3 +246,26 @@ Aceptación manual del paquete:
 - Cada desarrollador trabaja en su rama; acordar cambios en archivos compartidos (`routes/api.php`, servicios de flujo y migraciones).
 - `entregables/` permanece excluido del repositorio. Los documentos personales, certificados y datos de ejemplo locales no se publican.
 - Las credenciales de SMTP, certificados, contraseñas y archivos `.env` no forman parte de la documentación compartida.
+
+
+### Datos para el nuevo inicio desde el padrón
+
+`POST /coordinator/student-register/solicitudes` recibe los mismos datos de origen y modalidad que el inicio de Secretaría, pero solo permite Reconocimiento:
+
+```json
+{
+  "registro_id": 15,
+  "coordinador_carrera_id": 3,
+  "tramite_proceso_id": 1,
+  "modalidad_id": 1,
+  "procedencia": "interna",
+  "carrera_origen_id": 2,
+  "periodo_cursado": "Primer ciclo / semestre"
+}
+```
+
+Los identificadores del ejemplo deben reemplazarse por los del catálogo real. Si la procedencia es externa, se requieren `universidad_origen`, `carrera_origen` y `tipo_institucion`. Se conserva la validación existente del período; aún no representa el nuevo ciclo numérico pendiente.
+
+Verificación adicional del segundo paquete: las cinco pruebas de `ProcessSeparationTest` pasaron, incluido el recorrido desde padrón hasta comparación e informe PDF sin requisitos precargados ni Secretaría. La suite completa anterior de este paquete pasó con 316 pruebas; después se añadió esta comprobación integral y se ejecutó la clase completa de cinco casos.
+
+Pruebas añadidas en `ProcessSeparationTest`: inicio correcto sin requisitos precargados, requisitos propios, rechazo por rol o coordinación ajena, ausencia de cuentas parciales, inicio de Homologación por Secretaría y asociación al estudiante del padrón.

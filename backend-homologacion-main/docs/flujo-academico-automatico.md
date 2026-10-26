@@ -1,5 +1,7 @@
 # Flujo académico del sistema
 
+> Revisión de octubre en curso: las nuevas Homologaciones las inicia Secretaría del Decanato desde el padrón; Reconocimiento lo inicia Coordinación y solo incorpora sus requisitos propios de carrera. Consulte el alcance vigente y los pendientes en [Implementación y relevo](implementacion-y-relevo-2026-10-25.md).
+
 ## Procesos disponibles
 
 Primero se elige el tipo de trámite y después su modalidad de proceso. La API los identifica mediante `tramite_proceso_id`, que relaciona ambos catálogos.

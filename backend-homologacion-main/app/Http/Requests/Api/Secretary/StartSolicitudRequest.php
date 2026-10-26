@@ -9,7 +9,7 @@ class StartSolicitudRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->hasRole('secretaria') ?? false;
+        return $this->user()?->hasRole(['secretaria', 'coordinador']) ?? false;
     }
 
     protected function prepareForValidation(): void

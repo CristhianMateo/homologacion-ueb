@@ -43,8 +43,8 @@ class AutomaticAcademicWorkflowTest extends CoordinatorWorkflowTestCase
         $c = $this->scenario();
         $modality = Modalidad::firstOrFail();
         $c['career']->modalidades()->attach($modality);
-        foreach (TramiteProceso::orderBy('id')->get() as $index => $process) {
-            DocumentoRequeridoProceso::firstOrCreate(['tramite_proceso_id' => $process->id, 'carrera_id' => $c['career']->id], ['nombre_documento' => 'Requisito '.$index]);
+        foreach (TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'reconocimiento'))->get() as $index => $process) {
+            DocumentoRequeridoProceso::firstOrCreate(['tramite_proceso_id' => $process->id, 'carrera_id' => $c['career']->id], ['nombre_documento' => 'Requisito '.$index, 'origen_configuracion' => 'coordinador']);
             $identification = ['0100000009', '0200000008', '0300000007'][$index];
             $payload = ['nombres_completos' => 'Nuevo '.$index, 'tipo_identificacion' => 'cedula', 'cedula' => $identification,
                 'email' => 'nuevo'.$index.'@example.test', 'numero_celular' => '0991234567',
@@ -71,7 +71,7 @@ class AutomaticAcademicWorkflowTest extends CoordinatorWorkflowTestCase
         }
     }
 
-    public function test_registration_without_requirements_rolls_back_account_background_and_enrollment(): void
+    public function test_coordinator_cannot_start_homologation_or_leave_partial_accounts(): void
     {
         $c = $this->scenario();
         Notification::fake();
@@ -84,7 +84,7 @@ class AutomaticAcademicWorkflowTest extends CoordinatorWorkflowTestCase
             'modalidad_id' => $modality->id, 'tramite_proceso_id' => $process->id, 'procedencia' => 'externa',
             'universidad_origen' => 'Universidad de Cuenca', 'carrera_origen' => 'Sistemas', 'tipo_institucion' => 'publica',
             'periodo_cursado' => 'Primer ciclo / semestre',
-        ])->assertStatus(409);
+        ])->assertForbidden();
         $this->assertDatabaseMissing('users', ['email' => 'sin-requisitos@example.test']);
         $this->assertDatabaseCount('solicitudes', 2);
         Notification::assertNothingSent();

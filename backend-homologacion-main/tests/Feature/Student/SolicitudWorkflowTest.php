@@ -26,12 +26,12 @@ class SolicitudWorkflowTest extends StudentWorkflowTestCase
             'coordinador_id' => $context['student']->id, 'carrera_id' => $otherCareer->id, 'estado' => 'listo',
         ], $context['coordinator']);
         $response = $this->getJson('/api/v1/student/solicitudes/'.$created->id)->assertOk()->assertJsonPath('data.estado_actual', 'en_revision')
-            ->assertJsonCount(2, 'data.documentos')->assertJsonPath('data.carrera.id', $context['career']->id)
+            ->assertJsonCount(1, 'data.documentos')->assertJsonPath('data.carrera.id', $context['career']->id)
             ->assertJsonMissingPath('data.documentos.0.requisito.ruta_ejemplo');
 
         $this->assertDatabaseHas('solicitudes', ['id' => $response->json('data.id'),
             'estudiante_id' => $context['student']->id, 'coordinador_id' => $context['coordinator']->id]);
-        $this->assertDatabaseHas('solicitud_documentos', ['solicitud_id' => $response->json('data.id'), 'documento_requerido_proceso_id' => $global->id]);
+        $this->assertDatabaseMissing('solicitud_documentos', ['solicitud_id' => $response->json('data.id'), 'documento_requerido_proceso_id' => $global->id]);
         $this->assertDatabaseCount('historial_estados_solicitud', 1);
     }
 
@@ -65,7 +65,7 @@ class SolicitudWorkflowTest extends StudentWorkflowTestCase
         $this->assertDatabaseCount('solicitudes', 0);
     }
 
-    public function test_missing_requirements_and_inactive_coordinator_block_creation(): void
+    public function test_inactive_coordinator_blocks_creation_and_recognition_can_start_without_requirements(): void
     {
         $context = $this->scenario();
         $context['coordinator']->update(['cuenta_activa' => false]);
@@ -73,12 +73,13 @@ class SolicitudWorkflowTest extends StudentWorkflowTestCase
         $this->postJson('/api/v1/student/solicitudes', $this->payload($context))->assertForbidden();
         $context['coordinator']->update(['cuenta_activa' => true]);
         $context['requirement']->delete();
-        $this->assertCoordinatorCreationConflict($context);
+        $created = $this->draft($context);
+        $this->assertSame('en_proceso', $created->ultimoHistorialEstado->estadoSolicitud->nombre);
 
         $this->postJson('/api/v1/student/solicitudes', $this->payload($context))->assertForbidden();
 
-        $this->assertDatabaseCount('solicitudes', 0);
-        $this->assertDatabaseCount('historial_estados_solicitud', 0);
+        $this->assertDatabaseCount('solicitudes', 1);
+        $this->assertDatabaseCount('historial_estados_solicitud', 1);
     }
 
     public function test_student_creation_is_forbidden_even_with_empty_payload_or_unknown_process(): void

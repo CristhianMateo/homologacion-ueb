@@ -67,6 +67,7 @@ abstract class CoordinatorWorkflowTestCase extends TestCase
             'tramite_proceso_id' => $process->id,
             'carrera_id' => $career->id,
             'nombre_documento' => 'Certificado '.$career->id,
+            'origen_configuracion' => 'coordinador',
         ]);
         $solicitud = Solicitud::query()->create([
             'estudiante_id' => $student->id,

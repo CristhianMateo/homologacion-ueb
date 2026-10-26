@@ -42,7 +42,7 @@ class CoordinatorRequirementsTest extends CoordinatorWorkflowTestCase
         }
         $response = $this->getJson('/api/v1/coordinator/requirements')->assertOk();
         $this->assertNotContains($other->id, array_column($response->json('data.requisitos'), 'id'));
-        $this->assertContains($global->id, array_column($response->json('data.generales'), 'id'));
+        $this->assertNotContains($global->id, array_column($response->json('data.generales'), 'id'));
     }
 
     public function test_repeated_names_and_invalid_fields_are_rejected(): void
@@ -58,7 +58,7 @@ class CoordinatorRequirementsTest extends CoordinatorWorkflowTestCase
             'nombre_documento' => 'Documento general repetido', 'tramite_proceso_id' => $payload['tramite_proceso_id'],
         ]);
         $this->postJson('/api/v1/coordinator/requirements', [...$payload, 'nombre' => 'Documento general repetido'])
-            ->assertUnprocessable()->assertJsonValidationErrors('nombre');
+            ->assertCreated();
         $this->postJson('/api/v1/coordinator/requirements', [...$payload, 'nombre' => '', 'carrera_id' => null,
             'tramite_proceso_id' => 999999, 'descripcion' => str_repeat('x', 2001), 'obligatorio' => 'incorrecto',
         ])->assertUnprocessable()->assertJsonValidationErrors(['nombre', 'carrera_id', 'tramite_proceso_id', 'descripcion', 'obligatorio']);

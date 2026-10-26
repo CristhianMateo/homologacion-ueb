@@ -6,6 +6,7 @@ use App\Models\Modalidad;
 use App\Models\Role;
 use App\Models\Solicitud;
 use App\Models\StudentRegister;
+use App\Models\TramiteProceso;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
@@ -14,6 +15,16 @@ use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
 class SecretaryWorkflowTest extends CoordinatorWorkflowTestCase
 {
+    protected function scenario(string $state = 'en_revision'): array
+    {
+        $c = parent::scenario($state);
+        $process = TramiteProceso::whereHas('tipoProceso', fn ($q) => $q->where('nombre', 'otra_universidad'))->firstOrFail();
+        $c['solicitud']->update(['tramite_proceso_id' => $process->id]);
+        $c['solicitud']->documentos()->firstOrFail()->documentoRequerido->update(['tramite_proceso_id' => $process->id]);
+
+        return $c;
+    }
+
     private function secretary(array $c): User
     {
         $u = User::factory()->create();

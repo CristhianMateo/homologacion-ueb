@@ -116,6 +116,8 @@ function RoleRoutes({ user, role, segments }: { user: ApiUser; role: UserRole; s
   }
 
   if (role === 'coordinador') {
+    if (section === 'iniciar-reconocimiento') return <SecretaryStudents base="/coordinator" />
+    if (section === 'homologacion' || section === 'reconocimiento') return <SolicitudesList base="/coordinator" careers={user.carreras_coordinadas} procedure={section} />
     if (section === 'importar-estudiantes') return <AdminStudentImport base="/coordinator" />
     if (section === 'solicitudes') return Number.isFinite(id) ? <CoordinatorSolicitudDetalle id={id} /> : <SolicitudesList base="/coordinator" careers={user.carreras_coordinadas} />
     if (section === 'estudiantes') return <CoordinatorStudents me={user} />

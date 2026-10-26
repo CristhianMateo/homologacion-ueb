@@ -42,6 +42,9 @@ class StudentSolicitudService
     {
         return DB::transaction(function () use ($student, $data, $actor): Solicitud {
             abort_unless($actor->hasRole(['coordinador', 'secretaria']), 403, 'Solo el coordinador puede registrar solicitudes.');
+            $process = TramiteProceso::query()->with(['tipoTramite', 'tipoProceso'])->findOrFail($data['tramite_proceso_id']);
+            $recognition = $process->tipoTramite->nombre === 'reconocimiento';
+            abort_unless($recognition ? $actor->hasRole('coordinador') : $actor->hasRole('secretaria'), 403, $recognition ? 'Reconocimiento solo puede iniciarlo el Coordinador.' : 'Homologación debe iniciarla Secretaría del Decanato.');
             abort_unless($student->cuenta_activa, 409, 'Reactive la cuenta del estudiante antes de registrar otro proceso.');
             User::query()->whereKey($student->id)->lockForUpdate()->firstOrFail();
             $enrollment = $student->carrerasComoEstudiante()
@@ -61,11 +64,11 @@ class StudentSolicitudService
             abort_if($existing, 409, 'Ya tiene una solicitud activa para esta carrera y trámite.');
 
             $requirements = DocumentoRequeridoProceso::query()->where('activo', true)->where('tramite_proceso_id', $data['tramite_proceso_id'])
-                ->where(fn (Builder $query): Builder => $query->whereNull('carrera_id')->orWhere('carrera_id', $assignment->carrera_id))->orderBy('id')->lockForUpdate()->get();
-            abort_if($requirements->isEmpty() || ! $requirements->contains('obligatorio', true), 409, 'No hay documentos requeridos configurados para esta carrera y trámite.');
+                ->where(fn (Builder $query): Builder => $query->whereNull('carrera_id')->orWhere('carrera_id', $assignment->carrera_id))
+                ->when($recognition, fn ($query) => $query->where('carrera_id', $assignment->carrera_id)->where('origen_configuracion', 'coordinador'))->orderBy('id')->lockForUpdate()->get();
+            abort_if(! $recognition && ($requirements->isEmpty() || ! $requirements->contains('obligatorio', true)), 409, 'No hay documentos requeridos configurados para esta carrera y trámite.');
 
             $background = $student->antecedentesAcademicos()->latest('id')->first();
-            $process = TramiteProceso::query()->with('tipoProceso')->findOrFail($data['tramite_proceso_id']);
             $expectedOrigin = match ($process->tipoProceso->nombre) {
                 'otra_universidad' => 'externa',
                 'carreras_facultad' => 'interna',
@@ -77,7 +80,7 @@ class StudentSolicitudService
                     : 'La homologación entre carreras de la UEB requiere estudios de origen en la UEB. Revise el trámite elegido.']);
             }
             $solicitud = $student->solicitudesComoEstudiante()->create([
-                'secretaria_id' => $actor->hasRole('secretaria') ? $actor->id : null,
+                'secretaria_id' => ! $recognition ? $actor->id : null,
                 'coordinador_id' => $coordinator->id, 'carrera_id' => $assignment->carrera_id,
                 'tramite_proceso_id' => $data['tramite_proceso_id'],
                 'procedencia_estudios' => $background?->universidad_origen ?? ($data['procedencia_estudios'] ?? ''),
@@ -92,7 +95,8 @@ class StudentSolicitudService
                     'estado_documento_id' => $pendingDocument->id,
                 ]);
             }
-            $this->recordState($solicitud, $actor->hasRole('secretaria') ? 'en_recepcion' : 'en_revision', 'Solicitud creada automáticamente al registrar al estudiante. Pendiente de recepción y revisión documental.', $actor);
+            $initialState = ! $recognition ? 'en_recepcion' : ($requirements->contains('obligatorio', true) ? 'en_revision' : 'en_proceso');
+            $this->recordState($solicitud, $initialState, $recognition ? 'Reconocimiento iniciado por Coordinación desde un estudiante registrado.' : 'Homologación iniciada por Secretaría del Decanato. Pendiente de recepción documental.', $actor);
 
             return $solicitud;
         });

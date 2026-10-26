@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\AntecedenteAcademico;
 use App\Models\Carrera;
-use App\Models\DocumentoRequeridoProceso;
 use App\Models\Facultad;
 use App\Models\Modalidad;
 use App\Models\TramiteProceso;
@@ -15,26 +14,15 @@ use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
 class CoordinatorStudentOriginTest extends CoordinatorWorkflowTestCase
 {
-    public function test_procedure_and_origin_must_match_before_creating_student_and_request(): void
+    public function test_homologation_is_reserved_for_secretary_even_when_origin_matches(): void
     {
         Notification::fake();
         $context = $this->scenario();
         $payload = $this->payload($context);
-        $external = TramiteProceso::query()->whereHas('tipoProceso', fn ($query) => $query->where('nombre', 'otra_universidad'))->firstOrFail();
-        $internal = TramiteProceso::query()->whereHas('tipoProceso', fn ($query) => $query->where('nombre', 'carreras_facultad'))->firstOrFail();
-        foreach ([$external, $internal] as $process) {
-            DocumentoRequeridoProceso::query()->create(['tramite_proceso_id' => $process->id, 'carrera_id' => $context['career']->id, 'nombre_documento' => 'Certificado', 'obligatorio' => true, 'activo' => true]);
-        }
-        $url = '/api/v1/coordinator/students';
-        $this->postJson($url, [...$payload, 'tramite_proceso_id' => $external->id, 'procedencia' => 'interna', 'carrera_origen_id' => $context['otherCareer']->id])
-            ->assertUnprocessable()->assertJsonValidationErrors('procedencia');
-        $this->postJson($url, [...$payload, 'tramite_proceso_id' => $internal->id])
-            ->assertUnprocessable()->assertJsonValidationErrors('procedencia');
+        $process = TramiteProceso::whereHas('tipoProceso', fn ($q) => $q->where('nombre', 'otra_universidad'))->firstOrFail();
+        $this->postJson('/api/v1/coordinator/students', [...$payload, 'tramite_proceso_id' => $process->id])->assertForbidden();
         $this->assertDatabaseMissing('users', ['email' => $payload['email']]);
-        $this->postJson($url, [...$payload, 'tramite_proceso_id' => $external->id])->assertCreated()
-            ->assertJsonPath('data.antecedentes_academicos.0.procedencia', 'externa');
-        $this->postJson($url, [...$payload, 'email' => 'internal-match@example.test', 'tipo_identificacion' => 'pasaporte', 'cedula' => 'MATCH123', 'tramite_proceso_id' => $internal->id, 'procedencia' => 'interna', 'carrera_origen_id' => $context['career']->id])->assertCreated()
-            ->assertJsonPath('data.antecedentes_academicos.0.procedencia', 'interna');
+        Notification::assertSentTimes(TemporaryPasswordNotification::class, 0);
     }
 
     public function test_coordinator_cannot_declare_a_previous_process(): void

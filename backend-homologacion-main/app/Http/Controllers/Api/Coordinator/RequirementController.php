@@ -29,8 +29,8 @@ class RequirementController extends Controller
             'carreras' => Carrera::query()->whereIn('id', $careerIds)->orderBy('nombre')->get(['id', 'nombre', 'activa']),
             'tramites' => TramiteProceso::query()->with(['tipoTramite', 'tipoProceso'])->orderBy('id')->get()
                 ->map(fn (TramiteProceso $process): array => ['id' => $process->id, 'tipo_tramite' => $process->tipoTramite->nombre, 'tipo_proceso' => $process->tipoProceso->nombre]),
-            'requisitos' => CatalogEntryResource::collection(DocumentoRequeridoProceso::query()->whereIn('carrera_id', $careerIds)->orderBy('nombre_documento')->get()),
-            'generales' => CatalogEntryResource::collection(DocumentoRequeridoProceso::query()->whereNull('carrera_id')->where('activo', true)->orderBy('nombre_documento')->get()),
+            'requisitos' => CatalogEntryResource::collection(DocumentoRequeridoProceso::query()->whereIn('carrera_id', $careerIds)->where(fn ($q) => $q->where('origen_configuracion', 'coordinador')->orWhereHas('tramiteProceso.tipoTramite', fn ($t) => $t->where('nombre', 'homologacion')))->orderBy('nombre_documento')->get()),
+            'generales' => CatalogEntryResource::collection(DocumentoRequeridoProceso::query()->whereNull('carrera_id')->where('activo', true)->whereHas('tramiteProceso.tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->orderBy('nombre_documento')->get()),
         ]]);
     }
 
@@ -60,11 +60,14 @@ class RequirementController extends Controller
                 ->where(fn ($query) => $query->where('carrera_id', $data['carrera_id'])
                     ->when($data['activa'], fn ($query) => $query->orWhere(fn ($global) => $global->whereNull('carrera_id')->where('activo', true))))
                 ->when($id, fn ($query) => $query->whereKeyNot($id))->get();
+            if (TramiteProceso::findOrFail($data['tramite_proceso_id'])->tipoTramite->nombre === 'reconocimiento') {
+                $duplicates = $duplicates->where('origen_configuracion', 'coordinador');
+            }
             if ($duplicates->contains(fn (DocumentoRequeridoProceso $existing): bool => Str::lower(trim($existing->nombre_documento)) === Str::lower($name))) {
                 throw ValidationException::withMessages(['nombre' => 'Este documento ya está configurado para el trámite. Edite el existente o revise los requisitos institucionales.']);
             }
             // Los expedientes guardan su propia copia; esta configuración afecta nuevas solicitudes.
-            if (! $id) {
+            if (! $id || TramiteProceso::findOrFail($data['tramite_proceso_id'])->tipoTramite->nombre === 'reconocimiento') {
                 $record->origen_configuracion = 'coordinador';
             }
             $record->fill([

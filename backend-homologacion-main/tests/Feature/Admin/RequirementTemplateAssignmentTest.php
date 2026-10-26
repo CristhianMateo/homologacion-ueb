@@ -4,11 +4,22 @@ namespace Tests\Feature\Admin;
 
 use App\Models\DocumentoRequeridoProceso;
 use App\Models\RequirementTemplate;
+use App\Models\TramiteProceso;
 use App\Models\User;
 use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
 class RequirementTemplateAssignmentTest extends CoordinatorWorkflowTestCase
 {
+    protected function scenario(string $state = 'en_revision'): array
+    {
+        $c = parent::scenario($state);
+        $process = TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->firstOrFail();
+        $c['solicitud']->update(['tramite_proceso_id' => $process->id]);
+        $c['solicitud']->documentos()->firstOrFail()->documentoRequerido->update(['tramite_proceso_id' => $process->id]);
+
+        return $c;
+    }
+
     public function test_library_is_preloaded_and_batch_assignment_preserves_existing_adjustments(): void
     {
         $c = $this->scenario();
@@ -62,8 +73,8 @@ class RequirementTemplateAssignmentTest extends CoordinatorWorkflowTestCase
         $first->update(['descripcion' => 'Personalizado']);
         $this->postJson($url, ['tipo_tramite' => 'homologacion'])->assertOk()->assertJsonCount(6, 'data');
         $this->assertSame('Personalizado', $first->fresh()->descripcion);
-        $this->postJson($url, ['tipo_tramite' => 'reconocimiento'])->assertOk()->assertJsonCount(6, 'data');
-        $this->assertSame(18, RequirementTemplate::query()->count());
+        $this->postJson($url, ['tipo_tramite' => 'reconocimiento'])->assertUnprocessable();
+        $this->assertSame(12, RequirementTemplate::query()->count());
         $this->postJson($url, ['tipo_tramite' => 'invalido'])->assertUnprocessable();
     }
 

@@ -9,7 +9,7 @@ import { BrandMark } from './brand'
 import { ActionFeedback } from './ui'
 
 export const roleLabels: Record<UserRole, string> = {
-  secretaria: 'Secretaría',
+  secretaria: 'Secretaría del Decanato',
   estudiante: 'Estudiante',
   administrador: 'Administrador',
   coordinador: 'Coordinador académico',
@@ -25,9 +25,10 @@ const navByRole: Record<UserRole, NavItem[]> = {
     { path: 'perfil', label: 'Mi perfil y antecedentes', icon: UserRound },
   ],
   coordinador: [
-    { path: 'importar-estudiantes', label: 'Carga de estudiantes', icon: GraduationCap },
     { path: '', label: 'Panel principal', icon: LayoutDashboard },
-    { path: 'solicitudes', label: 'Solicitudes', icon: ClipboardCheck },
+    { path: 'importar-estudiantes', label: 'Carga de estudiantes', icon: GraduationCap },
+    { path: 'homologacion', label: 'Homologación', icon: ClipboardCheck },
+    { path: 'reconocimiento', label: 'Reconocimiento', icon: ClipboardCheck },
     { path: 'estudiantes', label: 'Estudiantes', icon: GraduationCap },
     { path: 'requisitos', label: 'Requisitos por trámite', icon: ClipboardCheck },
     { path: 'mallas', label: 'Mallas curriculares', icon: BookOpen },

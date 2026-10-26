@@ -40,7 +40,7 @@ class EndToEndHomologacionTest extends TestCase
         $process = TramiteProceso::query()->firstOrFail();
         DocumentoRequeridoProceso::query()->create([
             'tramite_proceso_id' => $process->id, 'carrera_id' => $career->id,
-            'nombre_documento' => 'Certificado académico',
+            'origen_configuracion' => 'coordinador', 'nombre_documento' => 'Certificado académico',
         ]);
 
         $modality = Modalidad::firstOrFail();

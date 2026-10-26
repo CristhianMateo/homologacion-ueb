@@ -77,6 +77,9 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
           const parsed=new URL(typeof url==='string'?url:url.url,location.origin);const path=parsed.pathname.split('/api/v1')[1];if(!path)return original(url,options);
           if(path==='/me')return Response.json({user:{id:4,nombres_completos:'Coordinador Prueba',roles:['coordinador'],cuenta_activa:true}});
           if(path==='/coordinator/catalogo')return Response.json({data:{carreras:[{id:1,nombre:'Software',activa:true,modalidades:[{id:1,nombre:'Presencial',activa:true}]}],carreras_origen:[],universidad_interna:'UEB',tramites:[{id:1,tipo_tramite:'homologacion',tipo_proceso:'otra_universidad'}]}});
+          if(path==='/coordinator/student-register')return Response.json({data:[{id:5,nombres:'Sofia',apellidos:'Prueba',cedula:'ABC123',email:'sofia@example.test',carrera_id:1}],current_page:1,last_page:1,total:1});
+          if(path==='/coordinator/student-register/catalog')return Response.json({data:{carreras:[{id:1,nombre:'Software',modalidades:[{id:1,nombre:'Presencial',activa:true}]}],coordinaciones:[{id:1,carrera_id:1,coordinador:'Coordinador Prueba'}],carreras_origen:[{id:1,nombre:'Software'}],tramites:[{id:1,tipo_tramite:'reconocimiento',tipo_proceso:'malla_a_malla'}]}});
+          if(path==='/coordinator/student-register/solicitudes'){window.__recognition=JSON.parse(options.body);window.__stage='en_proceso';return Response.json({data:{id:40}});}
           if(path==='/coordinator/students')return Response.json({data:[],meta:{current_page:1,last_page:1,total:0}});
           if(path==='/coordinator/curricula')return Response.json({data:parsed.searchParams.get('tipo')==='origen'?[origin]:[destination],meta:{current_page:1,last_page:1,total:1}});
           if(path==='/coordinator/curricula/2')return Response.json({data:destination});
@@ -153,19 +156,19 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
       }
     }
 
-    await send('Page.navigate',{url:`${base}/#/estudiantes`})
-    await until("document.body.textContent.includes('Nuevo estudiante')")
-    await click('Nuevo estudiante')
-    await until("document.querySelector('.student-wizard-steps')")
-    for(const width of [390,1440]) {
-      await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600})
-      await evaluate("window.scrollTo(0,document.querySelector('.student-wizard-steps').getBoundingClientRect().top+scrollY+80)")
-      await pause(150)
-      const rect=await evaluate(`(()=>{const bar=document.querySelector('.student-wizard-steps').getBoundingClientRect(),header=document.querySelector('.dashboard-header').getBoundingClientRect();return {top:bar.top,bottom:header.bottom,height:bar.height,overflow:document.documentElement.scrollWidth>innerWidth}})()`)
-      assert.ok(Math.abs(rect.top-rect.bottom)<2,`Barra pegada debajo del encabezado a ${width}px: ${JSON.stringify(rect)}`)
-      assert.equal(rect.overflow,false)
-      if(width===390)assert.ok(rect.height<110,'La barra móvil deja espacio al formulario')
-    }
+    await send('Page.navigate',{url:`${base}/#/iniciar-reconocimiento`})
+    await until("document.body.textContent.includes('Sofia Prueba')")
+    await click('Iniciar trámite')
+    await until("document.body.textContent.includes('Registrar reconocimiento')")
+    assert.equal(await evaluate("document.querySelector('input[value=homologacion]')===null"),true,'Coordinador no puede elegir Homologación en el inicio')
+    assert.equal(await evaluate("document.querySelector('input[type=email]')===null"),true,'Seleccionar del padrón evita volver a registrar datos personales')
+    await setSelect('Modalidad de destino','1')
+    await setSelect('Ciclo o semestre cursado','Primer ciclo / semestre')
+    await setSelect('Carrera de origen en la UEB','1')
+    await click('Crear reconocimiento y continuar')
+    await until('window.__recognition')
+    assert.equal(await evaluate('window.__recognition.registro_id'),5)
+    assert.equal(await evaluate('window.__recognition.coordinador_carrera_id'),1)
   } finally {
     socket?.close()
     if (browser.exitCode === null && browser.signalCode === null) {

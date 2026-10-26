@@ -46,7 +46,7 @@ class RequirementTemplateController extends Controller
 
     public function prepare(Request $request): JsonResponse
     {
-        $data = $request->validate(['tipo_tramite' => ['required', Rule::in(['homologacion', 'reconocimiento'])]]);
+        $data = $request->validate(['tipo_tramite' => ['required', Rule::in(['homologacion'])]]);
         $records = DB::transaction(function () use ($data) {
             $sources = RequirementTemplate::query()->whereNull('tipo_tramite')->where('activo', true)->orderBy('id')->lockForUpdate()->get();
             foreach ($sources as $source) {
@@ -72,6 +72,7 @@ class RequirementTemplateController extends Controller
                 throw ValidationException::withMessages(['template_ids' => 'Un requisito seleccionado está inactivo. Actualiza la biblioteca.']);
             }
             $process = TramiteProceso::query()->with('tipoTramite')->findOrFail($data['tramite_proceso_id']);
+            abort_unless($process->tipoTramite->nombre === 'homologacion', 422, 'Los requisitos de Reconocimiento los define el Coordinador; no se asignan precargados.');
             if ($templates->contains(fn ($template) => $template->tipo_tramite !== $process->tipoTramite->nombre)) {
                 throw ValidationException::withMessages(['template_ids' => 'Selecciona requisitos clasificados para el proceso elegido. Homologación y reconocimiento tienen bibliotecas separadas.']);
             }

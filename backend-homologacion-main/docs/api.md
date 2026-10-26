@@ -573,3 +573,10 @@ La importación de estudiantes incorpora `carrera` como séptima columna CSV y p
 `PUT /coordinator/solicitudes/{id}/documents/checklist` recibe `documentos`, una lista completa de objetos `{id, estado, observacion?}`. Guarda aprobaciones y observaciones en una transacción; observado exige motivo. No admite documentos ajenos, repetidos o faltantes. El recurso de solicitud expone `criterio_coincidencia: {minimo, inclusivo}` para sincronizar la interfaz con el procedimiento.
 
 El detalle de implementación, alcance pendiente y reparto está en [Implementación y relevo](implementacion-y-relevo-2026-10-25.md). Estas mejoras no significan que las nuevas bandejas, firmas o resoluciones estén terminadas.
+
+
+### Inicio separado desde el padrón
+
+`GET /coordinator/student-register/catalog` proporciona las carreras propias, coordinaciones y opciones de Reconocimiento. `POST /coordinator/student-register/solicitudes` inicia únicamente Reconocimiento usando `registro_id`, `coordinador_carrera_id`, `tramite_proceso_id`, `modalidad_id` y antecedentes de origen. Retorna HTTP 201 con `data.id`; rechaza Homologación con 403 y expedientes activos duplicados con 409.
+
+`POST /secretary/solicitudes` inicia únicamente Homologación. Reconocimiento aplica solo los requisitos activos definidos por Coordinación para esa carrera/trámite, sin copiar los globales o administrativos. Si no hay obligatorios, inicia en análisis; si hay, inicia en revisión. No se borran requisitos de expedientes anteriores. Los endpoints administrativos de preparar y asignar precargados rechazan Reconocimiento.

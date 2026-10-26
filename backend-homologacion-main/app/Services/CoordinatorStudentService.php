@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\AntecedenteAcademico;
 use App\Models\Carrera;
 use App\Models\CoordinadorCarrera;
-use App\Models\DocumentoRequeridoProceso;
 use App\Models\Role;
 use App\Models\TramiteProceso;
 use App\Models\User;
@@ -65,14 +64,9 @@ class CoordinatorStudentService
                     }
                 }
             } else {
-                // Compatibilidad: si se omite el trámite, se utiliza el primero con requisitos configurados.
-                $processId = $data['tramite_proceso_id'] ?? TramiteProceso::query()->whereHas('documentosRequeridos', fn ($query) => $query
-                    ->where('activo', true)->where('obligatorio', true)
-                    ->where(fn ($scope) => $scope->whereNull('carrera_id')->orWhere('carrera_id', $assignment->carrera_id)))->orderBy('id')->value('id');
-                abort_unless($processId && DocumentoRequeridoProceso::query()->where('tramite_proceso_id', $processId)
-                    ->where('activo', true)->where('obligatorio', true)
-                    ->where(fn ($query) => $query->whereNull('carrera_id')->orWhere('carrera_id', $assignment->carrera_id))->exists(),
-                    409, 'Configure al menos un requisito obligatorio para esta carrera y trámite antes de registrar al estudiante.');
+                $processId = $data['tramite_proceso_id'] ?? TramiteProceso::query()->whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'reconocimiento'))->value('id');
+                $process = TramiteProceso::with('tipoTramite')->findOrFail($processId);
+                abort_unless($process->tipoTramite->nombre === 'reconocimiento', 403, 'Homologación debe iniciarla Secretaría del Decanato desde el padrón.');
                 $attributes['rol_id'] = Role::where('nombre', 'estudiante')->firstOrFail()->id;
                 $student = $this->users->create($attributes, $coordinator);
             }

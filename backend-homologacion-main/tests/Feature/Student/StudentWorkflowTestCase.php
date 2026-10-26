@@ -37,7 +37,7 @@ abstract class StudentWorkflowTestCase extends TestCase
         $process = TramiteProceso::query()->firstOrFail();
         $requirement = DocumentoRequeridoProceso::query()->create([
             'tramite_proceso_id' => $process->id, 'carrera_id' => $career->id,
-            'nombre_documento' => 'Certificado de notas', 'ruta_ejemplo' => 'private/example.pdf',
+            'origen_configuracion' => 'coordinador', 'nombre_documento' => 'Certificado de notas', 'ruta_ejemplo' => 'private/example.pdf',
         ]);
         $student->antecedentesAcademicos()->create([
             'universidad_origen' => 'Universidad de origen', 'carrera_origen' => 'Sistemas',
