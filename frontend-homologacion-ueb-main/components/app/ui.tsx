@@ -123,10 +123,10 @@ export function PageHeader({ kicker, title, subtitle, back, actions, icon: Icon 
   )
 }
 
-export function Panel({ title, actions, children, className = '' }: { title?: string; actions?: ReactNode; children: ReactNode; className?: string }) {
+export function Panel({ title, actions, children, className = '', icon: Icon }: { title?: string; actions?: ReactNode; children: ReactNode; className?: string; icon?: LucideIcon }) {
   return (
     <section className={`panel ${className}`}>
-      {(title || actions) && <header className="panel-head">{title && <h3>{title}</h3>}{actions && <div className="panel-actions">{actions}</div>}</header>}
+      {(title || actions) && <header className="panel-head">{title && <div className="panel-title-group">{Icon && <span className="panel-title-icon"><Icon size={19} aria-hidden="true" /></span>}<h3>{title}</h3></div>}{actions && <div className="panel-actions">{actions}</div>}</header>}
       <div className="panel-body">{children}</div>
     </section>
   )
