@@ -60,7 +60,7 @@ for (const [role,path,ready] of [
   ['administrador','mallas','.admin-curriculum-filters'],
   ['administrador','mallas/1','.csv-instructions'],
   ['secretaria','decanato','.secretary-inbox-empty'],
-  ['decano','decanato/40','.decanato-history'],
+  ['decano','decanato/40','.decanato-history-person'],
   ['coordinador','mallas/1','.csv-instructions'],
   ['coordinador','reconocimiento','.recognition-overview'],
   ['estudiante','','.dashboard-section'],

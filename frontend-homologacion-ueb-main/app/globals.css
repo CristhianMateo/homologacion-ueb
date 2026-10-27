@@ -1518,6 +1518,8 @@ input.csv-file-input:disabled::file-selector-button { cursor: not-allowed; }
 .workspace-design .workflow-next p { margin:5px 0 0; line-height:1.6; }
 .workspace-design .workflow-secondary { margin-top:22px; border-top:1px solid #e0e9f3; padding-top:16px; }
 .workspace-design .workflow-secondary summary { cursor:pointer; color:#526b88; margin-bottom:12px; }
+html[data-theme=dark] .workspace-design .workflow-secondary summary { color:#d4e5fb; }
+html[data-theme=dark] .workspace-design .workflow-secondary { border-color:#486382; }
 .workspace-design .student-completed { background:#eaf8f1; border-color:#36966d; color:#215b43; margin-bottom:22px; }
 html:not([data-theme=dark]) .workspace-design { background:#f2f6fc; }
 html:not([data-theme=dark]) .workspace-design .panel { background:#fff; border:1px solid #dce6f3; }
