@@ -12,7 +12,16 @@ class DemonstrationSignatureService
 {
     public function enabledFor(int $userId): bool
     {
-        return (bool) config('signatures.demo_enabled') && in_array($userId, config('signatures.demo_users', []), true);
+        if (! config('signatures.demo_enabled')) {
+            return false;
+        }
+
+        $allowedUsers = config('signatures.demo_users', []);
+        if ($allowedUsers !== [] && ! in_array($userId, $allowedUsers, true)) {
+            return false;
+        }
+
+        return User::whereKey($userId)->whereHas('roles', fn ($query) => $query->whereIn('roles.nombre', ['coordinador', 'decano']))->exists();
     }
 
     public function completed(ExpedienteDocumento $doc): bool

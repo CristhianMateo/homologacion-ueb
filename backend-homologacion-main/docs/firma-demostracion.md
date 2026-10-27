@@ -8,14 +8,14 @@ El código y la migración deben estar desplegados primero. Conservar las demás
 
 ```dotenv
 SIGNATURE_DEMO_ENABLED=true
-SIGNATURE_DEMO_USER_IDS=3,7
+SIGNATURE_DEMO_USER_IDS=
 ```
 
-Los números son ejemplos: reemplazarlos por los ID reales de las cuentas de Coordinador y Decano que participarán en el ensayo. La lista vacía no autoriza ninguna cuenta. Secretaría no necesita figurar en la lista, pues no firma. Las asignaciones de carrera, facultad y expediente siguen siendo obligatorias.
+Con la lista vacía, se habilita automáticamente a los roles Coordinador y Decano. Para limitar el ensayo a cuentas concretas, indicar sus ID reales separados por comas (por ejemplo, `SIGNATURE_DEMO_USER_IDS=3,7`). La lista nunca habilita otros roles. Secretaría no necesita figurar en la lista, pues no firma. Las asignaciones de carrera, facultad y expediente siguen siendo obligatorias.
 
 Guardar y redesplegar para recrear backend y worker con esas variables. El Compose ya transmite ambas variables; sin desplegar ese Compose, añadirlas al panel no basta. Se exige HTTPS para la operación desde producción. En local, ejecutar `php artisan config:clear` tras modificar el `.env`. Nunca publicar el `.env` ni sustituir claves de la instalación.
 
-Los formularios muestran el botón «Firmar» a las cuentas habilitadas. Requiere revisar la versión y confirmar con la contraseña de acceso al sistema; no solicita archivo .p12 ni contraseña del certificado. Las cuentas fuera de la lista mantienen la firma real.
+Los formularios muestran el botón «Firmar» a las cuentas habilitadas. Requiere revisar la versión y confirmar con la contraseña de acceso al sistema; no solicita archivo .p12 ni contraseña del certificado. Si se configura una lista de ID, las cuentas fuera de ella mantienen la firma real. Con el modo desactivado, todas las cuentas mantienen la firma real.
 
 ## Requisitos que se conservan
 
@@ -58,7 +58,7 @@ Rutas nuevas: GET/POST `/api/v1/document-signatures/{id}/demonstration`. Solo Co
 
 ## Verificación del paquete
 
-La suite completa de Backend pasó con 423 pruebas y 3189 aserciones, incluidas las firmas criptográficas reales. TypeScript, compilación, Pint y 10 pruebas unitarias del frontend correctos. Las pruebas de navegador usan API simulada. En local se aplicó la migración y se habilitó únicamente la cuenta demo de Carlos (ID 3); para una cuenta de Decano debe agregarse su ID a la lista. La configuración privada y el hosting no se copian ni se activan mediante Git.
+La suite completa de Backend pasó con 423 pruebas y 3189 aserciones, incluidas las firmas criptográficas reales. TypeScript, compilación, Pint y 10 pruebas unitarias del frontend correctos. Las pruebas de navegador usan API simulada. En local se aplicó la migración. La configuración actual permite probar con Coordinador y Decano sin enumerar sus ID cuando la lista está vacía. La configuración privada y el hosting no se copian ni se activan mediante Git.
 
 Resultado final del frontend: 29 recorridos de navegador, 10 pruebas unitarias, TypeScript y compilación correctos. El paso de demostración espera la comprobación del servidor antes de ofrecer el botón correspondiente; se ajustó una prueba existente para esperar esa disponibilidad.
 
