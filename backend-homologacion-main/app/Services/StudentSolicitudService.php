@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AntecedenteAcademico;
 use App\Models\DocumentoRequeridoProceso;
 use App\Models\EstadoDocumento;
 use App\Models\EstadoSolicitud;
@@ -66,10 +67,16 @@ class StudentSolicitudService
 
             $requirements = DocumentoRequeridoProceso::query()->where('activo', true)->where('tramite_proceso_id', $data['tramite_proceso_id'])
                 ->where(fn (Builder $query): Builder => $query->whereNull('carrera_id')->orWhere('carrera_id', $assignment->carrera_id))
-                ->when($recognition, fn ($query) => $query->where('carrera_id', $assignment->carrera_id)->where('origen_configuracion', 'coordinador'))->orderBy('id')->lockForUpdate()->get();
+                ->when($recognition, fn ($query) => $query->whereRaw('1 = 0'))->orderBy('id')->lockForUpdate()->get();
             abort_if(! $recognition && ($requirements->isEmpty() || ! $requirements->contains('obligatorio', true)), 409, 'No hay documentos requeridos configurados para esta carrera y trámite.');
 
             $background = $student->antecedentesAcademicos()->latest('id')->first();
+            if ($recognition) {
+                app(RecognitionScopeService::class)->validate($coordinator, $background?->procedencia, $background?->carrera_origen_id);
+                if ($background?->universidad_origen !== AntecedenteAcademico::UEB_NAME) {
+                    throw ValidationException::withMessages(['procedencia' => 'Reconocimiento requiere un antecedente académico interno de la UEB. Revisa los datos de origen.']);
+                }
+            }
             $expectedOrigin = match ($process->tipoProceso->nombre) {
                 'otra_universidad' => 'externa',
                 'carreras_facultad' => 'interna',
@@ -83,6 +90,8 @@ class StudentSolicitudService
             $solicitud = $student->solicitudesComoEstudiante()->create([
                 'secretaria_id' => ! $recognition ? $actor->id : null,
                 'circuito_electronico' => ! $recognition,
+                'documentacion_versionada' => true,
+                'ciclo_academico' => $background?->ciclo_academico,
                 'coordinador_id' => $coordinator->id, 'carrera_id' => $assignment->carrera_id,
                 'tramite_proceso_id' => $data['tramite_proceso_id'],
                 'procedencia_estudios' => $background?->universidad_origen ?? ($data['procedencia_estudios'] ?? ''),
@@ -97,7 +106,7 @@ class StudentSolicitudService
                     'estado_documento_id' => $pendingDocument->id,
                 ]);
             }
-            $initialState = ! $recognition ? 'en_recepcion' : ($requirements->contains('obligatorio', true) ? 'en_revision' : 'en_proceso');
+            $initialState = ! $recognition ? 'en_recepcion' : 'en_proceso';
             $this->recordState($solicitud, $initialState, $recognition ? 'Reconocimiento iniciado por Coordinación desde un estudiante registrado.' : 'Homologación iniciada por Secretaría del Decanato. Pendiente de recepción documental.', $actor);
 
             return $solicitud;

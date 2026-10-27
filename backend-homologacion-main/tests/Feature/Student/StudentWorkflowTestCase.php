@@ -10,7 +10,6 @@ use App\Models\EstadoSolicitud;
 use App\Models\Solicitud;
 use App\Models\TramiteProceso;
 use App\Models\User;
-use App\Services\StudentSolicitudService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -66,7 +65,14 @@ abstract class StudentWorkflowTestCase extends TestCase
     /** @param array<string, mixed> $context */
     protected function draft(array $context): Solicitud
     {
-        return app(StudentSolicitudService::class)->create($context['student'], $this->payload($context), $context['coordinator']);
+        // Expediente histórico: las nuevas solicitudes de Reconocimiento no crean checklist.
+        $s = Solicitud::create(['estudiante_id' => $context['student']->id, 'coordinador_id' => $context['coordinator']->id, 'carrera_id' => $context['career']->id, 'tramite_proceso_id' => $context['process']->id, 'procedencia_estudios' => 'Universidad de origen']);
+        if ($requirement = $context['requirement']->fresh()) {
+            $s->documentos()->create(['documento_requerido_proceso_id' => $requirement->id, 'estado_documento_id' => EstadoDocumento::where('nombre', 'pendiente')->value('id'), 'requisito_nombre' => $requirement->nombre_documento, 'requisito_descripcion' => $requirement->descripcion, 'obligatorio' => $requirement->obligatorio]);
+        }
+        $s->historialEstados()->create(['estado_solicitud_id' => EstadoSolicitud::where('nombre', $s->documentos()->exists() ? 'en_revision' : 'en_proceso')->value('id'), 'usuario_responsable_id' => $context['coordinator']->id]);
+
+        return $s;
     }
 
     protected function state(Solicitud $solicitud, string $state): void

@@ -85,7 +85,7 @@ test('secretaria recibe, remite y cierra; administrador importa CSV', { timeout:
           if(path==='/admin/student-register')return Response.json(paged([]));
           if(path==='/admin/student-imports/preview'){window.__csv=options.body.get('archivo').name;return Response.json({data:{id:1,filas:[row],confirmado_at:null}})}
           if(path==='/admin/student-imports/1/confirm'){window.__confirmed=true;return Response.json({data:{id:1,filas:[row],confirmado_at:'2026-10-22',resultado:{creados:1,existentes:0,errores:0}}})}
-          if(path==='/secretary/catalog')return Response.json({data:{carreras:[{id:1,nombre:'Software',facultad_id:1,modalidades:[{id:1,nombre:'Presencial',activa:true}]}],coordinaciones:[{id:1,carrera_id:1,coordinador:'Coordinador Prueba'}],tramites:[{id:1,tipo_tramite:'homologacion',tipo_proceso:'carreras_facultad'}],carreras_origen:[{id:1,nombre:'Software'}]}});
+          if(path==='/secretary/catalog')return Response.json({data:{facultades:[{id:1,nombre:'Ingenieria'}],carreras:[{id:1,nombre:'Software',facultad_id:1,modalidades:[{id:1,nombre:'Presencial',activa:true}]}],coordinaciones:[{id:1,carrera_id:1,coordinador:'Coordinador Prueba'}],tramites:[{id:1,tipo_tramite:'homologacion',tipo_proceso:'carreras_facultad'}],carreras_origen:[{id:1,nombre:'Software'}]}});
           if(path==='/secretary/students')return Response.json(paged([student]));
           if(path==='/secretary/solicitudes' && options.method==='POST'){window.__created=JSON.parse(options.body);return Response.json({data:{id:40}})}
           if(path==='/secretary/solicitudes')return Response.json(paged([]));
@@ -99,15 +99,16 @@ test('secretaria recibe, remite y cierra; administrador importa CSV', { timeout:
     `})
     await send('Emulation.setDeviceMetricsOverride',{width:390,height:1000,deviceScaleFactor:1,mobile:true})
     await send('Page.navigate',{url:`${base}/#/estudiantes`})
+    await until("document.querySelector('select[aria-label=\"Facultad del estudiante\"]')")
+    await evaluate("(()=>{const input=document.querySelector('select[aria-label=\"Facultad del estudiante\"]');input.value='1';input.dispatchEvent(new Event('change',{bubbles:true}))})()")
     await until("document.body.textContent.includes('Ana Perez')")
     await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Iniciar trámite')).click()")
-    await until("document.querySelector('.process-choice-menu')")
-    await evaluate("document.querySelector('input[value=homologacion]').click()")
+    await until("document.querySelector('.secretary-start-form')")
     const setSelect=async(label,value)=>evaluate(`(()=>{const label=Array.from(document.querySelectorAll('label')).find(l=>l.textContent.includes(${JSON.stringify(label)}));const input=label?.querySelector('select')??label?.parentElement.querySelector('select');input.value=${JSON.stringify(value)};input.dispatchEvent(new Event('change',{bubbles:true}))})()`)
     await setSelect('Coordinador responsable','1')
     await setSelect('Modalidad de destino','1')
     await setSelect('Procedencia de los estudios','interna')
-    await setSelect('Ciclo o semestre cursado','Primer ciclo / semestre')
+    await setSelect('Ciclo o semestre cursado','1')
     await setSelect('Carrera de origen en la UEB','1')
     await evaluate("document.querySelector('form.form-grid').requestSubmit()")
     await until("location.hash==='#/solicitudes/40' && document.body.textContent.includes('Recepción de documentos físicos')")
@@ -143,7 +144,7 @@ test('secretaria recibe, remite y cierra; administrador importa CSV', { timeout:
     assert.equal(await evaluate('window.__csv'),'estudiantes.csv')
     await send('Page.navigate',{url:`${base}/?dean=1#/decanato/40`})
     await until("document.body.textContent.includes('Revisión del Decano')")
-    assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Firma electrónica pendiente')).disabled"),true)
+    assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('plantilla validada para firmar')).disabled"),true)
     await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Previsualizar PDF')).click()")
     await until("document.querySelector('iframe')?.src.startsWith('blob:')")
     await evaluate("(()=>{const input=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'Corregir el número de resolución.');input.dispatchEvent(new Event('input',{bubbles:true}))})()")

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Coordinator;
 
+use App\AcademicLevel;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Coordinator\StoreSubjectRequest;
 use App\Services\CoordinatorAccessService;
@@ -21,7 +22,7 @@ class SubjectImportController extends Controller
             $stream = fopen('php://output', 'w');
             fwrite($stream, "\xEF\xBB\xBF");
             fputcsv($stream, self::HEADERS, ';', '"', '');
-            fputcsv($stream, ['MAT-001', 'Asignatura de ejemplo (reemplazar)', 4, 'primero'], ';', '"', '');
+            fputcsv($stream, ['MAT-001', 'Asignatura de ejemplo (reemplazar)', 4, '1'], ';', '"', '');
             fclose($stream);
         }, 'plantilla-asignaturas.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
@@ -64,14 +65,17 @@ class SubjectImportController extends Controller
                 $data = count($values) === 4 ? array_combine(self::HEADERS, $values) : [];
                 $code = mb_strtoupper($data['codigo_asignatura'] ?? '');
                 $data['codigo_asignatura'] = $code;
-                $validator = Validator::make($data, (new StoreSubjectRequest)->rules());
+                $data['nivel_ciclo'] = AcademicLevel::normalize($data['nivel_ciclo'] ?? '');
+                $rules = (new StoreSubjectRequest)->rules();
+                $rules['nivel_ciclo'] = [...$rules['nivel_ciclo'], 'integer', 'max:'.($curriculum->carrera?->numero_ciclos ?? 10)];
+                $validator = Validator::make($data, $rules);
                 $errors = count($values) !== 4 ? ['La fila debe tener exactamente cuatro columnas.'] : $validator->errors()->all();
                 if (isset($seen[$code])) {
                     $errors[] = 'El código se repite dentro del archivo.';
                 }
                 $seen[$code] = true;
                 $subject = $existing->get($code);
-                if ($subject && $errors === [] && ($subject->nombre_asignatura !== $data['nombre_asignatura'] || $subject->numero_creditos != $data['numero_creditos'] || $subject->nivel_ciclo !== $data['nivel_ciclo'])) {
+                if ($subject && $errors === [] && ($subject->nombre_asignatura !== $data['nombre_asignatura'] || $subject->numero_creditos != $data['numero_creditos'] || (string) $subject->nivel_ciclo !== $data['nivel_ciclo'])) {
                     $errors[] = 'El código ya existe con otros datos. No se sobrescribe.';
                 }
                 $status = $errors !== [] ? 'error' : ($subject ? 'existente' : 'nuevo');

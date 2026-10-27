@@ -72,9 +72,9 @@ class RequirementTemplateController extends Controller
                 throw ValidationException::withMessages(['template_ids' => 'Un requisito seleccionado está inactivo. Actualiza la biblioteca.']);
             }
             $process = TramiteProceso::query()->with('tipoTramite')->findOrFail($data['tramite_proceso_id']);
-            abort_unless($process->tipoTramite->nombre === 'homologacion', 422, 'Los requisitos de Reconocimiento los define el Coordinador; no se asignan precargados.');
+            abort_unless($process->tipoTramite->nombre === 'homologacion', 422, 'Los documentos requeridos se administran en ADM para Homologación.');
             if ($templates->contains(fn ($template) => $template->tipo_tramite !== $process->tipoTramite->nombre)) {
-                throw ValidationException::withMessages(['template_ids' => 'Selecciona requisitos clasificados para el proceso elegido. Homologación y reconocimiento tienen bibliotecas separadas.']);
+                throw ValidationException::withMessages(['template_ids' => 'Selecciona requisitos clasificados para el proceso elegido. Los documentos requeridos corresponden a Homologación.']);
             }
             $created = 0;
             $skipped = 0;
@@ -95,6 +95,6 @@ class RequirementTemplateController extends Controller
             return ['asignados' => $created, 'existentes' => $skipped];
         });
 
-        return response()->json(['success' => true, 'message' => 'Requisitos asignados. El coordinador puede consultarlos y ajustarlos en su carrera.', 'data' => $counts]);
+        return response()->json(['success' => true, 'message' => 'Requisitos asignados. ADM administra los ajustes de cada carrera.', 'data' => $counts]);
     }
 }

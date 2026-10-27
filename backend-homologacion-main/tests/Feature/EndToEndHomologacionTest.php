@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AntecedenteAcademico;
 use App\Models\Carrera;
 use App\Models\DocumentoRequeridoProceso;
 use App\Models\Modalidad;
@@ -9,7 +10,7 @@ use App\Models\Role;
 use App\Models\Solicitud;
 use App\Models\TramiteProceso;
 use App\Models\User;
-use App\Notifications\TemporaryPasswordNotification;
+use App\Notifications\AccountActivationNotification;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -21,7 +22,7 @@ class EndToEndHomologacionTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_complete_http_flow_from_administration_to_student_and_coordinator(): void
+    public function test_http_flow_from_account_activation_to_academic_analysis_waits_for_signature(): void
     {
         Storage::fake('local');
         Notification::fake();
@@ -51,15 +52,14 @@ class EndToEndHomologacionTest extends TestCase
             'nombres_completos' => 'Estudiante Integral', 'tipo_identificacion' => 'cedula', 'cedula' => '0900000118',
             'email' => 'estudiante.integral@example.com', 'numero_celular' => '0991234567',
             'carrera_id' => $career->id, 'modalidad_id' => $modality->id, 'tramite_proceso_id' => $process->id,
-            'procedencia' => 'externa', 'universidad_origen' => 'Universidad de origen', 'carrera_origen' => 'Tecnologías',
+            'procedencia' => 'interna', 'carrera_origen_id' => $career->id, 'universidad_origen' => AntecedenteAcademico::UEB_NAME, 'carrera_origen' => 'Tecnologías',
             'tipo_institucion' => 'publica', 'periodo_cursado' => 'Primer ciclo / semestre',
         ])->assertCreated()->json('data.id');
         $student = User::findOrFail($studentId);
         $request = $student->solicitudesComoEstudiante()->sole();
         $solicitudId = $request->id;
-        $documentId = $request->documentos()->firstOrFail()->id;
-        $this->patchJson("/api/v1/coordinator/documents/{$documentId}/review", ['estado' => 'presentado'])->assertOk();
-        $this->patchJson("/api/v1/coordinator/documents/{$documentId}/review", ['estado' => 'aprobado'])->assertOk();
+        $this->assertSame(0, $request->documentos()->count());
+        $this->assertSame('en_proceso', $request->ultimoHistorialEstado->estadoSolicitud->nombre);
         $originCurriculumId = $this->postJson('/api/v1/coordinator/curricula', [
             'nombre' => 'Malla de origen integral', 'tipo' => 'origen',
             'carrera_id' => $career->id, 'estudiante_id' => $studentId,
@@ -80,10 +80,10 @@ class EndToEndHomologacionTest extends TestCase
             'malla_origen_id' => $originCurriculumId, 'malla_destino_id' => $destinationCurriculumId,
         ])->assertCreated()->assertJsonPath('data.total_creditos_reconocidos', 4);
         $this->postJson("/api/v1/coordinator/solicitudes/{$solicitudId}/technical-report")->assertCreated();
-        $this->assertSame('terminado', Solicitud::query()->findOrFail($solicitudId)->ultimoHistorialEstado->estadoSolicitud->nombre);
+        $this->assertSame('informe_pendiente_firma', Solicitud::query()->findOrFail($solicitudId)->ultimoHistorialEstado->estadoSolicitud->nombre);
         $this->asUser($student);
         $this->get("/api/v1/student/solicitudes/{$solicitudId}/informe/download", ['Accept' => 'application/json'])
-            ->assertOk()->assertHeader('content-type', 'application/pdf');
+            ->assertStatus(409);
     }
 
     /** @param array<string, string> $overrides
@@ -113,13 +113,13 @@ class EndToEndHomologacionTest extends TestCase
     {
         Auth::forgetGuards();
         if ($user->fresh()->must_change_password) {
-            $password = null;
-            Notification::assertSentTo($user, TemporaryPasswordNotification::class, function ($notification) use (&$password): bool {
-                $password = $notification->temporaryPassword;
+            $activationToken = null;
+            Notification::assertSentTo($user, AccountActivationNotification::class, function ($notification) use (&$activationToken): bool {
+                $activationToken = $notification->token;
 
                 return true;
             });
-            $this->withToken($user->createToken('activation')->plainTextToken)->postJson('/api/v1/change-password', ['current_password' => $password, 'password' => 'Permanent123456!', 'password_confirmation' => 'Permanent123456!'])->assertOk();
+            $this->postJson('/api/v1/reset-password', ['email' => $user->email, 'token' => $activationToken, 'password' => 'Permanent123456!', 'password_confirmation' => 'Permanent123456!'])->assertOk();
             Auth::forgetGuards();
         }
         $this->withToken($user->createToken('test')->plainTextToken);

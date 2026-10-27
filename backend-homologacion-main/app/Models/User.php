@@ -77,6 +77,10 @@ class User extends Authenticatable
 
     public function sendPasswordResetNotification($token): void
     {
+        $transport = config('mail.mailers.'.config('mail.default').'.transport');
+        if (! in_array($transport, ['smtp', 'array', 'sendmail', 'ses', 'postmark', 'resend', 'mailgun', 'mailtrap-sdk'], true)) {
+            return;
+        }
         try {
             $this->notify(new ResetPasswordNotification($token));
         } catch (Throwable $exception) {

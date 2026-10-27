@@ -5,9 +5,9 @@ namespace Tests\Feature;
 use App\Models\Modalidad;
 use App\Models\Role;
 use App\Models\User;
+use App\Notifications\AccountActivationNotification;
 use App\Notifications\ResetPasswordNotification;
 use App\Notifications\SolicitudActivityNotification;
-use App\Notifications\TemporaryPasswordNotification;
 use App\Services\UserService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -45,7 +45,7 @@ class EmailCredentialsTest extends CoordinatorWorkflowTestCase
         ], $admin);
 
         $this->assertTrue($user->credentialsEmailSent);
-        Notification::assertSentTo($user, TemporaryPasswordNotification::class);
+        Notification::assertSentTo($user, AccountActivationNotification::class);
     }
 
     public function test_mail_failure_keeps_new_user_and_returns_delivery_warning_without_secrets(): void
@@ -69,18 +69,15 @@ class EmailCredentialsTest extends CoordinatorWorkflowTestCase
         $oldToken = $user->createToken('old');
         Password::createToken($user);
         DB::table('sessions')->insert(['id' => 'old-session', 'user_id' => $user->id, 'payload' => '', 'last_activity' => time()]);
-        $this->postJson('/api/v1/admin/users/'.$user->id.'/credentials')->assertOk()->assertJsonPath('credentials_email_sent', true);
-        Notification::assertSentTo($user, TemporaryPasswordNotification::class, function ($notification) use ($user): bool {
-            $this->assertMatchesRegularExpression('/[a-zA-Z]/', $notification->temporaryPassword);
-            $this->assertMatchesRegularExpression('/[0-9]/', $notification->temporaryPassword);
-
-            return Hash::check($notification->temporaryPassword, $user->fresh()->password);
+        $this->postJson('/api/v1/admin/users/'.$user->id.'/credentials')->assertOk()->assertJsonPath('credentials_email_sent', true)->assertJsonPath('message', 'Enlace temporal para establecer contraseña reenviado. Los enlaces anteriores dejaron de ser válidos.');
+        Notification::assertSentTo($user, AccountActivationNotification::class, function ($notification) use ($user): bool {
+            return Password::tokenExists($user, $notification->token);
         });
         $this->assertTrue($user->fresh()->password_temporal);
         $this->assertFalse(Hash::check('password', $user->fresh()->password));
         $this->assertModelMissing($oldToken->accessToken);
         $this->assertDatabaseMissing('sessions', ['user_id' => $user->id]);
-        $this->assertDatabaseMissing('password_reset_tokens', ['email' => $user->email]);
+        $this->assertDatabaseHas('password_reset_tokens', ['email' => $user->email]);
     }
 
     public function test_coordinator_mail_failure_keeps_student_origin_and_destination(): void
@@ -88,13 +85,14 @@ class EmailCredentialsTest extends CoordinatorWorkflowTestCase
         $context = $this->scenario();
         $modality = Modalidad::firstOrFail();
         $context['career']->modalidades()->attach($modality);
-        Notification::shouldReceive('send')->withArgs(fn ($recipients, $notification): bool => $notification instanceof TemporaryPasswordNotification)->once()->andThrow(new RuntimeException('SMTP unavailable'));
+        $context['coordinator']->carrerasCoordinadas()->attach($context['otherCareer']);
+        Notification::shouldReceive('send')->withArgs(fn ($recipients, $notification): bool => $notification instanceof AccountActivationNotification)->once()->andThrow(new RuntimeException('SMTP unavailable'));
         Notification::shouldReceive('send')->withArgs(fn ($recipients, $notification): bool => $notification instanceof SolicitudActivityNotification)->once()->andReturnNull();
         Log::shouldReceive('warning')->once();
         $response = $this->postJson('/api/v1/coordinator/students', [
             'nombres_completos' => 'Nuevo estudiante', 'tipo_identificacion' => 'cedula', 'cedula' => '1234567897',
             'email' => 'coordinator-new@example.test', 'numero_celular' => '0991234567', 'carrera_id' => $context['career']->id,
-            'modalidad_id' => $modality->id, 'carrera_origen_id' => $context['otherCareer']->id, 'universidad_origen' => 'Origen',
+            'procedencia' => 'interna', 'modalidad_id' => $modality->id, 'carrera_origen_id' => $context['otherCareer']->id, 'universidad_origen' => 'Origen',
             'tipo_institucion' => 'publica', 'periodo_cursado' => '2025',
         ])->assertCreated()->assertJsonPath('credentials_email_sent', false);
         $id = $response->json('data.id');
@@ -111,7 +109,7 @@ class EmailCredentialsTest extends CoordinatorWorkflowTestCase
         $user->update(['creador_id' => $admin->id, 'cuenta_activa' => false]);
         $this->postJson('/api/v1/admin/users/'.$user->id.'/credentials')->assertStatus(409);
         $this->assertTrue(Hash::check('password', $user->fresh()->password));
-        Notification::assertNotSentTo($user, TemporaryPasswordNotification::class);
+        Notification::assertNotSentTo($user, AccountActivationNotification::class);
     }
 
     public function test_log_mailer_never_writes_temporary_passwords(): void
@@ -120,8 +118,8 @@ class EmailCredentialsTest extends CoordinatorWorkflowTestCase
         $admin = $this->admin();
         config(['mail.default' => 'log']);
         $user = User::factory()->create(['creador_id' => $admin->id]);
-        $this->postJson('/api/v1/admin/users/'.$user->id.'/credentials')->assertOk()->assertJsonPath('credentials_email_sent', false);
-        Notification::assertNotSentTo($user, TemporaryPasswordNotification::class);
+        $this->postJson('/api/v1/admin/users/'.$user->id.'/credentials')->assertOk()->assertJsonPath('credentials_email_sent', false)->assertJsonPath('message', 'La cuenta se conserva, pero no se pudo enviar el enlace para establecer contraseña. Revise la configuración del correo y reintente la invitación.');
+        Notification::assertNotSentTo($user, AccountActivationNotification::class);
     }
 
     public function test_password_temporal_blocks_protected_routes_and_login_reports_it(): void
@@ -159,17 +157,17 @@ class EmailCredentialsTest extends CoordinatorWorkflowTestCase
         $this->assertStringContainsString('60 minutos', $html);
     }
 
-    public function test_welcome_mail_contains_credentials_login_and_first_login_instructions(): void
+    public function test_welcome_mail_contains_only_activation_link_and_expiry_instructions(): void
     {
         $user = User::factory()->make(['nombres_completos' => 'Ana Torres', 'email' => 'ana@example.test']);
         config(['app.frontend_url' => 'http://localhost:3000']);
-        $mail = (new TemporaryPasswordNotification('temporal123'))->toMail($user);
-        $html = view($mail->view, $mail->viewData)->render();
+        $mail = (new AccountActivationNotification('activation-token'))->toMail($user);
+        $html = (string) $mail->render();
         $this->assertStringContainsString('Ana Torres', $html);
         $this->assertStringContainsString('ana@example.test', $html);
-        $this->assertStringContainsString('temporal123', $html);
+        $this->assertStringContainsString('/restablecer-contrasena?token=activation-token', $html);
         $this->assertStringContainsString('http://localhost:3000', $html);
-        $this->assertStringContainsString('primer ingreso', $html);
+        $this->assertStringContainsString('60 minutos', $html);
     }
 
     public function test_invalid_reset_token_does_not_change_password(): void
@@ -189,7 +187,7 @@ class EmailCredentialsTest extends CoordinatorWorkflowTestCase
         $this->postJson('/api/v1/coordinator/students/'.$context['otherStudent']->id.'/credentials')->assertNotFound();
         $context['student']->update(['creador_id' => null]);
         $this->postJson('/api/v1/coordinator/students/'.$context['student']->id.'/credentials')->assertForbidden();
-        Notification::assertSentTo($context['student'], TemporaryPasswordNotification::class);
+        Notification::assertSentTo($context['student'], AccountActivationNotification::class);
     }
 
     public function test_password_flag_migration_roundtrip_preserves_existing_state(): void

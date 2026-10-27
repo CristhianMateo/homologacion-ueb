@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AntecedenteAcademico;
 use App\Models\ComparacionAsignatura;
 use App\Models\MallaCurricular;
 use App\Models\Solicitud;
@@ -110,7 +111,7 @@ class ManualAcademicAnalysisTest extends CoordinatorWorkflowTestCase
     public function test_repeated_process_preserves_previous_request_and_origin_snapshot(): void
     {
         $c = $this->scenario('terminado');
-        $c['student']->antecedentesAcademicos()->create(['procedencia' => 'externa', 'universidad_origen' => 'Universidad de Cuenca', 'carrera_origen' => 'Software', 'tipo_institucion' => 'publica', 'periodo_cursado' => 'Primer ciclo / semestre']);
+        $c['student']->antecedentesAcademicos()->create(['procedencia' => 'interna', 'carrera_origen_id' => $c['career']->id, 'universidad_origen' => AntecedenteAcademico::UEB_NAME, 'carrera_origen' => 'Software', 'tipo_institucion' => 'publica', 'periodo_cursado' => 'Primer ciclo / semestre']);
         $url = '/api/v1/coordinator/students/'.$c['student']->id.'/solicitudes';
         $body = ['carrera_id' => $c['career']->id, 'tramite_proceso_id' => $c['solicitud']->tramite_proceso_id];
         $id = $this->postJson($url, $body)->assertCreated()->json('data.id');
@@ -120,7 +121,7 @@ class ManualAcademicAnalysisTest extends CoordinatorWorkflowTestCase
         $this->assertSame('Software', Solicitud::findOrFail($id)->carrera_origen);
         $this->postJson($url, $body)->assertStatus(409);
         $this->asUser($c['otherCoordinator']);
-        $this->postJson($url, $body)->assertNotFound();
+        $this->postJson($url, $body)->assertUnprocessable()->assertJsonValidationErrors('carrera_id');
     }
 
     public function test_student_filter_uses_latest_provenance_without_email_assumptions(): void

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,6 +11,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['solicitud_id', 'documento_requerido_proceso_id', 'estado_documento_id', 'ruta_documento_oficio', 'validez', 'recibido_at', 'recibido_por_id', 'revisado_at', 'revisado_por_id', 'obligatorio', 'requisito_nombre', 'requisito_descripcion'])]
 class SolicitudDocumento extends Model
 {
+    protected static function booted(): void
+    {
+        static::addGlobalScope('vigentes', fn (Builder $query) => $query->whereNull('solicitud_documentos.archivado_at'));
+    }
+
     protected $table = 'solicitud_documentos';
 
     public function historial(): HasMany

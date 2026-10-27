@@ -24,7 +24,7 @@ class CatalogManagementController extends Controller
             'facultades' => CatalogEntryResource::collection(Facultad::orderBy('nombre')->get()),
             'modalidades' => CatalogEntryResource::collection(Modalidad::orderBy('nombre')->get()),
             'carreras' => CatalogEntryResource::collection(Carrera::with(['facultad', 'modalidades'])->orderBy('nombre')->get()),
-            'requisitos' => CatalogEntryResource::collection(DocumentoRequeridoProceso::orderBy('nombre_documento')->get()),
+            'requisitos' => CatalogEntryResource::collection(DocumentoRequeridoProceso::whereHas('tramiteProceso.tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->orderBy('nombre_documento')->get()),
             'tramites' => TramiteProceso::with(['tipoTramite', 'tipoProceso'])->get()->map(fn ($p): array => ['id' => $p->id, 'tipo_tramite' => $p->tipoTramite->nombre, 'tipo_proceso' => $p->tipoProceso->nombre, 'nombre' => $p->tipoTramite->nombre.' · '.$p->tipoProceso->nombre]),
         ]]);
     }

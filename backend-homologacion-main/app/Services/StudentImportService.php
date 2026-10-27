@@ -10,10 +10,29 @@ use App\Rules\IdentificationNumber;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 class StudentImportService
 {
     public const HEADERS = ['tipo_identificacion', 'cedula', 'nombres', 'apellidos', 'email', 'numero_celular', 'carrera'];
+
+    public const HEADERS_WITH_CYCLE = [...self::HEADERS, 'ciclo_academico'];
+
+    public function registerManually(array $data, User $actor): StudentRegister
+    {
+        abort_unless($actor->hasRole(['administrador', 'coordinador']), 403);
+
+        return DB::transaction(function () use ($data, $actor): StudentRegister {
+            Carrera::whereKey($data['carrera_id'])->lockForUpdate()->firstOrFail();
+            $result = $this->validateRow($data, $actor);
+            if ($result['estado'] !== 'nuevo') {
+                throw ValidationException::withMessages(['registro' => $result['estado'] === 'existente' ? 'El estudiante ya está registrado en el padrón. Puedes seleccionarlo para iniciar su trámite.' : implode(' ', $result['errores'])]);
+            }
+            $user = User::where('cedula', $data['cedula'])->first();
+
+            return StudentRegister::create([...collect($data)->only(['tipo_identificacion', 'cedula', 'nombres', 'apellidos', 'email', 'numero_celular', 'carrera_id', 'ciclo_academico'])->all(), 'user_id' => $user?->id, 'importado_por_id' => $actor->id]);
+        });
+    }
 
     public function preview(UploadedFile $file, ?int $careerId, User $actor): StudentImport
     {
@@ -28,7 +47,7 @@ class StudentImportService
             $delimiter = substr_count($first, ';') > substr_count($first, ',') ? ';' : ',';
             $header = array_map('trim', str_getcsv($first, $delimiter, '"', ''));
             $legacy = $header === array_slice(self::HEADERS, 0, -1) && $careerId !== null;
-            abort_unless($header === self::HEADERS || $legacy, 422, 'Use la plantilla CSV con la columna carrera y conserve el orden de las columnas.');
+            abort_unless($header === self::HEADERS || $header === self::HEADERS_WITH_CYCLE || $legacy, 422, 'Use la plantilla CSV y conserve el orden de las columnas. La columna final ciclo_academico es opcional.');
             $rows = [];
             $seenIds = [];
             $seenEmails = [];
@@ -46,6 +65,9 @@ class StudentImportService
                 $data['cedula'] = strtoupper($data['cedula'] ?? '');
                 $data['email'] = strtolower($data['email'] ?? '');
                 $data['numero_celular'] = ($data['numero_celular'] ?? '') ?: null;
+                if (array_key_exists('ciclo_academico', $data)) {
+                    $data['ciclo_academico'] = $data['ciclo_academico'] === '' ? null : $data['ciclo_academico'];
+                }
                 $result = $this->validateRow($data, $actor);
                 if (isset($seenIds[$data['cedula']]) || isset($seenEmails[$data['email']])) {
                     $result = ['estado' => 'error', 'errores' => ['La identificación o el correo se repite dentro del archivo.']];
@@ -64,12 +86,14 @@ class StudentImportService
 
     public function validateRow(array $data, ?User $actor = null): array
     {
+        $career = isset($data['carrera_id']) && filter_var($data['carrera_id'], FILTER_VALIDATE_INT) !== false ? Carrera::find($data['carrera_id']) : null;
         $v = Validator::make($data, [
             'tipo_identificacion' => ['required', 'in:cedula,pasaporte'],
             'cedula' => ['required', 'string', new IdentificationNumber($data['tipo_identificacion'] ?? 'cedula')],
             'nombres' => ['required', 'string', 'max:120'], 'apellidos' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:255'], 'numero_celular' => ['nullable', 'regex:/\A[0-9]{10}\z/'],
-            'carrera_id' => ['required', 'integer', 'exists:carreras,id']]);
+            'carrera_id' => ['required', 'integer', 'exists:carreras,id'],
+            'ciclo_academico' => ['nullable', 'integer', 'between:1,'.($career?->numero_ciclos ?? 10)]]);
         if ($v->fails()) {
             return ['estado' => 'error', 'errores' => $v->errors()->all()];
         }

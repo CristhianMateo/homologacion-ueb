@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api\Decanato;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Decanato\WorkflowActionRequest;
 use App\Models\User;
+use App\Services\AcademicDocumentService;
 use App\Services\DecanatoWorkflowService;
+use App\Services\PyHankoSignedPdfVerifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -37,7 +39,7 @@ class WorkflowController extends Controller
             return $event;
         });
 
-        return response()->json(['data' => $e, 'documentos' => $docs, 'decanos' => $request->user()->hasRole('secretaria') ? $deans : [], 'eventos' => $events, 'firma_disponible' => false]);
+        return response()->json(['data' => $e, 'documentos' => $docs, 'decanos' => $request->user()->hasRole('secretaria') ? $deans : [], 'eventos' => $events, 'firma_disponible' => app(PyHankoSignedPdfVerifier::class)->available(), 'plantillas' => app(AcademicDocumentService::class)->templates($e->solicitud, 'resolucion')->get()]);
     }
 
     public function action(WorkflowActionRequest $request, int $solicitud, string $accion, DecanatoWorkflowService $service): JsonResponse
@@ -50,6 +52,8 @@ class WorkflowController extends Controller
             'consejo' => $service->council($actor, $solicitud, $data),
             'borrador' => $service->saveResolution($actor, $solicitud, $data),
             'remitir-decano' => $service->sendResolution($actor, $solicitud, (int) $data['decano_id']),
+            'rectificar' => $service->rectifyResolution($actor, $solicitud, $data['motivo']),
+            'devolver-informe' => $service->returnReport($actor, $solicitud, $data['motivo']),
             'devolver' => $service->returnResolution($actor, $solicitud, $data['motivo']),
             'remitir-final' => $service->remitFinal($actor, $solicitud),
             'recibir-final' => $service->receiveFinal($actor, $solicitud),

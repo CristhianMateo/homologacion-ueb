@@ -19,6 +19,7 @@ class CareerResource extends JsonResource
         return [
             'id' => $this->resource->getKey(),
             'nombre' => $this->resource->nombre,
+            'numero_ciclos' => (int) ($this->resource->numero_ciclos ?? 10),
         ];
     }
 }

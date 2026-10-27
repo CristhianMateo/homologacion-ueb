@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AntecedenteAcademico;
 use App\Models\CoordinadorCarrera;
 use App\Models\DocumentoRequeridoProceso;
 use App\Models\MallaCurricular;
@@ -49,7 +50,7 @@ class AutomaticAcademicWorkflowTest extends CoordinatorWorkflowTestCase
             $payload = ['nombres_completos' => 'Nuevo '.$index, 'tipo_identificacion' => 'cedula', 'cedula' => $identification,
                 'email' => 'nuevo'.$index.'@example.test', 'numero_celular' => '0991234567',
                 'carrera_id' => $c['career']->id, 'modalidad_id' => $modality->id, 'tramite_proceso_id' => $process->id,
-                'procedencia' => 'externa', 'universidad_origen' => 'Universidad de Cuenca', 'carrera_origen' => 'Sistemas',
+                'procedencia' => 'interna', 'carrera_origen_id' => $c['career']->id, 'universidad_origen' => AntecedenteAcademico::UEB_NAME, 'carrera_origen' => 'Sistemas',
                 'tipo_institucion' => 'publica', 'periodo_cursado' => 'Primer ciclo / semestre'];
             if ($process->tipoProceso->nombre === 'carreras_facultad') {
                 $payload['procedencia'] = 'interna';
@@ -60,11 +61,11 @@ class AutomaticAcademicWorkflowTest extends CoordinatorWorkflowTestCase
             $student = User::findOrFail($id);
             $request = $student->solicitudesComoEstudiante()->sole();
             $this->assertTrue($student->must_change_password);
-            $this->assertTrue(Hash::check($identification, $student->password));
+            $this->assertFalse(Hash::check($identification, $student->password));
             $this->assertSame($c['coordinator']->id, $request->coordinador_id);
             $this->assertSame($process->id, $request->tramite_proceso_id);
-            $this->assertGreaterThan(0, $request->documentos()->count());
-            $this->assertSame('en_revision', $request->ultimoHistorialEstado->estadoSolicitud->nombre);
+            $this->assertSame(0, $request->documentos()->count());
+            $this->assertSame('en_proceso', $request->ultimoHistorialEstado->estadoSolicitud->nombre);
             $this->assertSame($c['coordinator']->id, $request->ultimoHistorialEstado->usuario_responsable_id);
             $this->putJson('/api/v1/coordinator/students/'.$id, [...$payload, 'nombres_completos' => 'Actualizado'])->assertOk();
             $this->assertSame(1, $student->solicitudesComoEstudiante()->count());

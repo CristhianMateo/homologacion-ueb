@@ -60,7 +60,7 @@ class UserController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => $user->credentialsEmailSent ? 'Usuario registrado. Credenciales enviadas por correo.' : 'Usuario registrado, pero no se pudo enviar el correo. Puede ingresar con su correo y número de identificación; deberá cambiar la contraseña.',
+            'message' => $user->credentialsEmailSent ? 'Usuario registrado. Enlace temporal para establecer contraseña enviado por correo.' : 'Usuario registrado, pero no se pudo enviar el enlace de acceso. Revise el correo configurado y reenvíe la invitación o utilice Recuperar contraseña.',
             'credentials_email_sent' => $user->credentialsEmailSent,
             'data' => UserResource::make($user),
         ], 201);

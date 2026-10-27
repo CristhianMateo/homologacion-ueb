@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Api\Admin;
 
+use App\Models\TramiteProceso;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class AssignRequirementTemplatesRequest extends FormRequest
 {
@@ -14,7 +16,7 @@ class AssignRequirementTemplatesRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'tramite_proceso_id' => ['required', 'integer', 'exists:tramite_proceso,id'],
+            'tramite_proceso_id' => ['required', 'integer', Rule::exists('tramite_proceso', 'id')->whereIn('id', TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->pluck('id')->all())],
             'carrera_ids' => ['required', 'array', 'min:1', 'max:100'],
             'carrera_ids.*' => ['required', 'integer', 'distinct', 'exists:carreras,id'],
             'template_ids' => ['required', 'array', 'min:1', 'max:100'],

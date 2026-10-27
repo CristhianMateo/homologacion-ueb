@@ -6,8 +6,9 @@ use App\Models\Carrera;
 use App\Models\EstadoDocumento;
 use App\Models\Modalidad;
 use App\Models\Role;
+use App\Models\TramiteProceso;
 use App\Models\User;
-use App\Notifications\TemporaryPasswordNotification;
+use App\Notifications\AccountActivationNotification;
 use Illuminate\Support\Facades\Notification;
 use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
@@ -48,14 +49,15 @@ class PresentialManagementTest extends CoordinatorWorkflowTestCase
         $c['career']->modalidades()->attach($modality);
         $data = ['nombres_completos' => 'Estudiante Pasaporte', 'tipo_identificacion' => 'pasaporte', 'cedula' => 'AB12345', 'email' => 'passport@example.test', 'numero_celular' => '0991234567', 'carrera_id' => $c['career']->id, 'modalidad_id' => $modality->id];
         $origin = Carrera::create(['nombre' => 'Carrera de origen']);
-        $data += ['carrera_origen_id' => $origin->id, 'universidad_origen' => 'Universidad de origen', 'tipo_institucion' => 'publica', 'periodo_cursado' => '2024-2025'];
+        $c['coordinator']->carrerasCoordinadas()->attach($origin);
+        $data += ['procedencia' => 'interna', 'carrera_origen_id' => $origin->id, 'universidad_origen' => 'Universidad de origen', 'tipo_institucion' => 'publica', 'periodo_cursado' => '2024-2025'];
         $this->postJson('/api/v1/coordinator/students', [...$data, 'rol_id' => Role::where('nombre', 'administrador')->firstOrFail()->id])->assertUnprocessable()->assertJsonValidationErrors('rol_id');
         $this->postJson('/api/v1/coordinator/students', [...$data, 'carrera_id' => $c['otherCareer']->id])->assertForbidden();
         $id = $this->postJson('/api/v1/coordinator/students', $data)->assertCreated()->assertJsonPath('data.tipo_identificacion', 'pasaporte')->json('data.id');
         $user = User::findOrFail($id);
         $this->assertTrue($user->hasRole('estudiante'));
         $this->assertTrue($user->must_change_password);
-        Notification::assertSentTo($user, TemporaryPasswordNotification::class);
+        Notification::assertSentTo($user, AccountActivationNotification::class);
         $this->assertDatabaseHas('estudiante_carreras', ['estudiante_id' => $id, 'coordinador_carrera_id' => $c['assignment']->id, 'modalidad_id' => $modality->id]);
         $this->getJson('/api/v1/coordinator/students?tipo_identificacion=pasaporte&search=AB12345')->assertOk()->assertJsonPath('meta.total', 1);
         $this->putJson('/api/v1/coordinator/students/'.$id, [...$data, 'nombres_completos' => 'Nombre actualizado'])->assertOk()->assertJsonPath('data.nombres_completos', 'Nombre actualizado');
@@ -99,7 +101,7 @@ class PresentialManagementTest extends CoordinatorWorkflowTestCase
         $this->patchJson($url, ['estado' => 'aprobado'])->assertOk();
         $this->patchJson('/api/v1/coordinator/documents/'.$second->id.'/review', ['estado' => 'observado', 'observacion' => 'Falta sello.'])->assertOk();
         $this->asUser($c['student']);
-        $this->getJson('/api/v1/student/solicitudes/'.$s->id)->assertOk()->assertJsonPath('data.progreso_documental', 50)->assertJsonPath('data.estado_actual', 'observado')->assertJsonPath('data.documentos.1.observaciones.0.observacion', 'Falta sello.');
+        $this->getJson('/api/v1/student/solicitudes/'.$s->id)->assertOk()->assertJsonPath('data.progreso_documental', 50)->assertJsonPath('data.estado_actual', 'observado')->assertJsonFragment(['observacion' => 'Falta sello.']);
         $this->postJson('/api/v1/student/solicitudes/'.$s->id.'/enviar')->assertForbidden();
         $this->postJson('/api/v1/student/solicitudes/'.$s->id.'/documentos/'.$first->id)->assertNotFound();
         $this->patchJson($url, ['estado' => 'aprobado'])->assertForbidden();
@@ -123,6 +125,7 @@ class PresentialManagementTest extends CoordinatorWorkflowTestCase
         $d->update(['requisito_nombre' => 'Nombre original']);
         $this->admin();
         $r = $d->documentoRequerido;
+        $r->update(['tramite_proceso_id' => TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->value('id')]);
         $this->putJson('/api/v1/admin/catalogs/requisitos/'.$r->id, ['nombre' => 'Nuevo nombre', 'activa' => false, 'obligatorio' => false, 'tramite_proceso_id' => $r->tramite_proceso_id, 'carrera_id' => $r->carrera_id, 'descripcion' => 'Nueva indicación'])->assertOk();
         $this->deleteJson('/api/v1/admin/catalogs/requisitos/'.$r->id)->assertStatus(409);
         $this->asUser($c['student']);

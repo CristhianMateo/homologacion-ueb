@@ -45,6 +45,6 @@ class StudentActivityObserver
             $message = 'Se registró una resolución. Podrá descargarla cuando la solicitud esté lista.';
         }
 
-        $solicitud->estudiante->notify(new SolicitudActivityNotification($solicitud->id, $event, $message));
+        $solicitud->estudiante->notify(new SolicitudActivityNotification($solicitud->id, $event, $message, null, (bool) $solicitud->circuito_electronico));
     }
 }

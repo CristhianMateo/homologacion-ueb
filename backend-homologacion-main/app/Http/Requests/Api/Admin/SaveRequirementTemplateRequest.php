@@ -19,7 +19,7 @@ class SaveRequirementTemplateRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['tipo_tramite' => ['required', Rule::in(['homologacion', 'reconocimiento'])], 'nombre' => ['required', 'string', 'max:150', Rule::unique('requirement_templates', 'nombre')->where('tipo_tramite', $this->input('tipo_tramite'))->ignore($this->route('template'))], 'descripcion' => ['nullable', 'string', 'max:2000'], 'obligatorio' => ['required', 'boolean'], 'activo' => ['sometimes', 'boolean']];
+        return ['tipo_tramite' => ['required', Rule::in(['homologacion'])], 'nombre' => ['required', 'string', 'max:150', Rule::unique('requirement_templates', 'nombre')->where('tipo_tramite', $this->input('tipo_tramite'))->ignore($this->route('template'))], 'descripcion' => ['nullable', 'string', 'max:2000'], 'obligatorio' => ['required', 'boolean'], 'activo' => ['sometimes', 'boolean']];
     }
 
     public function messages(): array

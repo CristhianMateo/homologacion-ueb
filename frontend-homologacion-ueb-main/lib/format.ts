@@ -1,7 +1,8 @@
 // Se utiliza la misma lista en los formularios del coordinador y del estudiante.
-export const academicCycles = ['Primer', 'Segundo', 'Tercer', 'Cuarto', 'Quinto', 'Sexto', 'Séptimo', 'Octavo', 'Noveno', 'Décimo'].map(cycle => `${cycle} ciclo / semestre`)
+export const academicCycles = Array.from({length: 10}, (_, index) => String(index + 1))
 
 export const estadoLabels: Record<string, string> = {
+  informe_pendiente_firma: 'Informe pendiente de firma',
   decanato_informe_pendiente_firma:'Informe pendiente de firma',
   decanato_informe_enviado:'Informe enviado a Secretaría',
   decanato_informe_recibido:'Informe recibido en Secretaría',

@@ -8,7 +8,7 @@ use App\Models\Facultad;
 use App\Models\Role;
 use App\Models\Solicitud;
 use App\Models\User;
-use App\Notifications\TemporaryPasswordNotification;
+use App\Notifications\AccountActivationNotification;
 use App\Rules\IdentificationNumber;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
@@ -54,12 +54,12 @@ class UserService
     /** @param array<string, mixed> $data */
     public function create(array $data, User $creator, bool $notify = true): User
     {
-        // La identificación se valida antes de utilizarla como credencial inicial.
+        // La identificación nunca se utiliza como secreto de acceso.
         Validator::make($data, [
             'tipo_identificacion' => ['sometimes', 'in:cedula,pasaporte'],
             'cedula' => ['required', 'string', new IdentificationNumber($data['tipo_identificacion'] ?? 'cedula')],
         ])->validate();
-        $temporaryPassword = $data['cedula'];
+        $temporaryPassword = Str::random(64);
         $user = DB::transaction(function () use ($data, $creator, $temporaryPassword): User {
             $role = Role::query()->findOrFail($data['rol_id']);
             $attributes = Arr::except($data, ['rol_id', 'password', 'carrera_ids', 'facultad_ids']);
@@ -80,7 +80,12 @@ class UserService
 
             return $user->load(['roles', 'creador', 'carrerasCoordinadas', 'carrerasSecretaria', 'facultadesDecano']);
         });
-        $user->credentialsEmailSent = $notify && $this->sendCredentials($user, $temporaryPassword);
+        $user->credentialsEmailSent = false;
+        if ($notify) {
+            DB::afterCommit(function () use ($user): void {
+                $user->credentialsEmailSent = $this->sendCredentials($user);
+            });
+        }
 
         return $user;
     }
@@ -98,20 +103,22 @@ class UserService
             DB::table('sessions')->where('user_id', $user->id)->delete();
         });
 
-        return $this->sendCredentials($user->refresh(), $temporaryPassword);
+        return $this->sendCredentials($user->refresh());
     }
 
-    public function sendCredentials(User $user, string $password): bool
+    public function sendCredentials(User $user, ?string $password = null): bool
     {
         $transport = config('mail.mailers.'.config('mail.default').'.transport');
         if (! in_array($transport, ['smtp', 'array', 'sendmail', 'ses', 'postmark', 'resend', 'mailgun', 'mailtrap-sdk'], true)) {
             return false;
         }
         try {
-            $user->notify(new TemporaryPasswordNotification($password));
+            $token = Password::createToken($user);
+            $user->notify(new AccountActivationNotification($token));
 
             return true;
         } catch (Throwable $exception) {
+            Password::deleteToken($user);
             Log::warning('No se pudo enviar el correo de credenciales.', ['user_id' => $user->id, 'exception_type' => $exception::class]);
 
             return false;

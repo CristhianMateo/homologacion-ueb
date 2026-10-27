@@ -79,7 +79,7 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
         </Panel>
       </div>
 
-      <Panel className="student-checklist" title="Mi checklist documental" actions={<span className="muted">Entrega y revisión presencial</span>}>
+      {s.tramite?.tipo_tramite !== 'reconocimiento' && <Panel className="student-checklist" title="Mi checklist documental" actions={<span className="muted">Entrega y revisión presencial</span>}>
         <div className="checklist-summary"><div className="checklist-score">{progress}%</div><div><strong>{validated} de {required.length} requisitos obligatorios validados</strong><p>Entrega tus documentos al coordinador. Aquí verás sus validaciones y los motivos de cualquier observación. Completar la documentación no equivale a aprobar la homologación.</p><progress aria-label="Progreso de documentos validados" value={progress} max={100}/></div></div>
         {docs.length === 0 ? <Empty>Esta solicitud no tiene requisitos configurados.</Empty> : (
           <div className="doc-list">{docs.map((d, index) => (
@@ -96,7 +96,7 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
             </article>
           ))}</div>
         )}
-      </Panel>
+      </Panel>}
 
       <Panel className="request-tracking" title="Seguimiento de la solicitud" actions={<span className="tracking-label"><Clock3 size={15} aria-hidden="true" />Historial del proceso</span>}>
         <Timeline items={(s.historial_estados ?? []).slice().reverse().map((h) => ({ id: h.id, estado: h.estado, observacion: h.observacion, fecha: formatDate(h.created_at, true) }))} />

@@ -16,3 +16,5 @@ public/storage
 public/hot
 *.dump
 *.tar
+.venv-signing
+**/__pycache__

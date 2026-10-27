@@ -26,6 +26,8 @@ class UserResource extends JsonResource
             'email' => $this->resource->email,
             'numero_celular' => $this->resource->numero_celular,
             'cuenta_activa' => $this->resource->cuenta_activa,
+            'must_change_password' => $this->resource->must_change_password,
+            'password_temporal' => $this->resource->password_temporal,
             'puede_eliminar' => ! $request->user()?->is($this->resource) && ! $this->resource->hasAcademicHistory(),
             'roles' => $this->whenLoaded('roles', fn () => $this->resource->roles->pluck('nombre')->values()),
             'creador' => $this->whenLoaded('creador', fn () => $this->resource->creador === null ? null : [

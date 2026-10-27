@@ -8,10 +8,12 @@
     "require": {
         "php": "^8.3",
         "dedoc/scramble": "^0.13.45",
+        "dompdf/dompdf": "^3.1",
         "laravel/framework": "^13.17",
         "laravel/sanctum": "^4.3",
         "laravel/tinker": "^3.0",
         "nyholm/psr7": "^1.8",
+        "phpoffice/phpword": "^1.4",
         "railsware/mailtrap-php": "^3.15",
         "spatie/laravel-permission": "^8.3",
         "symfony/http-client": "^8.1"

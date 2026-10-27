@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Student;
 
+use App\Models\AntecedenteAcademico;
 use App\Models\Carrera;
 use App\Models\DocumentoRequeridoProceso;
 use App\Models\User;
@@ -10,7 +11,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class SolicitudWorkflowTest extends StudentWorkflowTestCase
 {
-    public function test_creation_snapshots_career_and_requirements_and_ignores_privileged_fields(): void
+    public function test_recognition_snapshots_career_omits_requirements_and_ignores_privileged_fields(): void
     {
         $context = $this->scenario();
         $global = DocumentoRequeridoProceso::query()->create([
@@ -21,12 +22,13 @@ class SolicitudWorkflowTest extends StudentWorkflowTestCase
             'tramite_proceso_id' => $context['process']->id, 'carrera_id' => $otherCareer->id, 'nombre_documento' => 'Ajeno',
         ]);
 
+        $context['student']->antecedentesAcademicos()->create(['procedencia' => 'interna', 'carrera_origen_id' => $context['career']->id, 'carrera_origen' => $context['career']->nombre, 'universidad_origen' => AntecedenteAcademico::UEB_NAME, 'tipo_institucion' => 'publica', 'periodo_cursado' => '3']);
         $created = app(StudentSolicitudService::class)->create($context['student'], [
             ...$this->payload($context), 'estudiante_id' => $context['coordinator']->id,
             'coordinador_id' => $context['student']->id, 'carrera_id' => $otherCareer->id, 'estado' => 'listo',
         ], $context['coordinator']);
-        $response = $this->getJson('/api/v1/student/solicitudes/'.$created->id)->assertOk()->assertJsonPath('data.estado_actual', 'en_revision')
-            ->assertJsonCount(1, 'data.documentos')->assertJsonPath('data.carrera.id', $context['career']->id)
+        $response = $this->getJson('/api/v1/student/solicitudes/'.$created->id)->assertOk()->assertJsonPath('data.estado_actual', 'en_proceso')
+            ->assertJsonCount(0, 'data.documentos')->assertJsonPath('data.carrera.id', $context['career']->id)
             ->assertJsonMissingPath('data.documentos.0.requisito.ruta_ejemplo');
 
         $this->assertDatabaseHas('solicitudes', ['id' => $response->json('data.id'),

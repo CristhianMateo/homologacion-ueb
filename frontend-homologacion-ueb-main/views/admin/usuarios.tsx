@@ -1,7 +1,7 @@
 'use client'
 
 import { FormEvent, useState } from 'react'
-import { Check, GraduationCap, Info, Pencil, Plus, Search, Users } from 'lucide-react'
+import { Check, CircleAlert, GraduationCap, Info, Pencil, Plus, Search, Users } from 'lucide-react'
 import { api, ApiError, ApiUser, Paginated } from '@/lib/api'
 import { formatDate } from '@/lib/format'
 import { Alert, Empty, Field, fieldError, Loading, PageHeader, Pager, Panel, useAction, useAsync } from '@/components/app/ui'
@@ -15,13 +15,14 @@ type Career = { id: number; nombre: string; activa: boolean; facultad_id: number
 
 const emptyForm = { tipo_identificacion: 'cedula', nombres: '', apellidos: '', cedula: '', email: '', numero_celular: '', password: '', rol_id: '' }
 
-function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: Usuario; onDone: (message?: string) => void; onCancel: () => void }) {
+function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: Usuario; onDone: (message?: string, invitationFailed?: boolean) => void; onCancel: () => void }) {
   const action = useAction()
   const currentRole = roles.find((r) => user?.roles?.includes(r.nombre))
   const catalogs = useAsync(() => api<{ data: { carreras: Career[]; facultades: { id: number; nombre:string; activa: boolean }[] } }>('/admin/catalogs').then(r => r.data), [])
   const [facultyIds,setFacultyIds]=useState<number[]>(user?.facultades?.map(f=>f.id)??[])
   const [careerIds, setCareerIds] = useState<number[]>(user?.carreras?.map(c => c.id) ?? [])
   const [careerSearch, setCareerSearch] = useState('')
+  const [careerFaculty, setCareerFaculty] = useState('')
   const [form, setForm] = useState(user ? { tipo_identificacion: user.tipo_identificacion ?? 'cedula', nombres: user.nombres ?? '', apellidos: user.apellidos ?? '', cedula: user.cedula ?? '', email: user.email, numero_celular: user.numero_celular ?? '', password: '', rol_id: String(currentRole?.id ?? '') } : emptyForm)
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value })
   const isDean=roles.find(r=>String(r.id)===form.rol_id)?.nombre==='decano'
@@ -40,8 +41,8 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
     if (isCoordinator || isSecretary) body.carrera_ids = careerIds
     if(isDean)body.facultad_ids=facultyIds
     delete body.password
-    const ok = await action.run(() => api<{ message: string; data: Usuario }>(user ? `/admin/users/${user.id}` : '/admin/users', { method: user ? 'PATCH' : 'POST', body }))
-    if (ok) onDone(ok.message)
+    const ok = await action.run(() => api<{ message: string; data: Usuario; credentials_email_sent?: boolean }>(user ? `/admin/users/${user.id}` : '/admin/users', { method: user ? 'PATCH' : 'POST', body }))
+    if (ok) onDone(ok.message, !user && ok.credentials_email_sent === false)
   }
 
   return (
@@ -64,8 +65,9 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
           <div className="admin-form-heading"><span>Carreras que podrá gestionar</span><small>{user ? 'Puedes modificar las asignaciones; las carreras con estudiantes no pueden retirarse.' : 'Selecciona al menos una carrera. La cuenta y las asignaciones se guardan juntas.'}</small></div>
           <Alert error={catalogs.error} onRetry={catalogs.reload} />
           {catalogs.loading ? <Loading /> : catalogs.data && !catalogs.error && <>
-            <label className="search-input admin-assignment-search"><Search size={16} aria-hidden="true" /><input aria-label="Buscar carrera o facultad" placeholder="Buscar carrera o facultad…" value={careerSearch} onChange={e => setCareerSearch(e.target.value)} /></label>
-            <div className="admin-career-options">{catalogs.data.carreras.filter(c => `${c.nombre} ${c.facultad ?? ''}`.toLocaleLowerCase().includes(careerSearch.toLocaleLowerCase())).map(c => {
+            <Field label="Facultad de las carreras a asignar"><select aria-label="Facultad de las carreras a asignar" value={careerFaculty} disabled={action.busy} onChange={event=>{setCareerFaculty(event.target.value);setCareerSearch('')}}><option value="">Selecciona primero una facultad</option>{catalogs.data.facultades.filter(f=>f.activa||catalogs.data?.carreras.some(c=>c.facultad_id===f.id&&careerIds.includes(c.id))).map(f=><option key={f.id} value={f.id}>{f.nombre}</option>)}</select></Field>
+            <label className="search-input admin-assignment-search"><Search size={16} aria-hidden="true" /><input aria-label="Buscar carrera de la facultad" disabled={!careerFaculty} placeholder="Buscar carrera de esta facultad…" value={careerSearch} onChange={e => setCareerSearch(e.target.value)} /></label>
+            <div className="admin-career-options">{catalogs.data.carreras.filter(c => !!careerFaculty && c.facultad_id===Number(careerFaculty) && `${c.nombre} ${c.facultad ?? ''}`.toLocaleLowerCase().includes(careerSearch.toLocaleLowerCase())).map(c => {
               const available = c.activa && (!c.facultad_id || catalogs.data?.facultades.some(f => f.id === c.facultad_id && f.activa))
               const retained = user?.carreras?.some(existing => existing.id === c.id)
               return <label key={c.id} className={`admin-career-option${careerIds.includes(c.id) ? ' selected' : ''}${available ? '' : ' unavailable'}`}>
@@ -73,11 +75,11 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
                 <div><strong>{c.nombre}</strong><span>{c.facultad ?? 'Sin facultad registrada'}</span><small>{c.modalidades.map(m => m.nombre).join(' · ') || 'Sin modalidades registradas'}</small>{!available && <small className="admin-unavailable-note">Carrera o facultad inactiva{retained ? ' · asociación existente' : ''}</small>}</div>{careerIds.includes(c.id) && <Check size={18} aria-hidden="true" />}
               </label>
             })}</div>
-            {!catalogs.data.carreras.some(c => `${c.nombre} ${c.facultad ?? ''}`.toLocaleLowerCase().includes(careerSearch.toLocaleLowerCase())) && <Empty>No hay carreras para mostrar.</Empty>}
+            {!careerFaculty?<p className="field-hint">Selecciona una facultad para habilitar sus carreras. Las asignaciones ya seleccionadas se conservan al cambiar de facultad.</p>:!catalogs.data.carreras.some(c => c.facultad_id===Number(careerFaculty) && `${c.nombre} ${c.facultad ?? ''}`.toLocaleLowerCase().includes(careerSearch.toLocaleLowerCase())) && <Empty>No hay carreras para mostrar en esta facultad.</Empty>}
             <div className="admin-assignment-heading"><small>{careerIds.length} carrera{careerIds.length === 1 ? '' : 's'} seleccionada{careerIds.length === 1 ? '' : 's'}</small><a href={href('/catalogos')} className="btn btn-ghost"><GraduationCap size={15} /> Gestionar catálogos</a></div>
           </>}
         </div>}
-        {!user && <div className="admin-form-note"><Info size={19} aria-hidden="true" /><div><strong>Acceso inicial del usuario</strong><p>Ingresará con su correo y su número de identificación como contraseña. Deberá cambiarla en el primer ingreso.</p>{roles.find(r => String(r.id) === form.rol_id)?.nombre === 'coordinador' && <p>Las carreras seleccionadas se guardarán junto con la nueva cuenta.</p>}</div></div>}
+        {!user && <div className="admin-form-note"><Info size={19} aria-hidden="true" /><div><strong>Acceso inicial del usuario</strong><p>Recibirá un enlace temporal de un solo uso para establecer su contraseña. Si el envío falla, revisa la configuración de correo y reenvía la invitación.</p>{roles.find(r => String(r.id) === form.rol_id)?.nombre === 'coordinador' && <p>Las carreras seleccionadas se guardarán junto con la nueva cuenta.</p>}</div></div>}
         <div className="form-actions"><button type="button" className="btn btn-outline" disabled={action.busy} onClick={onCancel}>Cancelar</button><button className="btn btn-primary" disabled={action.busy || ((isCoordinator || isSecretary) && (catalogs.loading || !!catalogs.error || !catalogs.data || (!user && !careerIds.length)))}>{action.busy ? 'Guardando…' : user ? 'Guardar cambios' : 'Crear usuario'}</button></div>
       </form>
     </Panel>
@@ -93,6 +95,8 @@ export function AdminUsuarios({ me }: { me: ApiUser }) {
   const action = useAction()
   const [mode, setMode] = useState<{ type: 'new' } | { type: 'edit'; user: Usuario } | null>(null)
   const [removing, setRemoving] = useState<Usuario | null>(null)
+  const [resending, setResending] = useState<Usuario | null>(null)
+  const [warning, setWarning] = useState('')
 
   async function removeUser() {
     if (!removing) return
@@ -105,16 +109,31 @@ export function AdminUsuarios({ me }: { me: ApiUser }) {
     if (ok) list.reload()
   }
 
-  function done(message?: string) {
+  function done(message?: string, invitationFailed = false) {
     setMode(null)
-    action.setMessage(message ?? 'Usuario guardado correctamente.')
+    setWarning(invitationFailed ? message ?? 'Usuario registrado, pero no se pudo enviar la invitación.' : '')
+    action.setMessage(invitationFailed ? '' : message ?? 'Usuario guardado correctamente.')
     list.reload()
+  }
+
+  async function resendInvitation() {
+    if (!resending) return
+    setWarning('')
+    const result = await action.run(() => api<{message: string; credentials_email_sent: boolean}>(`/admin/users/${resending.id}/credentials`, {method: 'POST'}))
+    if (result) {
+      setResending(null)
+      if (result.credentials_email_sent) action.setMessage(result.message)
+      else setWarning(result.message)
+      list.reload()
+    }
   }
 
   return (
     <>
       <PageHeader icon={Users} kicker="ADMINISTRACIÓN" title="Usuarios" subtitle="Crea cuentas, asigna roles y controla el acceso. No existe autorregistro." actions={!mode && <button className="btn btn-primary" onClick={() => setMode({ type: 'new' })}><Plus size={15} /> Nuevo usuario</button>} />
       <Alert error={roles.error ?? action.error} message={action.message} />
+      {warning && <div className="confirm-banner" role="status" aria-live="polite"><CircleAlert className="feedback-icon" size={20} aria-hidden="true" /><p>{warning}</p></div>}
+      {resending && <div className="confirm-banner" role="alert"><p>¿Reenviar la invitación a <strong>{resending.email}</strong>? Se invalidarán los enlaces y sesiones anteriores de esta cuenta. El usuario establecerá su contraseña mediante el nuevo enlace.</p><button className="btn btn-outline" disabled={action.busy} onClick={() => setResending(null)}>Cancelar</button><button className="btn btn-primary" disabled={action.busy} onClick={resendInvitation}>Confirmar reenvío</button></div>}
       {removing && <div className="confirm-banner" role="alert"><p>¿Eliminar definitivamente la cuenta de <strong>{removing.nombres_completos}</strong>? Si tiene historial académico, deberás desactivarla.</p><button className="btn btn-outline" disabled={action.busy} onClick={() => setRemoving(null)}>Cancelar</button><button className="btn btn-primary" disabled={action.busy} onClick={removeUser}>Confirmar eliminación</button></div>}
       {mode?.type === 'new' && roles.data && <UsuarioForm roles={roles.data} onDone={done} onCancel={() => setMode(null)} />}
       {mode?.type === 'edit' && roles.data && <UsuarioForm key={mode.user.id} roles={roles.data} user={mode.user} onDone={done} onCancel={() => setMode(null)} />}
@@ -137,9 +156,10 @@ export function AdminUsuarios({ me }: { me: ApiUser }) {
                   <td>{u.cedula}</td>
                   <td>{u.roles?.map((r) => roleLabels[r as keyof typeof roleLabels] ?? r).join(', ') || '—'}{isCoord && u.carreras?.length ? <small className="cell-sub">{u.carreras.map((c) => c.nombre).join(', ')}</small> : null}</td>
                   <td>{formatDate(u.created_at)}{u.creador && <small className="cell-sub">por {u.creador.nombres_completos}</small>}</td>
-                  <td><span className={`badge ${u.cuenta_activa ? 'badge-ok' : 'badge-off'}`}>{u.cuenta_activa ? 'Activa' : 'Inactiva'}</span></td>
+                  <td><span className={`badge ${u.cuenta_activa ? 'badge-ok' : 'badge-off'}`}>{u.cuenta_activa ? 'Activa' : 'Inactiva'}</span>{(u.must_change_password || u.password_temporal) && <small className="cell-sub">Pendiente de establecer contraseña</small>}</td>
                   <td className="row-actions">
                     <button className="btn btn-ghost" onClick={() => setMode({ type: 'edit', user: u })} aria-label="Editar"><Pencil size={14} /></button>
+                    {u.id !== me.id && u.cuenta_activa && u.creador?.id === me.id && (u.must_change_password || u.password_temporal) && <button className="btn btn-ghost" disabled={action.busy} onClick={() => {setResending(u); setRemoving(null); action.setError(null); action.setMessage('')}}>Reenviar invitación</button>}
                     {u.id !== me.id && <button className="btn btn-ghost" disabled={action.busy} onClick={() => toggleStatus(u)}>{u.cuenta_activa ? 'Desactivar' : 'Activar'}</button>}
                     {u.id !== me.id && u.puede_eliminar === true && <button className="btn btn-ghost" disabled={action.busy} onClick={() => { setRemoving(u); action.setError(null) }}>Eliminar</button>}
                   </td>

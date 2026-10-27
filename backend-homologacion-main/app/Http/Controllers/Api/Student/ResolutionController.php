@@ -21,7 +21,8 @@ class ResolutionController extends Controller
             $workflow = app(DecanatoWorkflowService::class);
             $path = $workflow->signedPath($workflow->latest($e, 'informe'));
         } else {
-            $path = $record->resultado?->ruta_informe_tecnico;
+            $generated = $record->documentosGenerados()->where('tipo', 'informe')->orderByDesc('version')->first();
+            $path = $generated ? app(DecanatoWorkflowService::class)->signedPath($generated) : $record->resultado?->ruta_informe_tecnico;
         }
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 

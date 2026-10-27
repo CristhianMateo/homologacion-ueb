@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api\Admin;
 
 use App\Models\Carrera;
+use App\Models\TramiteProceso;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -30,10 +31,11 @@ class SaveCatalogRequest extends FormRequest
             ->where('activa', true)->orWhereIn('id', $existingCareer?->modalidades()->pluck('modalidades.id')->all() ?? []));
         $rules = [
             'nombre' => ['required', 'string', 'max:150'], 'activa' => ['required', 'boolean'],
+            'numero_ciclos' => [$career, 'sometimes', 'integer', 'between:1,10'],
             'facultad_id' => [$career, Rule::requiredIf($catalog === 'carreras'), 'integer', $facultyExists],
             'modalidad_ids' => [$career, Rule::requiredIf($catalog === 'carreras'), 'array', 'min:1'],
             'modalidad_ids.*' => [$career, 'integer', 'distinct', $modalityExists],
-            'tramite_proceso_id' => [$requirement, Rule::requiredIf($catalog === 'requisitos'), 'integer', 'exists:tramite_proceso,id'],
+            'tramite_proceso_id' => [$requirement, Rule::requiredIf($catalog === 'requisitos'), 'integer', Rule::exists('tramite_proceso', 'id')->whereIn('id', TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->pluck('id')->all())],
             'carrera_ids' => [$requirement, Rule::prohibitedIf($this->route('entry') !== null), 'sometimes', 'array', 'min:1'],
             'carrera_ids.*' => [$requirement, 'integer', 'distinct', 'exists:carreras,id'],
             'ejemplo' => ['prohibited'], 'archivo' => ['prohibited'],

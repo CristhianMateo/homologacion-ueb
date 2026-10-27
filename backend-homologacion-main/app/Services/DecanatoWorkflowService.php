@@ -52,7 +52,12 @@ class DecanatoWorkflowService
             $path = $s->resultado?->ruta_informe_tecnico;
             abort_unless($path && Storage::disk('local')->exists($path), 409, 'Genere primero el informe técnico.');
             $e = DecanatoExpediente::create(['solicitud_id' => $s->id, 'facultad_id' => $s->carrera->facultad_id, 'secretaria_id' => $s->secretaria_id]);
-            $e->documentos()->create(['tipo' => 'informe', 'version' => 1, 'autor_id' => $coordinator->id, 'ruta_pdf' => $path, 'sha256' => hash('sha256', Storage::disk('local')->get($path))]);
+            $prepared = $s->documentosGenerados()->where('tipo', 'informe')->orderByDesc('version')->first();
+            if ($prepared) {
+                $prepared->update(['expediente_id' => $e->id]);
+            } else {
+                $e->documentos()->create(['tipo' => 'informe', 'version' => 1, 'autor_id' => $coordinator->id, 'ruta_pdf' => $path, 'sha256' => hash('sha256', Storage::disk('local')->get($path))]);
+            }
             $this->event($e, $coordinator, 'informe_pendiente_firma', 'Informe técnico preparado. Pendiente de firma electrónica verificable del Coordinador.');
 
             return $e;
@@ -73,11 +78,13 @@ class DecanatoWorkflowService
     }
 
     /** Entrada interna para el adaptador de firma; no acepta indicadores de firma del navegador. */
-    public function acceptSignedPdf(User $signer, int $documentId, string $signedPath): ExpedienteDocumento
+    public function acceptSignedPdf(User $signer, int $documentId, string $signedPath, ?SignedPdfVerifier $verifier = null): ExpedienteDocumento
     {
         abort_unless($signer->cuenta_activa, 403, 'La cuenta firmante debe estar activa.');
 
-        return DB::transaction(function () use ($signer, $documentId, $signedPath) {
+        return DB::transaction(function () use ($signer, $documentId, $signedPath, $verifier) {
+            $signer = User::lockForUpdate()->findOrFail($signer->id);
+            abort_unless($signer->cuenta_activa, 403, 'La cuenta firmante debe estar activa.');
             $initial = ExpedienteDocumento::findOrFail($documentId);
             $e = $this->owned($signer, $initial->expediente->solicitud_id, true);
             $doc = $this->latest($e, $initial->tipo);
@@ -89,7 +96,7 @@ class DecanatoWorkflowService
             abort_unless(str_starts_with($signedPath, 'firmas-entrada/') && ! str_contains($signedPath, '..') && Storage::disk('local')->exists($signedPath), 422, 'Archivo de firma no disponible.');
             $bytes = Storage::disk('local')->get($signedPath);
             abort_unless(str_starts_with($bytes, '%PDF-'), 422, 'El documento firmado debe ser un PDF.');
-            $evidence = $this->verifier->verify(Storage::disk('local')->path($signedPath), Storage::disk('local')->path($doc->ruta_pdf), $signer);
+            $evidence = ($verifier ?? $this->verifier)->verify(Storage::disk('local')->path($signedPath), Storage::disk('local')->path($doc->ruta_pdf), $signer);
             abort_unless(filled($evidence['certificate_fingerprint'] ?? null) && filled($evidence['signed_at'] ?? null) && filled($evidence['provider'] ?? null) && hash_equals(hash('sha256', $bytes), $evidence['verified_hash'] ?? ''), 422, 'La verificación no acredita el documento y firmante esperados.');
             $stored = 'expedientes-firmados/'.$doc->id.'-'.Str::uuid().'.pdf';
             abort_unless(Storage::disk('local')->put($stored, $bytes), 500, 'No se pudo conservar el documento firmado.');
@@ -110,6 +117,7 @@ class DecanatoWorkflowService
             $e = $this->owned($actor, $id, true);
             abort_unless($actor->hasRole('coordinador') && $e->estado === 'informe_pendiente_firma', 409);
             $doc = $this->latest($e, 'informe');
+            abort_if($doc->version < $e->informe_version_minima, 409, 'El informe fue devuelto. Genere y firme una nueva versión.');
             $this->signedPath($doc);
             abort_unless($doc->firmante_id === $actor->id, 409, 'El informe debe estar firmado por el Coordinador responsable.');
             $secretary = User::lockForUpdate()->findOrFail($e->secretaria_id);
@@ -153,9 +161,10 @@ class DecanatoWorkflowService
             abort_unless($actor->hasRole('secretaria') && in_array($e->estado, ['informe_recibido', 'resolucion_borrador', 'resolucion_devuelta'], true), 409, 'La resolución no está disponible para edición.');
             abort_unless($e->consejo_resultado && $e->consejo_referencia, 409, 'Registre primero la decisión oficial del Consejo.');
             $version = (int) $e->documentos()->where('tipo', 'resolucion')->max('version') + 1;
-            $doc = $e->documentos()->create(['tipo' => 'resolucion', 'version' => $version, 'autor_id' => $actor->id, 'contenido' => [...$data, 'resultado_oficial' => $e->consejo_resultado, 'consejo_fecha' => $e->consejo_fecha->toDateString(), 'consejo_referencia' => $e->consejo_referencia, 'plantilla_provisional' => true]]);
+            $template = isset($data['plantilla_id']) ? app(AcademicDocumentService::class)->templates($e->solicitud, 'resolucion')->findOrFail($data['plantilla_id']) : null;
+            $doc = $e->documentos()->create(['plantilla_id' => $template?->id, 'tipo' => 'resolucion', 'version' => $version, 'autor_id' => $actor->id, 'contenido' => [...$data, 'resultado_oficial' => $e->consejo_resultado, 'consejo_fecha' => $e->consejo_fecha->toDateString(), 'consejo_referencia' => $e->consejo_referencia, 'plantilla_provisional' => $template === null, 'plantilla_version' => $template?->version]]);
             $path = 'resoluciones-borradores/'.$doc->id.'-'.Str::uuid().'.pdf';
-            abort_unless(Storage::disk('local')->put($path, app(AcademicReportPdf::class)->renderResolution($e, $doc->contenido)), 500, 'No se pudo generar la vista previa.');
+            abort_unless(Storage::disk('local')->put($path, $template ? app(InstitutionalTemplateService::class)->render($template, app(InstitutionalTemplateService::class)->data($e->solicitud, $data), app(InstitutionalTemplateService::class)->rows($e->solicitud)) : app(AcademicReportPdf::class)->renderResolution($e, $doc->contenido)), 500, 'No se pudo generar la vista previa.');
             $doc->update(['ruta_pdf' => $path, 'sha256' => hash('sha256', Storage::disk('local')->get($path))]);
             $this->event($e, $actor, 'resolucion_borrador', 'Borrador de resolución guardado. Versión '.$version.'. Plantilla provisional.');
 
@@ -206,7 +215,27 @@ class DecanatoWorkflowService
             $result = match ($e->consejo_resultado) {
                 'aprobado' => 'aprobación', 'rechazado' => 'rechazo', default => 'devolución para revisión'
             };
-            $e->solicitud->estudiante->notify(new SolicitudActivityNotification($id, 'resultado_oficial', 'El Consejo Directivo registró '.$result.' de tu trámite. Referencia '.$e->consejo_referencia.'. Los documentos oficiales están disponibles.'));
+            $e->solicitud->estudiante->notify(new SolicitudActivityNotification($id, 'resultado_oficial', ($e->consejo_resultado === 'aprobado' ? 'Su proceso de homologación ha sido aprobado por el Consejo Directivo.' : 'El Consejo Directivo registró '.$result.' de tu trámite.').' Referencia '.$e->consejo_referencia.'. Los documentos oficiales están disponibles.', null, true));
+        });
+    }
+
+    public function returnReport(User $actor, int $id, string $reason): void
+    {
+        DB::transaction(function () use ($actor, $id, $reason): void {
+            $e = $this->owned($actor, $id, true);
+            abort_unless($actor->hasRole('secretaria') && in_array($e->estado, ['informe_enviado', 'informe_recibido'], true), 409);
+            abort_if($e->consejo_resultado || $e->documentos()->where('tipo', 'resolucion')->exists(), 409, 'La decisión oficial requiere un procedimiento de rectificación independiente.');
+            $e->update(['informe_version_minima' => $this->latest($e, 'informe')->version + 1, 'informe_enviado_at' => null, 'informe_recibido_at' => null]);
+            $this->event($e, $actor, 'informe_pendiente_firma', 'Secretaría devuelve el informe para crear y firmar una nueva versión: '.$reason);
+        });
+    }
+
+    public function rectifyResolution(User $actor, int $id, string $reason): void
+    {
+        DB::transaction(function () use ($actor, $id, $reason): void {
+            $e = $this->owned($actor, $id, true);
+            abort_unless($actor->hasRole('secretaria') && $e->estado === 'resolucion_firmada' && ! $e->remision_final_at, 409, 'Los documentos ya remitidos requieren un procedimiento institucional de rectificación.');
+            $this->event($e, $actor, 'resolucion_devuelta', 'Se solicita una nueva versión de la resolución. La versión firmada anterior se conserva íntegra. Motivo: '.$reason);
         });
     }
 
@@ -230,6 +259,18 @@ class DecanatoWorkflowService
             $parentState = 'decanato_'.$state;
         }
         DB::table('movimientos_expediente')->insert(['solicitud_id' => $e->solicitud_id, 'usuario_id' => $actor->id, 'tipo' => 'decanato', 'observacion' => $message, 'created_at' => now(), 'updated_at' => now()]);
+        $recipients = match ($state) {
+            'informe_enviado', 'resolucion_devuelta', 'resolucion_firmada' => [$e->secretaria_id],
+            'informe_recibido', 'informe_pendiente_firma' => [$e->solicitud->coordinador_id],
+            'resolucion_enviada' => [$e->decano_id],
+            default => $parentState === 'cerrado' ? [$e->solicitud->coordinador_id] : [],
+        };
+        foreach (array_unique(array_filter($recipients)) as $recipientId) {
+            if ($recipientId === $actor->id) {
+                continue;
+            }
+            User::findOrFail($recipientId)->notify(new SolicitudActivityNotification($e->solicitud_id, $state ?? 'remision_final', $message, 'decanato/'.$e->solicitud_id, true));
+        }
         if ($parentState) {
             $s = $e->solicitud;
             $previous = $s->ultimoHistorialEstado()->with('estadoSolicitud')->first()?->estadoSolicitud?->nombre;

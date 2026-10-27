@@ -4,6 +4,8 @@ Esta documentación describe el sistema actual, no un historial de modificacione
 
 | Guía | Qué explica |
 | --- | --- |
+| [Relevo actualizado de validación de octubre](relevo-validacion-octubre-2026-10-26.md) | Estado conjunto más reciente, flujo, integración FirmaEC, ocho migraciones, pendientes y continuación por el compañero |
+| [Correcciones de la última revisión](correcciones-revision-2026-10-26.md) | Los 14 puntos acordados, archivos modificados y cómo probar cada corrección |
 | [Implementación y relevo de la revisión de octubre](implementacion-y-relevo-2026-10-25.md) | Acuerdos nuevos, primer paquete implementado, contratos y reparto de pendientes entre ambos desarrolladores; trabajo en curso |
 | [Guía de roles y pruebas](guia-roles-y-pruebas.md) | Responsabilidades, recorrido por pantallas, ejemplos y resultados esperados para validar en equipo |
 | [Arquitectura](arquitectura-backend.md) | Responsabilidades, archivos principales, seguridad y recorrido de una petición |

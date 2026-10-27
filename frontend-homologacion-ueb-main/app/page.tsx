@@ -1,7 +1,10 @@
 'use client'
 
+import { InstitutionalTemplates } from '@/views/admin/institutional-templates'
+import { SignatureConfiguration } from '@/views/admin/signature-configuration'
 import { DecanatoInbox, DecanatoDetail } from '@/views/decanato'
 import { AdminStudentImport } from '@/views/admin/importar-estudiantes'
+import { SecretaryModule } from '@/views/secretary/module'
 import { SecretaryStudents, SecretaryRequests, SecretaryDetail } from '@/views/secretary/workflow'
 
 import dynamic from 'next/dynamic'
@@ -103,12 +106,14 @@ function RoleRoutes({ user, role, segments }: { user: ApiUser; role: UserRole; s
   const [section, param] = segments
   const id = param ? Number(param) : NaN
 
-  if (['coordinador','secretaria','decano'].includes(role) && section === 'decanato') return Number.isFinite(id)?<DecanatoDetail id={id} role={role}/>:<DecanatoInbox role={role}/>
+  if (['coordinador','decano'].includes(role) && section === 'decanato') return Number.isFinite(id)?<DecanatoDetail id={id} role={role}/>:<DecanatoInbox role={role}/>
   if(role === 'decano' && !section)return <DecanatoInbox role={role}/>
 
   if (role === 'secretaria') {
-    if (section === 'estudiantes') return <SecretaryStudents />
-    if (!section || section === 'solicitudes') return Number.isFinite(id) ? <SecretaryDetail id={id} /> : <SecretaryRequests />
+    if (!section || section === 'homologacion') return <SecretaryModule />
+    if (section === 'estudiantes') return <SecretaryModule section={section}><SecretaryStudents /></SecretaryModule>
+    if (section === 'solicitudes') return <SecretaryModule section={section}>{Number.isFinite(id) ? <SecretaryDetail id={id} /> : <SecretaryRequests />}</SecretaryModule>
+    if (section === 'decanato') return <SecretaryModule section={section}>{Number.isFinite(id) ? <DecanatoDetail id={id} role={role}/> : <DecanatoInbox role={role}/>}</SecretaryModule>
   }
 
   if (!section) return <DashboardView user={user} role={role} />
@@ -129,7 +134,10 @@ function RoleRoutes({ user, role, segments }: { user: ApiUser; role: UserRole; s
     if (section === 'mallas') return Number.isFinite(id) ? <MallaDetalle id={id} /> : <MallasList />
   }
 
+  if (section === 'notificaciones') return <StudentNotificaciones base="/notifications" />
   if (role === 'administrador') {
+    if (section === 'firma-electronica') return <SignatureConfiguration />
+    if (section === 'plantillas') return <InstitutionalTemplates />
     if (section === 'importar-estudiantes') return <AdminStudentImport />
     if (section === 'requisitos') return <AdminRequirements />
     if (section === 'catalogos') return <AdminCatalogos />
@@ -200,7 +208,7 @@ export default function Page() {
 
   function handleLogin(loggedUser: ApiUser) {
     setNotice('')
-    if (!loggedUser.roles.includes('estudiante') || !/^#\/solicitudes\/\d+$/.test(window.location.hash)) {
+    if (!/^#\/solicitudes\/\d+$/.test(window.location.hash) && !(loggedUser.roles.some(role=>['coordinador','decano'].includes(role)) && /^#\/decanato\/\d+$/.test(window.location.hash))) {
       window.location.hash = ''
     }
     setUser(loggedUser)

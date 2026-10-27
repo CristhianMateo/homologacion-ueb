@@ -1,10 +1,12 @@
 <?php
 
+use App\Services\SignatureTrustService;
 use Database\Seeders\DevelopmentAuthSeeder;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Validator;
 use Mailtrap\EmailHeader\CategoryHeader;
 use Mailtrap\Exception\HttpException;
@@ -13,6 +15,33 @@ use Symfony\Component\Console\Command\Command;
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+Artisan::command('signatures:refresh-securitydata', function (): int {
+    if (! config('signatures.enabled')) {
+        $this->info('La firma electrónica está deshabilitada.');
+
+        return Command::SUCCESS;
+    }
+    $trust = app(SignatureTrustService::class);
+    $manifest = $trust->manifest();
+    if (config('signatures.trust_roots') || config('signatures.crls') || ($manifest && ($manifest['provider'] ?? '') !== 'Security Data CA-2')) {
+        $this->info('La confianza está gestionada mediante archivos administrativos. Se conserva su configuración.');
+
+        return Command::SUCCESS;
+    }
+    try {
+        $data = $trust->refresh();
+        $this->info('Security Data actualizado. Información válida hasta '.$data['valid_until']);
+
+        return Command::SUCCESS;
+    } catch (Throwable) {
+        $this->error('No se pudieron actualizar las revocaciones de Security Data. Se conserva la configuración anterior; no se aceptan listas vencidas.');
+
+        return Command::FAILURE;
+    }
+})->purpose('Actualizar las listas públicas de revocación de Security Data');
+
+Schedule::command('signatures:refresh-securitydata')->hourly()->withoutOverlapping();
 
 Artisan::command('auth:reset-demo', function (): int {
     if (! app()->environment(['local', 'testing'])) {

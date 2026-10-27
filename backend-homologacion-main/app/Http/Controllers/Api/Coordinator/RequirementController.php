@@ -27,9 +27,9 @@ class RequirementController extends Controller
 
         return response()->json(['success' => true, 'data' => [
             'carreras' => Carrera::query()->whereIn('id', $careerIds)->orderBy('nombre')->get(['id', 'nombre', 'activa']),
-            'tramites' => TramiteProceso::query()->with(['tipoTramite', 'tipoProceso'])->orderBy('id')->get()
+            'tramites' => TramiteProceso::query()->with(['tipoTramite', 'tipoProceso'])->whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->orderBy('id')->get()
                 ->map(fn (TramiteProceso $process): array => ['id' => $process->id, 'tipo_tramite' => $process->tipoTramite->nombre, 'tipo_proceso' => $process->tipoProceso->nombre]),
-            'requisitos' => CatalogEntryResource::collection(DocumentoRequeridoProceso::query()->whereIn('carrera_id', $careerIds)->where(fn ($q) => $q->where('origen_configuracion', 'coordinador')->orWhereHas('tramiteProceso.tipoTramite', fn ($t) => $t->where('nombre', 'homologacion')))->orderBy('nombre_documento')->get()),
+            'requisitos' => CatalogEntryResource::collection(DocumentoRequeridoProceso::query()->whereIn('carrera_id', $careerIds)->whereHas('tramiteProceso.tipoTramite', fn ($t) => $t->where('nombre', 'homologacion'))->orderBy('nombre_documento')->get()),
             'generales' => CatalogEntryResource::collection(DocumentoRequeridoProceso::query()->whereNull('carrera_id')->where('activo', true)->whereHas('tramiteProceso.tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->orderBy('nombre_documento')->get()),
         ]]);
     }

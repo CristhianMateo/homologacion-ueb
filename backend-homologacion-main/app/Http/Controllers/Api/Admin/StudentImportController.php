@@ -4,19 +4,37 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Admin\ImportStudentsRequest;
+use App\Http\Requests\Api\Admin\StoreStudentRegisterRequest;
 use App\Models\StudentImport;
 use App\Models\StudentRegister;
+use App\Models\User;
 use App\Services\StudentImportService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class StudentImportController extends Controller
 {
+    public function store(StoreStudentRegisterRequest $request, StudentImportService $service): JsonResponse
+    {
+        try {
+            $record = $service->registerManually($request->validated(), $request->user());
+        } catch (QueryException $exception) {
+            abort_if(in_array((string) $exception->getCode(), ['23505', '23000'], true), 409, 'La identificación o el correo se registró durante la operación. Actualiza el padrón; no se guardaron duplicados.');
+            throw $exception;
+        }
+
+        return response()->json(['data' => $record->load('carrera:id,nombre,numero_ciclos'), 'message' => 'Estudiante añadido al padrón. Ya puedes seleccionarlo para iniciar su trámite.'], 201);
+    }
+
     public function template(): Response
     {
-        return response("\xEF\xBB\xBF".implode(',', StudentImportService::HEADERS)."\r\npasaporte,AB12345,Nombres,Apellidos,estudiante@example.test,,NOMBRE EXACTO DE LA CARRERA\r\n", 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="plantilla-estudiantes.csv"', 'Cache-Control' => 'private, no-store']);
+        return response("\xEF\xBB\xBF".implode(',', StudentImportService::HEADERS_WITH_CYCLE)."\r\npasaporte,AB12345,Nombres,Apellidos,estudiante@example.test,,NOMBRE EXACTO DE LA CARRERA,\r\n", 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="plantilla-estudiantes.csv"', 'Cache-Control' => 'private, no-store']);
     }
 
     public function preview(ImportStudentsRequest $r, StudentImportService $s): JsonResponse
@@ -37,14 +55,97 @@ class StudentImportController extends Controller
 
     public function index(Request $r): JsonResponse
     {
-        $data = $r->validate(['search' => ['nullable', 'string', 'max:120'], 'page' => ['nullable', 'integer', 'min:1']]);
-        $q = StudentRegister::query()->when($data['search'] ?? null, fn ($q, $v) => $q->where(fn ($q) => $q->whereLike('nombres', '%'.$v.'%')->orWhereLike('apellidos', '%'.$v.'%')->orWhereLike('cedula', '%'.$v.'%')->orWhereLike('email', '%'.$v.'%')));
+        $data = $r->validate(['facultad_id' => ['nullable', 'integer', 'exists:facultades,id'], 'search' => ['nullable', 'string', 'max:120'], 'carrera_id' => ['nullable', 'integer', 'min:1'], 'page' => ['nullable', 'integer', 'min:1'], 'per_page' => ['nullable', 'integer', Rule::in([20, 50, 100])], 'ciclo' => ['nullable', 'integer', 'between:1,10'], 'sin_ciclo' => ['nullable', 'boolean'], 'registro' => ['nullable', 'integer']]);
+        $q = $this->registerQuery($r, $data);
+        $q->when($data['ciclo'] ?? null, fn ($q, $cycle) => $q->where('ciclo_academico', $cycle));
+        if ($r->boolean('sin_ciclo')) {
+            $q->whereNull('ciclo_academico');
+        }
+        $q->when($data['registro'] ?? null, fn ($q, $id) => $q->whereKey($id));
+        $q->with('carrera:id,nombre,numero_ciclos');
+        $q->with(['account:id', 'account.solicitudesComoEstudiante' => fn ($query) => $query
+            ->when(! $r->user()->hasRole('administrador'), fn ($query) => $query->where('coordinador_id', $r->user()->id))
+            ->whereHas('tramiteProceso.tipoTramite', fn ($type) => $type->where('nombre', 'reconocimiento'))
+            ->whereHas('ultimoHistorialEstado.estadoSolicitud', fn ($state) => $state->whereNotIn('nombre', ['terminado', 'listo', 'cerrado', 'rechazado']))
+            ->latest('id')->select(['id', 'estudiante_id', 'carrera_id'])]);
+
+        return response()->json($q->orderBy('apellidos')->orderBy('nombres')->orderBy('id')->paginate($data['per_page'] ?? 20)->through(function (StudentRegister $record): array {
+            $active = $record->account?->solicitudesComoEstudiante->first(fn ($request) => $request->carrera_id === $record->carrera_id);
+
+            return [...$record->makeHidden('account')->toArray(), 'reconocimiento_activo_id' => $active?->id];
+        }));
+    }
+
+    private function registerQuery(Request $request, array $filters): Builder
+    {
+        abort_unless($request->user()->hasRole(['administrador', 'coordinador']), 403);
+        $query = StudentRegister::query()->when($filters['search'] ?? null, fn ($q, $search) => $q->where(fn ($q) => $q->whereLike('nombres', '%'.$search.'%')->orWhereLike('apellidos', '%'.$search.'%')->orWhereLike('cedula', '%'.$search.'%')->orWhereLike('email', '%'.$search.'%')));
+        if (! $request->user()->hasRole('administrador')) {
+            $query->whereIn('carrera_id', $request->user()->carrerasCoordinadas()->pluck('carreras.id'));
+        }
+
+        return $query->when($filters['facultad_id'] ?? null, fn ($q, $faculty) => $q->whereHas('carrera', fn ($c) => $c->where('facultad_id', $faculty)))->when($filters['carrera_id'] ?? null, fn ($q, $career) => $q->where('carrera_id', $career));
+    }
+
+    public function cycleSummary(Request $request): JsonResponse
+    {
+        $filters = $request->validate(['facultad_id' => ['nullable', 'integer', 'exists:facultades,id'], 'search' => ['nullable', 'string', 'max:120'], 'carrera_id' => ['nullable', 'integer', 'min:1']]);
+        $groups = $this->registerQuery($request, $filters)->select('ciclo_academico')->selectRaw('COUNT(*) AS total')->groupBy('ciclo_academico')->orderBy('ciclo_academico')->get();
+        $total = (int) $groups->sum('total');
+        $unknown = (int) ($groups->firstWhere('ciclo_academico', null)?->total ?? 0);
+
+        return response()->json(['data' => ['total' => $total, 'con_ciclo' => $total - $unknown, 'sin_ciclo' => $unknown, 'ciclos' => $groups->whereNotNull('ciclo_academico')->map(fn ($group) => ['ciclo' => (int) $group->ciclo_academico, 'total' => (int) $group->total])->values()]]);
+    }
+
+    public function assignCycles(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'registros' => ['required', 'array', 'min:1', 'max:1000'],
+            'registros.*.id' => ['required', 'integer', 'distinct', 'min:1'],
+            'registros.*.ciclo_actual' => ['present', 'nullable', 'integer', 'between:1,10'],
+            'ciclo_academico' => ['present', 'nullable', 'integer', 'between:1,10'],
+            'confirmar' => ['required', 'accepted'],
+        ]);
+        $updated = DB::transaction(function () use ($request, $data): int {
+            $expected = collect($data['registros'])->keyBy('id');
+            $records = $this->registerQuery($request, [])->whereKey($expected->keys())->with('carrera.facultad')->orderBy('id')->lockForUpdate()->get();
+            abort_unless($records->count() === $expected->count(), 404);
+            $target = $data['ciclo_academico'] === null ? null : (int) $data['ciclo_academico'];
+            foreach ($records as $record) {
+                $current = $record->ciclo_academico === null ? null : (int) $record->ciclo_academico;
+                $before = $expected[$record->id]['ciclo_actual'];
+                abort_unless($current === ($before === null ? null : (int) $before), 409, 'El ciclo de un estudiante cambió mientras revisabas la selección. Actualiza la lista y vuelve a seleccionarlo. No se guardaron cambios parciales.');
+                if (! $record->carrera->activa || ($record->carrera->facultad && ! $record->carrera->facultad->activa) || ($target !== null && $target > ($record->carrera->numero_ciclos ?? 10))) {
+                    throw ValidationException::withMessages(['ciclo_academico' => 'El ciclo debe pertenecer a todas las carreras seleccionadas y las carreras deben estar activas.']);
+                }
+            }
+            $ids = $records->filter(fn ($record) => ($record->ciclo_academico === null ? null : (int) $record->ciclo_academico) !== $target)->modelKeys();
+            if (count($ids) > 0) {
+                StudentRegister::whereKey($ids)->update(['ciclo_academico' => $target, 'updated_at' => now()]);
+            }
+
+            return count($ids);
+        });
+
+        return response()->json(['message' => 'Ciclo actualizado en '.$updated.' estudiante(s). Los trámites anteriores conservan su ciclo registrado.', 'data' => ['actualizados' => $updated]]);
+    }
+
+    public function update(Request $r, int $registro): JsonResponse
+    {
+        $q = StudentRegister::query();
         if (! $r->user()->hasRole('administrador')) {
             $q->whereIn('carrera_id', $r->user()->carrerasCoordinadas()->pluck('carreras.id'));
         }
-        $q->with('carrera:id,nombre');
+        $record = $q->findOrFail($registro);
+        $data = $r->validate(['numero_celular' => ['sometimes', 'nullable', 'string', 'regex:/\A[0-9]{10}\z/'], 'ciclo_academico' => ['sometimes', 'nullable', 'integer', 'between:1,'.($record->carrera->numero_ciclos ?? 10)]]);
+        DB::transaction(function () use ($record, $data): void {
+            StudentRegister::whereKey($record->id)->lockForUpdate()->firstOrFail()->update($data);
+            if (array_key_exists('numero_celular', $data) && $record->user_id) {
+                User::whereKey($record->user_id)->update(['numero_celular' => $data['numero_celular']]);
+            }
+        });
 
-        return response()->json($q->orderBy('apellidos')->paginate(20));
+        return response()->json(['message' => 'Datos del padrón actualizados. Los expedientes anteriores conservan su ciclo registrado.', 'data' => $record->refresh()]);
     }
 
     public function errors(Request $r, int $import): Response

@@ -10,15 +10,15 @@ import { Alert, Empty, Loading, PageHeader, Pager, Panel, useAction, useAsync } 
 
 type Notificacion = { id: string; data: { solicitud_id: number; evento: string; mensaje: string; url: string }; read_at: string | null; created_at: string }
 
-export function StudentNotificaciones() {
+export function StudentNotificaciones({base='/student/notificaciones'}:{base?:string}) {
   const [soloPendientes, setSoloPendientes] = useState(false)
   const [page, setPage] = useState(1)
-  const list = useAsync(() => api<Paginated<Notificacion> & { sin_leer: number }>('/student/notificaciones', { query: { page, sin_leer: soloPendientes ? 1 : undefined } }), [page, soloPendientes])
+  const list = useAsync(() => api<Paginated<Notificacion> & { sin_leer: number }>(base, { query: { page, sin_leer: soloPendientes ? 1 : undefined } }), [page, soloPendientes, base])
   const action = useAction()
 
   async function abrir(n: Notificacion) {
-    if (!n.read_at) await action.run(() => api(`/student/notificaciones/${n.id}/leer`, { method: 'PATCH' }))
-    navigate(`solicitudes/${n.data.solicitud_id}`)
+    if (!n.read_at) await action.run(() => api(`${base}/${n.id}/leer`, { method: 'PATCH' }))
+    navigate(n.data.url.startsWith('decanato/')?n.data.url:`solicitudes/${n.data.solicitud_id}`)
   }
 
   async function marcar(n: Notificacion) {

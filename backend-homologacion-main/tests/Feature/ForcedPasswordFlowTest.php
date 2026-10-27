@@ -136,7 +136,7 @@ class ForcedPasswordFlowTest extends TestCase
     }
 
     #[DataProvider('roles')]
-    public function test_creation_uses_valid_identification_for_each_role(string $role, string $identification, string $ownRoute): void
+    public function test_creation_never_uses_identification_as_password_for_each_role(string $role, string $identification, string $ownRoute): void
     {
         Notification::fake();
         $this->seed(RoleSeeder::class);
@@ -147,7 +147,7 @@ class ForcedPasswordFlowTest extends TestCase
             'rol_id' => Role::where('nombre', $role)->firstOrFail()->id,
             'password' => 'UnValorQueDebeIgnorarse!',
         ], $creator);
-        $this->assertTrue(Hash::check($identification, $user->password));
+        $this->assertFalse(Hash::check($identification, $user->password));
         $this->assertTrue($user->must_change_password);
         $this->assertNull($user->password_changed_at);
         $this->assertTrue($user->hasRole($role));

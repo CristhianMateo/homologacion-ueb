@@ -4,7 +4,7 @@ import { BookOpen, Building2, GraduationCap, Pencil, Plus, Search, Trash2 } from
 import { api } from '@/lib/api'
 import { Alert, Empty, Field, fieldError, Loading, PageHeader, Panel, useAction, useAsync } from '@/components/app/ui'
 import { href } from '@/lib/router'
-type Entry = { id: number; nombre: string; activa: boolean; facultad_id?: number; facultad?: string; modalidades?: Entry[]; carrera_id?: number; tramite_proceso_id?: number; descripcion?: string; obligatorio?: boolean }
+type Entry = { numero_ciclos?:number; id: number; nombre: string; activa: boolean; facultad_id?: number; facultad?: string; modalidades?: Entry[]; carrera_id?: number; tramite_proceso_id?: number; descripcion?: string; obligatorio?: boolean }
 type Kind = 'facultades' | 'carreras' | 'modalidades'
 type Catalogs = Record<Kind, Entry[]> & { tramites: {id: number; nombre: string}[] }
 const sections = [{id: 'facultades', label: 'Facultades', icon: Building2}, {id: 'carreras', label: 'Carreras', icon: GraduationCap}, {id: 'modalidades', label: 'Modalidades', icon: BookOpen}] as const
@@ -13,6 +13,7 @@ function CatalogForm({ kind, entry, data, onDone, onCancel }: {kind: Kind; entry
   const action = useAction()
   const [name, setName] = useState(entry?.nombre ?? '')
   const [active, setActive] = useState(entry?.activa ?? true)
+  const [cycles,setCycles]=useState(String(entry?.numero_ciclos??10))
   const [faculty, setFaculty] = useState(String(entry?.facultad_id ?? ''))
   const [modalities, setModalities] = useState<number[]>(entry?.modalidades?.map(m => m.id) ?? [])
   const faculties = data.facultades.filter(x => x.activa || x.id === entry?.facultad_id)
@@ -22,7 +23,7 @@ function CatalogForm({ kind, entry, data, onDone, onCancel }: {kind: Kind; entry
     e.preventDefault()
     if (kind === 'carreras' && !faculty) { action.setError(new Error('Selecciona primero la facultad a la que pertenecer? la carrera.')); return }
     if (kind === 'carreras' && !modalities.length) { action.setError(new Error('Selecciona al menos una modalidad para la carrera.')); return }
-    const body = { nombre: name.trim(), activa: entry ? active : true, ...(kind === 'carreras' ? { facultad_id: Number(faculty), modalidad_ids: modalities } : {}) }
+    const body = { nombre: name.trim(), activa: entry ? active : true, ...(kind === 'carreras' ? { numero_ciclos:Number(cycles), facultad_id: Number(faculty), modalidad_ids: modalities } : {}) }
     const result = await action.run(() => api(`/admin/catalogs/${kind}${entry ? `/${entry.id}` : ''}`, { method: entry ? 'PUT' : 'POST', body }))
     if (result) onDone()
   }
@@ -30,6 +31,7 @@ function CatalogForm({ kind, entry, data, onDone, onCancel }: {kind: Kind; entry
     <Alert error={action.error}/><form className="form-grid management-form" onSubmit={submit}>
         <p className="required-fields-note"><span className="required-mark" aria-hidden="true">*</span> Campos obligatorios.</p>
       {kind === 'carreras' && <Field label="Facultad" error={fieldError(action.error, 'facultad_id')}><select required value={faculty} onChange={e=>setFaculty(e.target.value)}><option value="">Selecciona una facultad</option>{faculties.map(x=><option key={x.id} value={x.id}>{x.nombre}{x.activa ? '' : ' (inactiva · asociación existente)'}</option>)}</select></Field>}
+      {kind==='carreras'&&<Field label="Número de ciclos" hint="Se conservarán los ciclos existentes. No puedes retirar ciclos con estudiantes o asignaturas." error={fieldError(action.error,'numero_ciclos')}><input required type="number" min={1} max={10} value={cycles} onChange={e=>setCycles(e.target.value)}/></Field>}
       <Field label="Nombre" error={fieldError(action.error, 'nombre')}><input autoFocus={kind !== 'carreras'} disabled={kind === 'carreras' && !faculty} required maxLength={150} value={name} onChange={e=>setName(e.target.value)}/></Field>
       {entry && <Field label="Disponibilidad"><select value={active ? '1':'0'} onChange={e=>setActive(e.target.value==='1')}><option value="1">Activo</option><option value="0">Inactivo</option></select></Field>}
       {kind === 'carreras' && <>

@@ -24,6 +24,8 @@ class StoreComparisonRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'modalidad_comparacion' => ['prohibited'],
+            'comparison_mode' => ['prohibited'],
             'asignatura_origen_id' => ['required_without:asignaturas_origen_ids', Rule::prohibitedIf($this->has('asignaturas_origen_ids')), 'integer', 'exists:asignaturas_creditos,id'],
             'asignaturas_origen_ids' => ['required_without:asignatura_origen_id', 'array', 'min:1', 'max:2'],
             'asignaturas_origen_ids.*' => ['required', 'integer', 'distinct', 'exists:asignaturas_creditos,id'],

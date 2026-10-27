@@ -55,6 +55,16 @@ class SmtpSendingTest extends TestCase
         $this->assertNull($email->getHeaders()->get('category'));
     }
 
+    public function test_smtp_submission_can_require_starttls(): void
+    {
+        config(['mail.mailers.smtp.scheme' => 'smtp', 'mail.mailers.smtp.port' => 587, 'mail.mailers.smtp.require_tls' => true]);
+        $transport = Mail::mailer('smtp')->getSymfonyTransport();
+
+        $this->assertInstanceOf(EsmtpTransport::class, $transport);
+        $this->assertSame('smtp://smtp.gmail.com:587', (string) $transport);
+        $this->assertTrue($transport->isTlsRequired());
+    }
+
     public function test_smtp_can_be_selected_explicitly_with_a_recipient(): void
     {
         config(['mail.default' => 'mailtrap-sdk', 'mail.test_to' => null]);

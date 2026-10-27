@@ -30,7 +30,7 @@ class ProcessSeparationTest extends CoordinatorWorkflowTestCase
         $this->postJson($url.'/compare-curricula', ['malla_origen_id' => $origin->id, 'malla_destino_id' => $destination->id])->assertCreated();
         $this->postJson($url.'/state', ['estado' => 'pendiente_entrega'])->assertStatus(409);
         $this->postJson($url.'/technical-report')->assertCreated();
-        $this->assertSame('terminado', $solicitud->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
+        $this->assertSame('informe_pendiente_firma', $solicitud->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
         $this->assertNull($solicitud->fresh()->secretaria_id);
         $this->assertSame(0, $solicitud->documentos()->count());
         $this->get($url.'/technical-report')->assertOk()->assertHeader('Content-Type', 'application/pdf');
@@ -52,7 +52,7 @@ class ProcessSeparationTest extends CoordinatorWorkflowTestCase
         return [$record, [
             'registro_id' => $record->id, 'coordinador_carrera_id' => $c['assignment']->id,
             'tramite_proceso_id' => $process->id, 'modalidad_id' => $modality->id,
-            'procedencia' => 'externa', 'universidad_origen' => 'Universidad de prueba',
+            'procedencia' => $recognition ? 'interna' : 'externa', 'carrera_origen_id' => $recognition ? $c['career']->id : null, 'universidad_origen' => 'Universidad de prueba',
             'carrera_origen' => 'Sistemas', 'tipo_institucion' => 'publica', 'periodo_cursado' => 'Primer ciclo / semestre',
         ]];
     }
@@ -73,16 +73,16 @@ class ProcessSeparationTest extends CoordinatorWorkflowTestCase
         $this->assertDatabaseHas('movimientos_expediente', ['solicitud_id' => $id, 'usuario_id' => $c['coordinator']->id, 'tipo' => 'apertura']);
     }
 
-    public function test_recognition_uses_only_coordinator_requirements_for_the_career(): void
+    public function test_recognition_ignores_even_coordinator_requirements_and_starts_analysis_directly(): void
     {
         $c = $this->scenario();
         [, $body] = $this->intake($c, true);
         $custom = DocumentoRequeridoProceso::create(['nombre_documento' => 'Justificación del reconocimiento', 'carrera_id' => $c['career']->id, 'tramite_proceso_id' => $body['tramite_proceso_id'], 'origen_configuracion' => 'coordinador', 'obligatorio' => true, 'activo' => true]);
         $id = $this->postJson('/api/v1/coordinator/student-register/solicitudes', $body)->assertCreated()->json('data.id');
         $s = Solicitud::findOrFail($id);
-        $this->assertSame('en_revision', $s->ultimoHistorialEstado->estadoSolicitud->nombre);
-        $this->assertSame($custom->id, $s->documentos()->sole()->documento_requerido_proceso_id);
-        $this->assertSame('Justificación del reconocimiento', $s->documentos()->sole()->requisito_nombre);
+        $this->assertSame('en_proceso', $s->ultimoHistorialEstado->estadoSolicitud->nombre);
+        $this->assertSame(0, $s->documentos()->count());
+        $this->assertDatabaseHas('documentos_requeridos_proceso', ['id' => $custom->id]);
     }
 
     public function test_wrong_role_and_foreign_assignment_do_not_create_partial_accounts(): void
@@ -93,12 +93,12 @@ class ProcessSeparationTest extends CoordinatorWorkflowTestCase
         $this->postJson('/api/v1/coordinator/student-register/solicitudes', $body)->assertForbidden();
         $this->assertSame($count, User::count());
         $recognition = TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'reconocimiento'))->firstOrFail();
-        $this->postJson('/api/v1/coordinator/student-register/solicitudes', [...$body, 'tramite_proceso_id' => $recognition->id, 'coordinador_carrera_id' => $c['otherAssignment']->id])->assertForbidden();
+        $this->postJson('/api/v1/coordinator/student-register/solicitudes', [...$body, 'tramite_proceso_id' => $recognition->id, 'procedencia' => 'interna', 'carrera_origen_id' => $c['career']->id, 'coordinador_carrera_id' => $c['otherAssignment']->id])->assertForbidden();
         $secretary = User::factory()->create();
         $secretary->assignRole('secretaria');
         $secretary->carrerasSecretaria()->attach($c['career']);
         $this->asUser($secretary);
-        $this->postJson('/api/v1/secretary/solicitudes', [...$body, 'tramite_proceso_id' => $recognition->id])->assertForbidden();
+        $this->postJson('/api/v1/secretary/solicitudes', [...$body, 'tramite_proceso_id' => $recognition->id, 'procedencia' => 'interna', 'carrera_origen_id' => $c['career']->id])->assertForbidden();
         $this->assertNull(StudentRegister::sole()->user_id);
         $this->getJson('/api/v1/secretary/catalog')->assertOk()->assertJsonMissing(['tipo_tramite' => 'reconocimiento']);
     }

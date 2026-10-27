@@ -1,12 +1,16 @@
 <?php
 
+use App\Http\Controllers\Api\AcademicDocumentController;
 use App\Http\Controllers\Api\Admin\CareerController;
 use App\Http\Controllers\Api\Admin\CatalogManagementController;
 use App\Http\Controllers\Api\Admin\CoordinatorCareerController;
 use App\Http\Controllers\Api\Admin\DashboardController;
+use App\Http\Controllers\Api\Admin\FirmaEcConfigurationController;
+use App\Http\Controllers\Api\Admin\InstitutionalTemplateController;
 use App\Http\Controllers\Api\Admin\ReportController;
 use App\Http\Controllers\Api\Admin\RequirementTemplateController;
 use App\Http\Controllers\Api\Admin\ResolutionController;
+use App\Http\Controllers\Api\Admin\SignatureConfigurationController;
 use App\Http\Controllers\Api\Admin\SolicitudController;
 use App\Http\Controllers\Api\Admin\StudentController;
 use App\Http\Controllers\Api\Admin\StudentImportController;
@@ -29,7 +33,10 @@ use App\Http\Controllers\Api\Coordinator\SubjectImportController;
 use App\Http\Controllers\Api\Coordinator\SyllabusTopicController as CoordinatorSyllabusTopicController;
 use App\Http\Controllers\Api\Coordinator\TechnicalReportController as CoordinatorTechnicalReportController;
 use App\Http\Controllers\Api\CredentialsController;
+use App\Http\Controllers\Api\DocumentSignatureController;
+use App\Http\Controllers\Api\FirmaEcController;
 use App\Http\Controllers\Api\PasswordController;
+use App\Http\Controllers\Api\ProcedureChangeController;
 use App\Http\Controllers\Api\Secretary\WorkflowController;
 use App\Http\Controllers\Api\Student\AcademicBackgroundController;
 use App\Http\Controllers\Api\Student\CatalogController;
@@ -38,6 +45,8 @@ use App\Http\Controllers\Api\Student\NotificationController;
 use App\Http\Controllers\Api\Student\ProfileController;
 use App\Http\Controllers\Api\Student\ResolutionController as StudentResolutionController;
 use App\Http\Controllers\Api\Student\SolicitudController as StudentSolicitudController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/v1/health', function () {
@@ -52,6 +61,7 @@ Route::get('/v1/health', function () {
 });
 
 Route::prefix('v1')->group(function (): void {
+    Route::post('/firmaec/grabar_archivos_firmados', [FirmaEcController::class, 'callback'])->middleware('throttle:30,1')->name('firmaec.callback');
     Route::post('/forgot-password', [PasswordController::class, 'forgot'])->middleware('throttle:5,1');
     Route::post('/reset-password', [PasswordController::class, 'reset'])->middleware('throttle:5,1');
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
@@ -63,12 +73,16 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/logout', [AuthController::class, 'logout'])->withoutMiddleware('password.changed');
         Route::post('/change-password', [PasswordController::class, 'change'])->withoutMiddleware('password.changed')->middleware('throttle:5,1');
         Route::get('/roles', [AuthController::class, 'roles'])->middleware('role:administrador');
+        Route::get('/admin/signature-configuration', [SignatureConfigurationController::class, 'show'])->middleware('role:administrador');
+        Route::post('/admin/signature-configuration', [SignatureConfigurationController::class, 'store'])->middleware(['role:administrador', 'throttle:5,1']);
+        Route::get('/admin/firmaec-configuration', [FirmaEcConfigurationController::class, 'show'])->middleware('role:administrador');
+        Route::post('/admin/firmaec-configuration', [FirmaEcConfigurationController::class, 'store'])->middleware(['role:administrador', 'throttle:5,1']);
 
         Route::prefix('decanato')->middleware('role:coordinador,secretaria,decano')->group(function (): void {
             Route::get('/expedientes', [App\Http\Controllers\Api\Decanato\WorkflowController::class, 'index']);
             Route::get('/solicitudes/{solicitud}', [App\Http\Controllers\Api\Decanato\WorkflowController::class, 'show'])->whereNumber('solicitud');
             Route::get('/solicitudes/{solicitud}/documentos/{documento}/pdf', [App\Http\Controllers\Api\Decanato\WorkflowController::class, 'pdf'])->whereNumber(['solicitud', 'documento']);
-            Route::post('/solicitudes/{solicitud}/{accion}', [App\Http\Controllers\Api\Decanato\WorkflowController::class, 'action'])->whereNumber('solicitud')->where('accion', 'remitir-informe|recibir-informe|consejo|borrador|remitir-decano|devolver|remitir-final|recibir-final')->middleware('throttle:20,1');
+            Route::post('/solicitudes/{solicitud}/{accion}', [App\Http\Controllers\Api\Decanato\WorkflowController::class, 'action'])->whereNumber('solicitud')->where('accion', 'remitir-informe|recibir-informe|consejo|borrador|remitir-decano|devolver|rectificar|devolver-informe|remitir-final|recibir-final')->middleware('throttle:20,1');
         });
 
         Route::prefix('student')->name('student.')->middleware('role:estudiante')->group(function (): void {
@@ -91,9 +105,25 @@ Route::prefix('v1')->group(function (): void {
             Route::patch('/antecedentes/{antecedente}', [AcademicBackgroundController::class, 'update'])->whereNumber('antecedente')->name('antecedentes.update');
         });
 
+        Route::get('/notifications', [NotificationController::class, 'index']);
+        Route::patch('/notifications/{notificacion}/leer', [NotificationController::class, 'update'])->whereUuid('notificacion');
+        Route::post('/document-signatures/{documento}/challenge', [DocumentSignatureController::class, 'challenge'])->whereNumber('documento')->middleware('role:coordinador,decano')->middleware('throttle:5,1');
+        Route::get('/document-signatures/{documento}/firmaec', [FirmaEcController::class, 'show'])->whereNumber('documento')->middleware(['role:coordinador,decano', 'throttle:60,1']);
+        Route::post('/document-signatures/{documento}/firmaec', [FirmaEcController::class, 'store'])->whereNumber('documento')->middleware(['role:coordinador,decano', 'throttle:5,1']);
+        Route::delete('/document-signatures/{documento}/firmaec/{intento}', [FirmaEcController::class, 'destroy'])->whereNumber('documento')->whereUuid('intento')->middleware(['role:coordinador,decano', 'throttle:10,1']);
+        Route::post('/document-signatures/{documento}', [DocumentSignatureController::class, 'store'])->whereNumber('documento')->middleware('role:coordinador,decano')->middleware('throttle:5,1');
         Route::prefix('admin')->name('admin.')->middleware('role:administrador')->group(function (): void {
+            Route::get('/mail-deliveries', fn (Request $request) => response()->json(['data' => DB::table('notification_delivery_logs')->orderByDesc('id')->limit(100)->get()]));
+            Route::get('/institutional-templates', [InstitutionalTemplateController::class, 'index']);
+            Route::post('/institutional-templates', [InstitutionalTemplateController::class, 'store'])->middleware('throttle:10,1');
+            Route::get('/institutional-templates/{template}/preview', [InstitutionalTemplateController::class, 'preview'])->whereNumber('template');
+            Route::get('/institutional-templates/{template}/download', [InstitutionalTemplateController::class, 'download'])->whereNumber('template');
+            Route::post('/institutional-templates/{template}/approve', [InstitutionalTemplateController::class, 'approve'])->whereNumber('template');
+
             Route::get('/student-register/template', [StudentImportController::class, 'template']);
+            Route::post('/student-register', [StudentImportController::class, 'store'])->middleware('throttle:20,1');
             Route::get('/student-register', [StudentImportController::class, 'index']);
+            Route::patch('/student-register/{registro}', [StudentImportController::class, 'update'])->whereNumber('registro');
             Route::post('/student-imports/preview', [StudentImportController::class, 'preview'])->middleware('throttle:10,1');
             Route::post('/student-imports/{import}/confirm', [StudentImportController::class, 'confirm'])->whereNumber('import')->middleware('throttle:10,1');
             Route::get('/student-imports/{import}/errors', [StudentImportController::class, 'errors'])->whereNumber('import');
@@ -134,6 +164,7 @@ Route::prefix('v1')->group(function (): void {
         });
 
         Route::prefix('secretary')->middleware('role:secretaria')->group(function (): void {
+            Route::patch('/solicitudes/{solicitud}/procedure', [ProcedureChangeController::class, 'update'])->whereNumber('solicitud');
             $controller = WorkflowController::class;
             Route::get('/catalog', [$controller, 'catalog']);
             Route::get('/students', [$controller, 'students']);
@@ -150,18 +181,29 @@ Route::prefix('v1')->group(function (): void {
         });
 
         Route::prefix('coordinator')->name('coordinator.')->middleware('role:coordinador')->group(function (): void {
+            Route::get('/solicitudes/{solicitud}/comparative-preview', [AcademicDocumentController::class, 'comparative'])->whereNumber('solicitud');
+            Route::get('/solicitudes/{solicitud}/academic-documents', [AcademicDocumentController::class, 'show'])->whereNumber('solicitud');
+            Route::post('/solicitudes/{solicitud}/academic-documents', [AcademicDocumentController::class, 'store'])->whereNumber('solicitud');
+            Route::get('/solicitudes/{solicitud}/academic-documents/{documento}/pdf', [AcademicDocumentController::class, 'pdf'])->whereNumber(['solicitud', 'documento']);
+
+            Route::get('/procedure-change/catalog', [ProcedureChangeController::class, 'catalog']);
+            Route::patch('/solicitudes/{solicitud}/procedure', [ProcedureChangeController::class, 'update'])->whereNumber('solicitud');
             Route::get('/student-register/catalog', [StudentRegisterController::class, 'catalog']);
+            Route::get('/student-register/cycle-summary', [StudentImportController::class, 'cycleSummary']);
+            Route::post('/student-register', [StudentImportController::class, 'store'])->middleware('throttle:20,1');
+            Route::patch('/student-register/cycles', [StudentImportController::class, 'assignCycles'])->middleware('throttle:10,1');
             Route::post('/student-register/solicitudes', [StudentRegisterController::class, 'store'])->middleware('throttle:20,1');
             Route::get('/student-register/template', [StudentImportController::class, 'template']);
             Route::get('/student-register', [StudentImportController::class, 'index']);
+            Route::patch('/student-register/{registro}', [StudentImportController::class, 'update'])->whereNumber('registro');
             Route::post('/student-imports/preview', [StudentImportController::class, 'preview'])->middleware('throttle:10,1');
             Route::post('/student-imports/{import}/confirm', [StudentImportController::class, 'confirm'])->whereNumber('import')->middleware('throttle:10,1');
             Route::get('/student-imports/{import}/errors', [StudentImportController::class, 'errors'])->whereNumber('import');
             Route::get('/catalogo', CoordinatorCatalogController::class)->name('catalogo');
             Route::get('/requirements', [CoordinatorRequirementController::class, 'index'])->name('requirements.index');
-            Route::post('/requirements', [CoordinatorRequirementController::class, 'store'])->name('requirements.store');
-            Route::put('/requirements/{requirement}', [CoordinatorRequirementController::class, 'update'])->whereNumber('requirement')->name('requirements.update');
-            Route::delete('/requirements/{requirement}', [CoordinatorRequirementController::class, 'destroy'])->whereNumber('requirement')->name('requirements.destroy');
+            Route::post('/requirements', [CoordinatorRequirementController::class, 'store'])->middleware('role:administrador')->name('requirements.store');
+            Route::put('/requirements/{requirement}', [CoordinatorRequirementController::class, 'update'])->whereNumber('requirement')->middleware('role:administrador')->name('requirements.update');
+            Route::delete('/requirements/{requirement}', [CoordinatorRequirementController::class, 'destroy'])->whereNumber('requirement')->middleware('role:administrador')->name('requirements.destroy');
             Route::post('/students/validate', [CoordinatorStudentController::class, 'validateIdentity'])->middleware('throttle:30,1');
             Route::post('/students/{student}/validate', [CoordinatorStudentController::class, 'validateIdentity'])->whereNumber('student')->middleware('throttle:30,1');
             Route::post('/students', [CoordinatorStudentController::class, 'store'])->middleware('throttle:20,1');

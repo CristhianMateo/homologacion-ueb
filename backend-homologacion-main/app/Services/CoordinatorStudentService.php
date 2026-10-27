@@ -67,6 +67,7 @@ class CoordinatorStudentService
                 $processId = $data['tramite_proceso_id'] ?? TramiteProceso::query()->whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'reconocimiento'))->value('id');
                 $process = TramiteProceso::with('tipoTramite')->findOrFail($processId);
                 abort_unless($process->tipoTramite->nombre === 'reconocimiento', 403, 'Homologación debe iniciarla Secretaría del Decanato desde el padrón.');
+                app(RecognitionScopeService::class)->validate($coordinator, $provenance, $origin?->id);
                 $attributes['rol_id'] = Role::where('nombre', 'estudiante')->firstOrFail()->id;
                 $student = $this->users->create($attributes, $coordinator);
             }

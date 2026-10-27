@@ -16,6 +16,7 @@ class CatalogEntryResource extends JsonResource
         $r = $this->resource;
         $data = ['id' => (int) $r->id, 'nombre' => (string) ($r instanceof DocumentoRequeridoProceso ? $r->nombre_documento : $r->nombre), 'activa' => (bool) ($r instanceof DocumentoRequeridoProceso ? $r->activo : $r->activa)];
         if ($r instanceof Carrera) {
+            $data['numero_ciclos'] = (int) ($r->numero_ciclos ?? 10);
             $data['facultad_id'] = $r->facultad_id === null ? null : (int) $r->facultad_id;
             $data['facultad'] = $r->facultad === null ? null : (string) $r->facultad->nombre;
             $data['modalidades'] = ModalidadResource::collection($r->modalidades);

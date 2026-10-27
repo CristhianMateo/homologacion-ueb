@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Api\Secretary;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Secretary\StartSolicitudRequest;
+use App\Http\Requests\Api\Secretary\StudentRegisterFilterRequest;
 use App\Http\Resources\Api\SolicitudResource;
 use App\Models\AntecedenteAcademico;
 use App\Models\Carrera;
 use App\Models\CoordinadorCarrera;
+use App\Models\Facultad;
 use App\Models\StudentRegister;
 use App\Models\TramiteProceso;
 use App\Models\User;
@@ -30,7 +32,8 @@ class WorkflowController extends Controller
         $ids = $s->careerIds($r->user());
 
         return response()->json(['data' => [
-            'carreras' => Carrera::with('modalidades')->whereIn('id', $ids)->get(),
+            'carreras' => Carrera::with(['modalidades', 'facultad'])->whereIn('id', $ids)->where('activa', true)->whereHas('facultad', fn ($f) => $f->where('activa', true))->get(),
+            'facultades' => Facultad::whereIn('id', Carrera::whereIn('id', $ids)->select('facultad_id'))->where('activa', true)->orderBy('nombre')->get(['id', 'nombre']),
             'coordinaciones' => CoordinadorCarrera::with(['coordinador', 'carrera'])->whereIn('carrera_id', $ids)->whereHas('coordinador', fn ($q) => $q->where('cuenta_activa', true)->role('coordinador'))->get()->map(fn ($a) => ['id' => $a->id, 'carrera_id' => $a->carrera_id, 'coordinador' => $a->coordinador->nombres_completos]),
             'carreras_origen' => Carrera::where('activa', true)->where(fn ($q) => $q->whereNull('facultad_id')->orWhereHas('facultad', fn ($f) => $f->where('activa', true)))->get(['id', 'nombre']),
             'tramites' => TramiteProceso::with(['tipoTramite', 'tipoProceso'])->whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->get()->map(fn ($p) => ['id' => $p->id, 'tipo_tramite' => $p->tipoTramite->nombre, 'tipo_proceso' => $p->tipoProceso->nombre]),
@@ -38,10 +41,12 @@ class WorkflowController extends Controller
         ]]);
     }
 
-    public function students(Request $r, SecretaryService $s): JsonResponse
+    public function students(StudentRegisterFilterRequest $r, SecretaryService $s): JsonResponse
     {
-        $data = $r->validate(['search' => ['nullable', 'string', 'max:120'], 'page' => ['nullable', 'integer', 'min:1']]);
+        $data = $r->validated();
         $q = StudentRegister::with('account:id,creador_id,cuenta_activa')->whereIn('carrera_id', $s->careerIds($r->user()));
+        $q->when($data['facultad_id'] ?? null, fn ($q, $faculty) => $q->whereHas('carrera', fn ($c) => $c->where('facultad_id', $faculty)));
+        $q->when($data['carrera_id'] ?? null, fn ($q, $career) => $q->where('carrera_id', $career));
         if ($term = $data['search'] ?? null) {
             $q->where(fn ($q) => $q->whereLike('nombres', '%'.$term.'%')->orWhereLike('apellidos', '%'.$term.'%')->orWhereLike('cedula', '%'.$term.'%')->orWhereLike('email', '%'.$term.'%'));
         }

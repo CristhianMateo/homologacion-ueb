@@ -84,7 +84,7 @@ export function MallasList() {
   )
 }
 
-const emptySubject = { codigo_asignatura: '', nombre_asignatura: '', numero_creditos: '', nivel_ciclo: 'primero' }
+const emptySubject = { codigo_asignatura: '', nombre_asignatura: '', numero_creditos: '', nivel_ciclo: '1' }
 
 export function MallaDetalle({ id }: { id: number }) {
   const malla = useAsync(() => api<{ data: Malla }>(`/coordinator/curricula/${id}`).then((r) => r.data), [id])
@@ -125,7 +125,7 @@ export function MallaDetalle({ id }: { id: number }) {
           <Field label="Código" error={fieldError(action.error, 'codigo_asignatura')}><input required maxLength={50} value={form.codigo_asignatura} onChange={(e) => setForm({ ...form, codigo_asignatura: e.target.value })} /></Field>
           <Field label="Nombre" error={fieldError(action.error, 'nombre_asignatura')}><input required maxLength={150} value={form.nombre_asignatura} onChange={(e) => setForm({ ...form, nombre_asignatura: e.target.value })} /></Field>
           <Field label="Créditos" error={fieldError(action.error, 'numero_creditos')}><input required type="number" min={0} value={form.numero_creditos} onChange={(e) => setForm({ ...form, numero_creditos: e.target.value })} /></Field>
-          <Field label="Ciclo" error={fieldError(action.error, 'nivel_ciclo')}><select value={form.nivel_ciclo} onChange={(e) => setForm({ ...form, nivel_ciclo: e.target.value })}>{(catalogo.data?.niveles_ciclo ?? ['primero']).map((n) => <option key={n} value={n}>{n.charAt(0).toUpperCase() + n.slice(1)}</option>)}</select></Field>
+          <Field label="Ciclo" error={fieldError(action.error, 'nivel_ciclo')}><select value={form.nivel_ciclo} onChange={(e) => setForm({ ...form, nivel_ciclo: e.target.value })}>{(catalogo.data?.niveles_ciclo ?? ['1']).filter(n=>Number(n)<=(m.carrera?.numero_ciclos??10)).map((n) => <option key={n} value={n}>{String(n)}</option>)}</select></Field>
           <div className="form-actions"><button className="btn btn-primary" disabled={action.busy}><Plus size={14} /> Agregar</button></div>
         </form>
         {asignaturas.length ? (

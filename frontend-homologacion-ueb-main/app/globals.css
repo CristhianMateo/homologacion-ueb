@@ -583,6 +583,13 @@ body { font-family: "Manrope", "Segoe UI", sans-serif; }
 .dashboard-shell .page-head .page-subtitle { margin-top: 10px; }
 .dashboard-shell .api-alert, .dashboard-shell .api-success { display: flex; align-items: flex-start; gap: 10px; border-radius: 12px; }
 .feedback-icon { flex-shrink: 0; margin-top: 1px; }
+.signature-secret { display: flex; align-items: center; gap: 8px; }
+.signature-secret input { flex: 1; min-width: 0; }
+.signature-secret button { flex-shrink: 0; }
+.document-signature { width: 100%; min-width: 0; flex-basis: 100%; }
+.document-signature .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 18px; }
+.document-signature .form-grid > p, .document-signature .form-grid > label:first-of-type, .document-signature .form-grid > .form-actions { grid-column: 1 / -1; }
+@media (max-width: 700px) { .document-signature .form-grid { grid-template-columns: minmax(0, 1fr); } }
 .api-alert > div { flex: 1; min-width: 0; }
 .api-alert > button { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .visual-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
@@ -1031,3 +1038,115 @@ input.csv-file-input:disabled::file-selector-button { cursor: not-allowed; }
 .btn.btn-csv-outline:hover:not(:disabled) { background: #def2e6; border-color: #438d65; }
 @media(max-width:1100px) { .csv-instructions > ol { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media(max-width:600px) { .csv-instructions > ol { grid-template-columns: minmax(0,1fr); gap: 8px; }.csv-instructions li { padding: 12px; }input.csv-file-input { font-size: 12px; }input.csv-file-input::file-selector-button { padding: 10px; margin-right: 8px; }.csv-import-panel > .panel-head .panel-actions { width: 100%; }.csv-import-panel > .panel-head .panel-actions .btn { width: 100%; justify-content: center; } }
+
+.recognition-register .panel-body { padding: 24px; }
+.recognition-register-label { display: inline-flex; align-items: center; gap: 7px; color: #526b8c; font-size: 12px; font-weight: 600; }
+.recognition-intro { margin: 0 0 20px; color: #526b8c; }
+.recognition-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px; }
+.recognition-overview > div { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border: 1px solid #dfe8f4; border-radius: 12px; background: #f8fafd; }
+.recognition-overview strong { display: block; color: #173c69; font-size: 26px; line-height: 1.2; font-weight: 800; }
+.recognition-overview div > span:not(.recognition-stat-icon) { display: block; margin-top: 4px; color: #5a6f89; font-size: 12px; }
+.recognition-stat-icon { display: grid; place-items: center; width: 42px; height: 42px; flex-shrink: 0; border-radius: 12px; background: #e8f0fc; color: #2560a9; }
+.recognition-overview > .recognition-stat-pending { background: #fffaf0; border-color: #f1dfb6; }
+.recognition-stat-pending .recognition-stat-icon { background: #fff0cb; color: #9d6510; }
+.recognition-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+.recognition-filters .search-input { flex: 1 1 300px; min-width: 0; }
+.recognition-filters > select { flex: 0 1 260px; min-width: 0; max-width: 100%; }
+.recognition-cycle-notice { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 18px; margin-bottom: 20px; background: #fffaf0; border: 1px solid #f1dfb6; border-radius: 12px; }
+.recognition-cycle-notice strong { color: #815817; font-size: 13px; }
+.recognition-cycle-notice p { margin: 4px 0 0; color: #756442; font-size: 12px; }
+.recognition-cycle-notice .btn { flex-shrink: 0; background: white; }
+.recognition-cycle-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; align-items: start; }
+.recognition-cycle-layout nav { display: flex; flex-direction: column; gap: 5px; padding: 12px; border: 1px solid #e1e8f4; border-radius: 14px; background: #f7f9fd; }
+.recognition-cycle-nav-title { margin: 3px 8px 10px; color: #71809b; font-size: 10px; font-weight: 800; letter-spacing: .1em; }
+.recognition-cycle-button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid transparent; border-radius: 9px; padding: 10px 11px; background: transparent; color: #38536f; text-align: left; font-size: 12px; font-weight: 600; cursor: pointer; }
+.recognition-cycle-button:hover { background: #eaf0fa; }
+.recognition-cycle-button.is-selected { background: #205ea9; border-color: #205ea9; color: white; box-shadow: 0 3px 8px #205ea921; }
+.recognition-cycle-button:focus-visible { outline: 3px solid #7fa9e0; outline-offset: 2px; }
+.recognition-cycle-count { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; padding: 2px 6px; border-radius: 6px; background: #e9eef6; color: #526b8c; font-size: 11px; }
+.recognition-cycle-button.is-selected .recognition-cycle-count { background: #ffffff24; color: white; }
+.recognition-cycle-content { min-width: 0; }
+.recognition-students-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.recognition-students-head h4 { margin: 0; font-size: 16px; font-weight: 800; color: #183757; }
+.recognition-students-head p { margin: 4px 0 0; font-size: 12px; color: #647894; }
+.recognition-list-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.recognition-list-tools > label { display: flex; align-items: center; gap: 8px; color: #647894; font-size: 12px; }
+.recognition-list-tools > .btn { padding: 8px; font-size: 11px; }
+.recognition-students-head select { width: 76px; padding: 8px; }
+.recognition-register-table { width: 100%; min-width: 0; }
+.recognition-register-table th:first-child, .recognition-register-table td:first-child { width: 36px; padding-left: 8px; padding-right: 8px; }
+.recognition-register input[type=checkbox] { width: 16px; height: 16px; accent-color: #205ea9; cursor: pointer; vertical-align: middle; }
+.recognition-mobile-select-page { display: none; }
+.recognition-register-table tr.is-selected td { background: #eef5ff; }
+.recognition-register-table td { vertical-align: middle; white-space: normal; }
+.recognition-student-name { display: block; font-size: 13px; color: #193c64; }
+.recognition-student-detail, .recognition-student-email { display: block; margin-top: 3px; color: #647894; font-size: 11px; overflow-wrap: anywhere; }
+.recognition-student-email { color: #7a8da3; }
+.recognition-cycle-badge { display: inline-flex; white-space: nowrap; padding: 4px 8px; background: #edf3fc; color: #305f99; border-radius: 6px; font-size: 11px; font-weight: 700; }
+.recognition-cycle-badge.is-pending { background: #fff3d9; color: #936314; }
+.recognition-process-state { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; color: #71839b; font-size: 11px; }
+.recognition-process-state.is-active { color: #187650; font-weight: 700; }
+.recognition-register-table td:last-child .btn { font-size: 11px; padding: 9px 10px; white-space: nowrap; }
+.recognition-cycle-assignment { background: #f0f6ff; border: 1px solid #cbdcf5; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; }
+.recognition-selection-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.recognition-selection-head strong { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: #244f85; }
+.recognition-selection-head .btn { font-size: 11px; padding: 6px; }
+.recognition-assignment-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.recognition-assignment-controls label { display: grid; gap: 5px; flex: 1 1 200px; color: #405d80; font-size: 11px; font-weight: 700; }
+.recognition-assignment-controls select { background: white; font-weight: 400; }
+.recognition-assignment-review { padding-top: 12px; margin: 12px 0 0; border-top: 1px solid #cbdcf5; color: #385677; font-size: 12px; }
+.recognition-cycle-content .visual-empty { min-height: 230px; border: 1px dashed #dbe5f1; border-radius: 12px; background: #fbfcff; }
+.recognition-cycle-content .visual-empty p { max-width: 420px; margin: 8px auto 15px; color: #73849a; font-size: 12px; }
+@media (max-width: 1100px) { .recognition-cycle-layout { grid-template-columns: 180px minmax(0, 1fr); gap: 16px; } .recognition-overview > div { padding: 14px 12px; } }
+@media (max-width: 850px) {
+  .recognition-cycle-layout { grid-template-columns: minmax(0, 1fr); }
+  .recognition-cycle-layout nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .recognition-cycle-nav-title { grid-column: 1 / -1; margin-bottom: 4px; }
+  .recognition-cycle-button { height: 100%; min-width: 0; padding: 9px; font-size: 11px; }
+  .recognition-cycle-notice { align-items: start; flex-direction: column; gap: 10px; }
+}
+@media (max-width: 600px) {
+  .dashboard-shell .dashboard-header { height: auto; min-height: 74px; padding: 12px 16px; }
+  .dashboard-shell .dashboard-header .role-chip { display: none; }
+  .dashboard-shell .header-title { flex: 1; min-width: 0; }
+  .dashboard-shell .header-title > div { min-width: 0; }
+  .dashboard-shell .header-title h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .recognition-register .panel-body { padding: 16px; }
+  .recognition-register-label { font-size: 10px; }
+  .recognition-overview { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .recognition-overview > div { padding: 12px 9px; align-items: start; }
+  .recognition-overview strong { font-size: 21px; }
+  .recognition-stat-icon { display: none; }
+  .recognition-overview div > span:not(.recognition-stat-icon) { font-size: 10px; }
+  .recognition-filters > select, .recognition-filters > .btn { flex: 1 1 100%; width: 100%; }
+  .recognition-cycle-layout nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recognition-students-head { flex-wrap: wrap; }
+  .recognition-register-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .recognition-register-table, .recognition-register-table tbody { display: block; }
+  .recognition-register-table tr { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 6px 10px; border: 1px solid #e0e8f4; border-radius: 12px; padding: 14px; margin-bottom: 10px; }
+  .recognition-register-table td { padding: 0; border: 0; min-width: 0; }
+  .recognition-register-table td:first-child { width: auto; padding: 0; grid-row: 1 / 4; }
+  .recognition-register-table td:nth-child(n+3) { grid-column: 2; }
+  .recognition-register-table td:last-child { margin-top: 8px; }
+  .recognition-register-table td:last-child .btn { width: 100%; }
+  .recognition-mobile-select-page { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 12px; color: #405d80; }
+  .recognition-selection-head { align-items: start; flex-direction: column; }
+  .recognition-assignment-controls > .btn { width: 100%; }
+}
+
+.curriculum-comparison { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; align-items:stretch; }
+.curriculum-side { min-width:0; padding:18px; border:1px solid #d9e5f5; border-radius:14px; background:#f8fbff; }
+.manual-comparison-form .curriculum-comparison > .curriculum-side { grid-column:auto; max-height:none; overflow:visible; }
+.curriculum-side legend { font-weight:700; padding:0 8px; }
+.curriculum-subject-list { max-height:450px; overflow:auto; margin-top:14px; }
+.curriculum-side label { display:flex; gap:12px; padding:12px; margin-bottom:8px; border:1px solid #e0e8f4; border-radius:10px; background:white; }
+.curriculum-side label.selected { background:#eaf3ff; border-color:#2463ac; }
+.curriculum-side label span { min-width:0; }
+.curriculum-side small { display:block; color:#526b89; margin-top:4px; }
+.curriculum-side input[type=search] { width:100%; }
+.correspondence-table { table-layout:fixed; }
+.correspondence-table th,.correspondence-table td { width:50%; overflow-wrap:anywhere; vertical-align:top; }
+.secretary-module-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; }
+.analysis-steps a { padding:12px 16px; text-decoration:none; color:inherit; border-radius:10px; }
+.analysis-steps a.is-current { background:#205fa9; color:white; }
+@media(max-width:760px) { .curriculum-comparison,.secretary-module-cards { grid-template-columns:1fr; } .curriculum-subject-list { max-height:320px; } }

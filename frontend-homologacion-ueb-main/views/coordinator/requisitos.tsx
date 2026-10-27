@@ -43,22 +43,23 @@ function AssignedRequirementsSummary({catalog}:{catalog:Catalog}) {
     const requirements=catalog.requisitos.filter(r=>r.carrera_id===career.id&&r.tramite_proceso_id===procedure.id)
     return requirements.length?[{career,procedure,requirements}]:[]
   }))
-  return <details className="assigned-requirements-summary"><summary><ClipboardCheck size={19}/><span>Consultar requisitos asignados</span><small>{groups.length} lista(s) por carrera y trámite</small></summary><div className="assigned-requirements-body"><p>Consulta las listas actuales. El coordinador administra los ajustes de su carrera.</p>{groups.length?groups.map(group=><details className="assigned-requirements-group" key={`${group.career.id}-${group.procedure.id}`}><summary><span><strong>{group.career.nombre}</strong><small>{procedureLabel(group.procedure)}</small></span><span>{group.requirements.filter(r=>r.activa).length} activos</span></summary><ul>{group.requirements.map(r=><li key={r.id}><div><strong>{r.nombre}</strong><small>{r.obligatorio?'Obligatorio':'Complementario'} · {r.origen_configuracion==='coordinador'?'Ajustado por el coordinador':'Asignado por el administrador'}</small></div><span className={`badge ${r.activa?'badge-ok':'badge-off'}`}>{r.activa?'Activo':'Inactivo'}</span></li>)}</ul></details>):<Empty>Todavía no hay requisitos asignados. Selecciona las carreras y los requisitos en la asignación rápida.</Empty>}</div></details>
+  return <details className="assigned-requirements-summary"><summary><ClipboardCheck size={19}/><span>Consultar requisitos asignados</span><small>{groups.length} lista(s) por carrera y trámite</small></summary><div className="assigned-requirements-body"><p>Consulta las listas actuales. ADM administra los ajustes de cada carrera.</p>{groups.length?groups.map(group=><details className="assigned-requirements-group" key={`${group.career.id}-${group.procedure.id}`}><summary><span><strong>{group.career.nombre}</strong><small>{procedureLabel(group.procedure)}</small></span><span>{group.requirements.filter(r=>r.activa).length} activos</span></summary><ul>{group.requirements.map(r=><li key={r.id}><div><strong>{r.nombre}</strong><small>{r.obligatorio?'Obligatorio':'Complementario'} · {r.origen_configuracion==='coordinador'?'Ajustado por el coordinador':'Asignado por el administrador'}</small></div><span className={`badge ${r.activa?'badge-ok':'badge-off'}`}>{r.activa?'Activo':'Inactivo'}</span></li>)}</ul></details>):<Empty>Todavía no hay requisitos asignados. Selecciona las carreras y los requisitos en la asignación rápida.</Empty>}</div></details>
 }
 
 function RequirementsPanel({ admin = false }: { admin?: boolean }) {
   const catalog = useAsync(() => api<{ data: Catalog }>(admin ? '/admin/catalogs' : '/coordinator/requirements').then(r => r.data), [admin])
   const action = useAction()
   const [career, setCareer] = useState('')
+  const [faculty, setFaculty] = useState('')
   const [procedure, setProcedure] = useState('')
   const [editing, setEditing] = useState<Requirement | 'new' | null>(null)
   const [removing, setRemoving] = useState<Requirement | null>(null)
-  const careerId = Number(career || (catalog.data?.carreras.length === 1 ? catalog.data.carreras[0].id : 0))
+  const careerId = Number(career)
   const procedureId = Number(procedure)
   const entries = catalog.data?.requisitos.filter(r => r.carrera_id === careerId && r.tramite_proceso_id === procedureId) ?? []
   const required = entries.filter(r => r.activa && r.obligatorio).length
   const selectedProcess = catalog.data?.tramites.find(p => p.id === procedureId)
-  const title = selectedProcess?.tipo_tramite.toLowerCase().includes('reconocimiento') ? 'Requisitos de reconocimiento' : selectedProcess ? 'Requisitos de homologación' : 'Requisitos de homologación y reconocimiento'
+  const title = 'Requisitos documentales de Homologación'
   function clearSelection() { setEditing(null); setRemoving(null); action.setError(null); action.setMessage('') }
   async function remove() {
     if (!removing) return
@@ -67,28 +68,30 @@ function RequirementsPanel({ admin = false }: { admin?: boolean }) {
     if (result) { setRemoving(null); await catalog.reload() }
   }
   return <>
-    <PageHeader icon={ClipboardCheck} kicker={admin ? 'ADMINISTRACIÓN' : 'COORDINACIÓN'} title={title} subtitle={admin ? 'Crea y asigna requisitos por carrera y trámite. El coordinador puede ajustar los requisitos de sus carreras.' : 'Consulta los requisitos asignados por el administrador y ajusta los de tu carrera.'} />
+    <PageHeader icon={ClipboardCheck} kicker="ADMINISTRACIÓN" title={title} subtitle="Administra los documentos requeridos por carrera y tipo de homologación. Los expedientes conservan la lista con la que se registraron." />
     <Alert error={catalog.error ?? action.error} message={action.message} onRetry={catalog.error ? catalog.reload : undefined} />
     {catalog.loading && !catalog.data ? <Loading /> : !catalog.data ? null : !catalog.data.carreras.length ? <Panel><Empty>{admin ? 'Crea primero una carrera para asignarle requisitos.' : 'No tienes carreras asignadas. Solicita la asignación al administrador.'}</Empty></Panel> : <>
       {admin&&<QuickRequirementAssignment catalog={catalog.data} onAssigned={()=>catalog.reload()}/>}
-      {admin ? <AssignedRequirementsSummary catalog={catalog.data}/> : <Panel className="requirements-workspace" title="Consultar y ajustar requisitos asignados">
-        <p className="requirements-purpose">{admin ? 'Selecciona una carrera y un trámite para consultar su lista actual, editar sus indicaciones o añadir un requisito específico. Para asignar varios requisitos precargados a varias carreras, usa «Asignación rápida» arriba.' : 'En Homologación revisa los requisitos precargados. En Reconocimiento define los requisitos de tu carrera; solo los que configures aquí se aplicarán a las nuevas solicitudes.'}</p>
+      {admin && <AssignedRequirementsSummary catalog={catalog.data}/>}
+      <Panel className="requirements-workspace" title="Consultar y ajustar requisitos asignados">
+        <p className="requirements-purpose">Selecciona una facultad, una carrera y el tipo de homologación para consultar sus documentos requeridos.</p>
         <div className="form-grid management-form">
-        <Field required label="Carrera"><select disabled={!!editing} value={careerId || ''} onChange={e => { setCareer(e.target.value); clearSelection() }}><option value="">Selecciona una carrera</option>{catalog.data.carreras.map(c => <option key={c.id} value={c.id}>{c.nombre}{c.activa ? '' : ' (inactiva)'}</option>)}</select></Field>
+        <Field label="Facultad" required><select disabled={!!editing} value={faculty} onChange={event=>{setFaculty(event.target.value);setCareer('');clearSelection()}}><option value="">Selecciona primero una facultad</option>{catalog.data.facultades?.filter(f=>f.activa).map(f=><option key={f.id} value={f.id}>{f.nombre}</option>)}</select></Field>
+        <Field required label="Carrera"><select disabled={!!editing||!faculty} value={careerId || ''} onChange={e => { setCareer(e.target.value); clearSelection() }}><option value="">Selecciona una carrera</option>{catalog.data.carreras.filter(c=>c.facultad_id===Number(faculty)).map(c => <option key={c.id} value={c.id}>{c.nombre}{c.activa ? '' : ' (inactiva)'}</option>)}</select></Field>
         <ProcessSelector procedures={admin?catalog.data.tramites.filter(p=>p.tipo_tramite==='homologacion'):catalog.data.tramites} value={procedure} disabled={!!editing} onChange={value=>{setProcedure(value);clearSelection()}}/>
       </div>
       {!careerId || !procedureId ? <Empty>Elige la carrera y el trámite que deseas consultar. Aquí aparecerán sus requisitos asignados.</Empty> : <>
         <div className="management-banner"><FileCheck2 size={28} /><div><strong>{required} requisitos obligatorios activos</strong><p>Estos requisitos se incluirán en las nuevas solicitudes de {catalog.data.carreras.find(c => c.id === careerId)?.nombre} para {selectedProcess ? procedureLabel(selectedProcess) : 'este trámite'}. Los expedientes existentes conservan su lista.</p></div></div>
         <Alert message={action.message}/>
-        {editing && <RequirementForm key={`${careerId}-${procedureId}-${editing === 'new' ? 'new' : editing.id}`} admin={admin} careers={catalog.data.carreras} careerId={careerId} procedureId={procedureId} entry={editing === 'new' ? undefined : editing} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); action.setMessage('Requisito guardado correctamente.'); catalog.reload() }} />}
+        {editing && <RequirementForm key={`${careerId}-${procedureId}-${editing === 'new' ? 'new' : editing.id}`} admin={admin} careers={catalog.data.carreras.filter(c=>c.facultad_id===Number(faculty))} careerId={careerId} procedureId={procedureId} entry={editing === 'new' ? undefined : editing} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); action.setMessage('Requisito guardado correctamente.'); catalog.reload() }} />}
         {removing && <div className="confirm-banner" role="alert"><p>¿Eliminar <strong>{removing.nombre}</strong>? Si tiene historial, desactívalo desde Editar.</p><button className="btn btn-outline" onClick={() => setRemoving(null)}>Cancelar</button><button className="btn btn-danger" disabled={action.busy} onClick={remove}>Eliminar</button></div>}
         <Panel className="requirements-workspace-list" title="Lista de requisitos para este trámite" actions={!editing && <button className="btn btn-primary" onClick={() => { clearSelection(); setEditing('new') }}><Plus size={15} /> Añadir requisito específico</button>}>
           {!entries.length ? <Empty>{admin ? 'Esta carrera aún no tiene requisitos para este trámite. Usa la asignación rápida de arriba o añade un requisito específico.' : 'Esta carrera aún no tiene requisitos para este trámite. Solicita la asignación al administrador o añade los requisitos que correspondan.'}</Empty> : <div className="table-wrap"><table className="data-table"><thead><tr><th>Requisito e indicaciones</th><th>Configurado por</th><th>Tipo</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{entries.map(r => <tr key={r.id}><td><strong>{r.nombre}</strong><small className="cell-description">{r.descripcion}</small></td><td>{r.origen_configuracion === 'coordinador' ? 'Coordinador' : 'Administrador'}</td><td>{r.obligatorio ? 'Obligatorio' : 'Complementario'}</td><td><span className={`badge ${r.activa ? 'badge-ok' : 'badge-off'}`}>{r.activa ? 'Activo' : 'Inactivo'}</span></td><td><div className="row-actions"><button className="btn btn-ghost" onClick={() => { clearSelection(); setEditing(r) }}><Pencil size={14} /> Editar</button><button className="btn btn-ghost danger-text" aria-label={`Eliminar ${r.nombre}`} onClick={() => { clearSelection(); setRemoving(r) }}><Trash2 size={14} /></button></div></td></tr>)}</tbody></table></div>}
         </Panel>
       </>}
-      </Panel>}
+      </Panel>
     </>}
   </>
 }
-export function CoordinatorRequirements() { return <RequirementsPanel /> }
+export function CoordinatorRequirements() { return <Panel title="Configuración administrada por ADM"><p>Los documentos requeridos se administran desde ADM. En cada expediente puedes consultar y revisar los documentos que le corresponden.</p></Panel> }
 export function AdminRequirements() { return <RequirementsPanel admin /> }

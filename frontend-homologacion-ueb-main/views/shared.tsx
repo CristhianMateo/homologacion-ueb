@@ -1,5 +1,6 @@
 'use client'
 
+import { RecognitionCycles } from './coordinator/recognition-cycles'
 import { FormEvent, useState } from 'react'
 import { ArrowRight, Search, ClipboardCheck, GraduationCap } from 'lucide-react'
 import { api, Paginated, SolicitudResumen } from '@/lib/api'
@@ -22,8 +23,9 @@ export function SolicitudesList({ base, careers, procedure }: { base: '/admin' |
 
   return (
     <>
-      <PageHeader icon={ClipboardCheck} kicker="EXPEDIENTES" title={procedure==='homologacion'?'Homologación':procedure==='reconocimiento'?'Reconocimiento':'Solicitudes'} actions={procedure==='reconocimiento'?<a className="btn btn-primary" href={href('iniciar-reconocimiento')}>Iniciar reconocimiento</a>:null} subtitle={base === '/coordinator' ? 'Solicitudes de las carreras que coordinas.' : 'Todas las solicitudes del sistema.'} />
-      <Panel>
+      <PageHeader icon={ClipboardCheck} kicker="EXPEDIENTES" title={procedure==='homologacion'?'Homologación':procedure==='reconocimiento'?'Reconocimiento':'Solicitudes'} actions={procedure==='reconocimiento'?<a className="btn btn-primary" href={href('iniciar-reconocimiento')}>Iniciar reconocimiento</a>:null} subtitle={procedure === 'reconocimiento' && base === '/coordinator' ? 'Organiza a tus estudiantes por ciclo e inicia o continúa su análisis académico.' : base === '/coordinator' ? 'Solicitudes de las carreras que coordinas.' : 'Todas las solicitudes del sistema.'} />
+      {procedure === 'reconocimiento' && base === '/coordinator' && <RecognitionCycles />}
+      <Panel title={procedure === 'reconocimiento' ? 'Expedientes de reconocimiento registrados' : undefined}>
         <form className="toolbar" onSubmit={search}>
           <div className="search-input"><Search size={15} /><input placeholder="Buscar por estudiante" value={draft} onChange={(e) => setDraft(e.target.value)} /></div>
           <select value={filters.estado} onChange={(e) => { setFilters({ ...filters, estado: e.target.value }); setPage(1) }} aria-label="Estado">

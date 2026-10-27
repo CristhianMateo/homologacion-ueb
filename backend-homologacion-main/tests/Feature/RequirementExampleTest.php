@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\TramiteProceso;
+use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
@@ -11,9 +13,12 @@ class RequirementExampleTest extends CoordinatorWorkflowTestCase
     public function test_requirement_pdf_upload_is_rejected_without_writing_files(): void
     {
         $context = $this->scenario();
-        $this->post('/api/v1/coordinator/requirements', [
+        $admin = User::factory()->create();
+        $admin->assignRole('administrador');
+        $this->asUser($admin);
+        $this->post('/api/v1/admin/catalogs/requisitos', [
             'nombre' => 'Requisito presencial', 'carrera_id' => $context['career']->id,
-            'tramite_proceso_id' => $context['solicitud']->tramite_proceso_id,
+            'tramite_proceso_id' => TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->value('id'),
             'activa' => '1', 'obligatorio' => '1', 'ejemplo' => UploadedFile::fake()->create('ejemplo.pdf', 10, 'application/pdf'),
         ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('ejemplo');
         $this->assertDatabaseMissing('documentos_requeridos_proceso', ['nombre_documento' => 'Requisito presencial']);

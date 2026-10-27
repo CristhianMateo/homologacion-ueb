@@ -6,12 +6,17 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
 
 class SolicitudActivityNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public int $solicitudId, public string $event, public string $message)
+    public int $tries = 3;
+
+    public array $backoff = [30, 120, 300];
+
+    public function __construct(public int $solicitudId, public string $event, public string $message, public ?string $frontendPath = null, public bool $forceMail = false)
     {
         $this->afterCommit();
     }
@@ -23,14 +28,22 @@ class SolicitudActivityNotification extends Notification implements ShouldQueue
      */
     public function via(object $notifiable): array
     {
-        return config('notifications.student_mail_enabled')
+        return ($this->forceMail ? config('notifications.workflow_mail_enabled') : config('notifications.student_mail_enabled'))
             ? ['database', 'mail']
             : ['database'];
     }
 
+    public function failed(\Throwable $exception): void
+    {
+        DB::table('notification_delivery_logs')->updateOrInsert(
+            ['notification_id' => $this->id, 'channel' => 'mail'],
+            ['notification_type' => self::class, 'status' => 'fallido', 'error_class' => $exception::class, 'created_at' => now(), 'updated_at' => now()],
+        );
+    }
+
     public function toMail(object $notifiable): MailMessage
     {
-        $url = rtrim((string) config('app.frontend_url'), '/').'/#/solicitudes/'.$this->solicitudId;
+        $url = rtrim((string) config('app.frontend_url'), '/').'/#/'.($this->frontendPath ?? 'solicitudes/'.$this->solicitudId);
 
         return (new MailMessage)
             ->subject('Actualización de tu solicitud #'.$this->solicitudId.' · UEB')
@@ -53,7 +66,7 @@ class SolicitudActivityNotification extends Notification implements ShouldQueue
             'solicitud_id' => $this->solicitudId,
             'evento' => $this->event,
             'mensaje' => $this->message,
-            'url' => route('student.solicitudes.show', $this->solicitudId, false),
+            'url' => $this->frontendPath ?? route('student.solicitudes.show', $this->solicitudId, false),
         ];
     }
 }

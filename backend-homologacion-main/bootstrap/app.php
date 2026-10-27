@@ -21,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trimStrings(except: ['certificado_password', 'api_key', 'callback_key']);
         $middleware->alias([
             'active' => EnsureAccountIsActive::class,
             'password.changed' => EnsurePasswordChanged::class,
@@ -28,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontFlash(['password', 'password_confirmation', 'current_password', 'certificado_password', 'certificado', 'challenge', 'api_key', 'callback_key', 'archivo']);
         $exceptions->render(function (HttpException $exception, Request $request) {
             $status = $exception->getStatusCode();
             if ($request->is('api/*') && $status >= 400 && $status < 500) {

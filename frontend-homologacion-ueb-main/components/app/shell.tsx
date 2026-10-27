@@ -2,7 +2,7 @@
 
 import { ReactNode, useEffect, useRef, useState } from 'react'
 import { Bell, FileText, BookOpen, ClipboardCheck, GraduationCap, LayoutDashboard, LogOut, Menu, UserRound, Users, X } from 'lucide-react'
-import { ApiUser, studentApi, UserRole } from '@/lib/api'
+import { api, ApiUser, UserRole } from '@/lib/api'
 import { firstName, greeting, initials, todayLabel } from '@/lib/format'
 import { href } from '@/lib/router'
 import { BrandMark } from './brand'
@@ -20,7 +20,7 @@ type NavItem = { path: string; label: string; icon: typeof LayoutDashboard }
 
 const navByRole: Record<UserRole, NavItem[]> = {
   decano: [{path:'',label:'Bandeja del Decanato',icon:ClipboardCheck}],
-  secretaria: [{path:'decanato',label:'Bandeja electrónica',icon:FileText}, { path: '', label: 'Inicio', icon: LayoutDashboard }, { path: 'estudiantes', label: 'Buscar estudiante', icon: GraduationCap }, { path: 'solicitudes', label: 'Expedientes y seguimiento', icon: ClipboardCheck }],
+  secretaria: [{path:'',label:'Homologación',icon:ClipboardCheck}],
   estudiante: [
     { path: '', label: 'Panel principal', icon: LayoutDashboard },
     { path: 'solicitudes', label: 'Mis solicitudes', icon: ClipboardCheck },
@@ -33,10 +33,11 @@ const navByRole: Record<UserRole, NavItem[]> = {
     {path:'decanato',label:'Informes y resoluciones',icon:FileText},
     { path: 'reconocimiento', label: 'Reconocimiento', icon: ClipboardCheck },
     { path: 'estudiantes', label: 'Estudiantes', icon: GraduationCap },
-    { path: 'requisitos', label: 'Requisitos por trámite', icon: ClipboardCheck },
     { path: 'mallas', label: 'Mallas curriculares', icon: BookOpen },
   ],
   administrador: [
+    { path: 'firma-electronica', label: 'Firma electrónica', icon: FileText },
+    { path: 'plantillas', label: 'Plantillas institucionales', icon: FileText },
     { path: '', label: 'Panel principal', icon: LayoutDashboard },
     { path: 'usuarios', label: 'Usuarios', icon: Users },
     { path: 'importar-estudiantes', label: 'Carga de estudiantes', icon: GraduationCap },
@@ -82,8 +83,7 @@ export function AppShell({ user, role, section, onLogout, children }: { user: Ap
   }, [menuOpen])
 
   useEffect(() => {
-    if (role !== 'estudiante') return
-    studentApi.notificaciones({ per_page: 1, sin_leer: 1 }).then((r) => setUnread(r.sin_leer)).catch(() => undefined)
+    api<{sin_leer:number}>('/notifications', { query: { per_page: 1, sin_leer: 1 } }).then((r) => setUnread(r.sin_leer ?? 0)).catch(() => undefined)
   }, [role, section])
 
   return (
@@ -93,7 +93,7 @@ export function AppShell({ user, role, section, onLogout, children }: { user: Ap
         <div className="workspace-label">ESPACIO DE TRABAJO</div>
         <nav>
           {navByRole[role].map(({ path, label, icon: Icon }) => (
-            <a key={path || 'home'} className={section === path ? 'nav-item active' : 'nav-item'} href={href(path)} onClick={() => setMenuOpen(false)}>
+            <a key={path || 'home'} className={(section === path || (role==='secretaria' && path==='' && ['homologacion','estudiantes','solicitudes','decanato'].includes(section))) ? 'nav-item active' : 'nav-item'} href={href(path)} onClick={() => setMenuOpen(false)}>
               <Icon size={18} /> {label}
             </a>
           ))}
@@ -109,7 +109,7 @@ export function AppShell({ user, role, section, onLogout, children }: { user: Ap
           <div className="header-title"><button className="menu-button" aria-expanded={menuOpen} aria-controls="workspace-menu" onClick={() => setMenuOpen(true)} aria-label="Abrir menú"><Menu size={21} /></button><div><p>{todayLabel()}</p><h1>{greeting()}, {firstName(user.nombres_completos)} <span>✦</span></h1></div></div>
           <div className="header-actions">
             <span className={`role-chip role-${role}`}><RoleIcon size={14} aria-hidden="true" />{roleLabels[role]}</span>
-            {role === 'estudiante' && <a className="icon-button notification" href={href('notificaciones')} aria-label={unread ? `${unread} notificaciones sin leer` : 'Notificaciones'}><Bell size={19} />{unread > 0 && <i />}</a>}
+            {<a className="icon-button notification" href={href('notificaciones')} aria-label={unread ? `${unread} notificaciones sin leer` : 'Notificaciones'}><Bell size={19} />{unread > 0 && <i />}</a>}
             <div className="header-avatar">{initials(user.nombres_completos)}</div>
           </div>
         </header>

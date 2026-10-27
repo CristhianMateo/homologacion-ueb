@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\Coordinator;
 
+use App\Models\TramiteProceso;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -13,7 +14,7 @@ class SaveRequirementRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->hasRole('coordinador') ?? false;
+        return $this->user()?->hasRole('administrador') ?? false;
     }
 
     /**
@@ -30,7 +31,7 @@ class SaveRequirementRequest extends FormRequest
             'nombre' => ['required', 'string', 'max:150'],
             'descripcion' => ['nullable', 'string', 'max:2000'],
             'carrera_id' => ['required', 'integer', Rule::exists('carreras', 'id')],
-            'tramite_proceso_id' => ['required', 'integer', Rule::exists('tramite_proceso', 'id')],
+            'tramite_proceso_id' => ['required', 'integer', Rule::exists('tramite_proceso', 'id')->whereIn('id', TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->pluck('id')->all())],
             'activa' => ['required', 'boolean'],
             'obligatorio' => ['required', 'boolean'],
         ];

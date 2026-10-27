@@ -29,6 +29,8 @@ class TechnicalReportService
                 if ($existingPath && Storage::disk('local')->exists($existingPath)) {
                     if ($locked->circuito_electronico) {
                         app(DecanatoWorkflowService::class)->begin($coordinator, $locked);
+                    } elseif ($locked->documentacion_versionada && $locked->isRecognition()) {
+                        app(AcademicDocumentService::class)->prepareLegacyDraft($coordinator, $locked);
                     } elseif (in_array($this->workflow->currentState($locked), ['revisado', 'aprobado'], true)) {
                         $this->workflow->transition($locked, $locked->secretaria_id ? 'pendiente_entrega' : 'terminado', $coordinator, $locked->secretaria_id ? 'Informe académico generado. Pendiente de entrega y cierre por Secretaría.' : 'Informe académico generado. Proceso terminado automáticamente.');
                     }
@@ -48,6 +50,8 @@ class TechnicalReportService
                 ]);
                 if ($locked->circuito_electronico) {
                     app(DecanatoWorkflowService::class)->begin($coordinator, $locked);
+                } elseif ($locked->documentacion_versionada && $locked->isRecognition()) {
+                    app(AcademicDocumentService::class)->prepareLegacyDraft($coordinator, $locked);
                 } elseif (in_array($this->workflow->currentState($locked), ['revisado', 'aprobado'], true)) {
                     $this->workflow->transition($locked, $locked->secretaria_id ? 'pendiente_entrega' : 'terminado', $coordinator, $locked->secretaria_id ? 'Informe académico generado. Pendiente de entrega y cierre por Secretaría.' : 'Informe académico generado. Proceso terminado automáticamente.');
                 }

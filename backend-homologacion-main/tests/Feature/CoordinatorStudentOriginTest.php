@@ -8,7 +8,7 @@ use App\Models\Facultad;
 use App\Models\Modalidad;
 use App\Models\TramiteProceso;
 use App\Models\User;
-use App\Notifications\TemporaryPasswordNotification;
+use App\Notifications\AccountActivationNotification;
 use Illuminate\Support\Facades\Notification;
 use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
@@ -22,7 +22,7 @@ class CoordinatorStudentOriginTest extends CoordinatorWorkflowTestCase
         $process = TramiteProceso::whereHas('tipoProceso', fn ($q) => $q->where('nombre', 'otra_universidad'))->firstOrFail();
         $this->postJson('/api/v1/coordinator/students', [...$payload, 'tramite_proceso_id' => $process->id])->assertForbidden();
         $this->assertDatabaseMissing('users', ['email' => $payload['email']]);
-        Notification::assertSentTimes(TemporaryPasswordNotification::class, 0);
+        Notification::assertSentTimes(AccountActivationNotification::class, 0);
     }
 
     public function test_coordinator_cannot_declare_a_previous_process(): void
@@ -72,14 +72,16 @@ class CoordinatorStudentOriginTest extends CoordinatorWorkflowTestCase
             ->assertJsonPath('data.nombres', 'Laura Isabel')->assertJsonPath('data.apellidos', 'Torres Vega')
             ->assertJsonPath('data.nombres_completos', 'Laura Isabel Torres Vega')->json('data.id');
         $this->assertDatabaseHas('users', ['id' => $id, 'nombres' => 'Laura Isabel', 'apellidos' => 'Torres Vega']);
-        Notification::assertSentTo(User::findOrFail($id), TemporaryPasswordNotification::class);
+        Notification::assertSentTo(User::findOrFail($id), AccountActivationNotification::class);
     }
 
-    public function test_internal_origin_uses_ueb_catalog_and_institution_even_from_another_coordination(): void
+    public function test_internal_origin_requires_assignment_and_uses_canonical_ueb_institution(): void
     {
         Notification::fake();
         $context = $this->scenario();
         $payload = $this->payload($context);
+        $this->postJson('/api/v1/coordinator/students', [...$payload, 'carrera_origen_id' => $context['otherCareer']->id])->assertUnprocessable()->assertJsonValidationErrors('carrera_origen_id');
+        $context['coordinator']->carrerasCoordinadas()->attach($context['otherCareer']);
         $id = $this->postJson('/api/v1/coordinator/students', [...$payload,
             'procedencia' => 'interna', 'carrera_origen_id' => $context['otherCareer']->id,
             'universidad_origen' => 'Institución manipulada', 'tipo_institucion' => 'privada',
@@ -88,24 +90,19 @@ class CoordinatorStudentOriginTest extends CoordinatorWorkflowTestCase
             'estudiante_id' => $id, 'procedencia' => 'interna', 'universidad_origen' => AntecedenteAcademico::UEB_NAME,
             'tipo_institucion' => 'publica', 'carrera_origen_id' => $context['otherCareer']->id, 'carrera_origen' => 'Industrial',
         ]);
-        Notification::assertSentTo(User::findOrFail($id), TemporaryPasswordNotification::class);
+        Notification::assertSentTo(User::findOrFail($id), AccountActivationNotification::class);
     }
 
-    public function test_external_career_can_share_destination_name_without_entering_ueb_catalog(): void
+    public function test_external_origin_cannot_start_recognition_or_create_partial_records(): void
     {
-        Notification::fake();
         $context = $this->scenario();
-        $payload = $this->payload($context);
-        $count = Carrera::query()->count();
-        $id = $this->postJson('/api/v1/coordinator/students', $payload)->assertCreated()
-            ->assertJsonPath('data.antecedentes_academicos.0.carrera_origen', 'Software')
-            ->assertJsonPath('data.antecedentes_academicos.0.carrera_origen_id', null)->json('data.id');
-        $this->assertDatabaseHas('antecedentes_academicos', [
-            'estudiante_id' => $id, 'procedencia' => 'externa', 'universidad_origen' => 'Universidad de Cuenca',
-            'carrera_origen' => 'Software', 'carrera_origen_id' => null,
-        ]);
-        $this->assertSame($count, Carrera::query()->count());
-        Notification::assertSentTo(User::findOrFail($id), TemporaryPasswordNotification::class);
+        Notification::fake();
+        $payload = [...$this->payload($context), 'procedencia' => 'externa'];
+        $count = Carrera::count();
+        $this->postJson('/api/v1/coordinator/students', $payload)->assertUnprocessable()->assertJsonValidationErrors('procedencia');
+        $this->assertDatabaseMissing('users', ['email' => $payload['email']]);
+        $this->assertSame($count, Carrera::count());
+        Notification::assertNothingSent();
     }
 
     public function test_internal_origin_accepts_same_career_and_rejects_inactive_offer(): void
@@ -127,18 +124,15 @@ class CoordinatorStudentOriginTest extends CoordinatorWorkflowTestCase
         $this->assertDatabaseMissing('users', ['email' => $payload['email']]);
     }
 
-    public function test_external_registration_validates_origin_destination_and_modality(): void
+    public function test_internal_registration_validates_origin_destination_and_modality(): void
     {
         $context = $this->scenario();
         $payload = $this->payload($context);
-        foreach (['carrera_origen', 'universidad_origen', 'tipo_institucion'] as $field) {
-            $this->postJson('/api/v1/coordinator/students', [...$payload, $field => ''])
-                ->assertUnprocessable()->assertJsonValidationErrors($field);
-        }
+        $this->postJson('/api/v1/coordinator/students', [...$payload, 'carrera_origen_id' => null])->assertUnprocessable()->assertJsonValidationErrors('carrera_origen_id');
         $this->postJson('/api/v1/coordinator/students', [...$payload, 'procedencia' => 'desconocida'])
             ->assertUnprocessable()->assertJsonValidationErrors('procedencia');
-        $this->postJson('/api/v1/coordinator/students', [...$payload, 'universidad_origen' => 'UEB'])
-            ->assertUnprocessable()->assertJsonValidationErrors('universidad_origen');
+        $this->postJson('/api/v1/coordinator/students', [...$payload, 'procedencia' => 'externa', 'universidad_origen' => 'UEB'])
+            ->assertUnprocessable()->assertJsonValidationErrors('procedencia');
         $this->postJson('/api/v1/coordinator/students', [...$payload, 'carrera_id' => $context['otherCareer']->id])->assertForbidden();
         $otherModality = Modalidad::query()->create(['nombre' => 'Modalidad ajena', 'activa' => true]);
         $this->postJson('/api/v1/coordinator/students', [...$payload, 'modalidad_id' => $otherModality->id])->assertUnprocessable();
@@ -151,14 +145,14 @@ class CoordinatorStudentOriginTest extends CoordinatorWorkflowTestCase
         $context = $this->scenario();
         $payload = $this->payload($context);
         $id = $this->postJson('/api/v1/coordinator/students', [...$payload,
-            'procedencia' => 'interna', 'carrera_origen_id' => $context['otherCareer']->id,
+            'procedencia' => 'interna', 'carrera_origen_id' => $context['career']->id,
         ])->assertCreated()->json('data.id');
         $this->setState(User::findOrFail($id)->solicitudesComoEstudiante()->sole(), 'terminado', $context['coordinator']);
-        $this->putJson('/api/v1/coordinator/students/'.$id, $payload)->assertOk()
+        $this->putJson('/api/v1/coordinator/students/'.$id, [...$payload, 'procedencia' => 'externa'])->assertOk()
             ->assertJsonPath('data.antecedentes_academicos.0.procedencia', 'externa')
             ->assertJsonPath('data.antecedentes_academicos.0.carrera_origen_id', null);
         $this->assertSame(1, User::findOrFail($id)->antecedentesAcademicos()->count());
-        Notification::assertSentTo(User::findOrFail($id), TemporaryPasswordNotification::class);
+        Notification::assertSentTo(User::findOrFail($id), AccountActivationNotification::class);
     }
 
     public function test_active_request_blocks_origin_institution_and_provenance_changes_atomically(): void
@@ -225,7 +219,7 @@ class CoordinatorStudentOriginTest extends CoordinatorWorkflowTestCase
             'nombres_completos' => 'Estudiante homologación', 'tipo_identificacion' => 'cedula', 'cedula' => '0100000009',
             'email' => 'origin-flow@example.test', 'numero_celular' => '0991234567',
             'carrera_id' => $context['career']->id, 'modalidad_id' => $modality->id,
-            'procedencia' => 'externa', 'universidad_origen' => 'Universidad de Cuenca', 'tipo_institucion' => 'publica',
+            'procedencia' => 'interna', 'carrera_origen_id' => $context['career']->id, 'universidad_origen' => 'Universidad de Cuenca', 'tipo_institucion' => 'publica',
             'carrera_origen' => 'Software', 'periodo_cursado' => 'Segundo ciclo / semestre',
         ];
     }

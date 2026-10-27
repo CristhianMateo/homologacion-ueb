@@ -23,6 +23,6 @@ class CredentialsController extends Controller
 
     private function response(bool $sent): JsonResponse
     {
-        return response()->json(['success' => true, 'credentials_email_sent' => $sent, 'message' => $sent ? 'Nuevas credenciales enviadas. La contraseña anterior dejó de ser válida.' : 'Se generó una nueva contraseña temporal, pero el correo no pudo enviarse. Reintente el envío o utilice Recuperar contraseña.']);
+        return response()->json(['success' => true, 'credentials_email_sent' => $sent, 'message' => $sent ? 'Enlace temporal para establecer contraseña reenviado. Los enlaces anteriores dejaron de ser válidos.' : 'La cuenta se conserva, pero no se pudo enviar el enlace para establecer contraseña. Revise la configuración del correo y reintente la invitación.']);
     }
 }

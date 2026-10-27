@@ -81,7 +81,7 @@ class TechnicalReportTest extends CoordinatorWorkflowTestCase
         $this->assertStringContainsString('Malla vigente nueve ciclos', $pdf);
         $this->assertStringContainsString('CAL-1', $pdf);
         $this->assertStringContainsString(mb_convert_encoding('Cálculo I', 'Windows-1252', 'UTF-8'), $pdf);
-        $this->assertStringContainsString('primero', $pdf);
+        $this->assertStringContainsString('(1) Tj', $pdf);
         $this->assertStringContainsString('No existen materias aprobadas de origen.', $pdf);
         $this->assertStringContainsString('EJEMPLO-UEB-', $pdf);
         $this->assertSame('terminado', $solicitud->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);

@@ -22,6 +22,13 @@ class UpdateSubjectRequest extends FormRequest
      *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('nivel_ciclo')) {
+            $this->merge(['nivel_ciclo' => AcademicLevel::normalize($this->input('nivel_ciclo'))]);
+        }
+    }
+
     public function rules(): array
     {
         return [

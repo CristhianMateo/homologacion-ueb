@@ -13,6 +13,101 @@ use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
 class StudentImportTest extends CoordinatorWorkflowTestCase
 {
+    private function cycleRecord(array $case, string $suffix, array $attributes = []): StudentRegister
+    {
+        return StudentRegister::create([...['tipo_identificacion' => 'pasaporte', 'cedula' => 'CYCLE'.$suffix, 'nombres' => 'Estudiante '.$suffix, 'apellidos' => 'Prueba', 'email' => 'cycle'.strtolower($suffix).'@example.test', 'carrera_id' => $case['career']->id, 'importado_por_id' => $case['coordinator']->id], ...$attributes]);
+    }
+
+    public function test_cycle_counts_and_career_filters_include_only_assigned_students(): void
+    {
+        $c = $this->scenario();
+        $this->cycleRecord($c, 'A', ['ciclo_academico' => 3, 'apellidos' => 'García']);
+        $this->cycleRecord($c, 'B', ['ciclo_academico' => 3]);
+        $this->cycleRecord($c, 'C');
+        $this->cycleRecord($c, 'D', ['carrera_id' => $c['otherCareer']->id, 'ciclo_academico' => 4]);
+        $base = '/api/v1/coordinator/student-register';
+        $this->getJson($base.'/cycle-summary')->assertOk()->assertJsonPath('data.total', 3)->assertJsonPath('data.sin_ciclo', 1)->assertJsonPath('data.con_ciclo', 2)->assertJsonPath('data.ciclos.0.ciclo', 3)->assertJsonPath('data.ciclos.0.total', 2);
+        $this->getJson($base.'/cycle-summary?search=Garc%C3%ADa')->assertOk()->assertJsonPath('data.total', 1);
+        $this->getJson($base.'/cycle-summary?carrera_id='.$c['otherCareer']->id)->assertOk()->assertJsonPath('data.total', 0);
+        $this->getJson($base.'?sin_ciclo=1')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.cedula', 'CYCLEC');
+        $this->getJson($base.'?carrera_id='.$c['otherCareer']->id)->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson($base.'?per_page=100')->assertOk()->assertJsonPath('per_page', 100)->assertJsonCount(3, 'data');
+    }
+
+    public function test_confirmed_bulk_assignment_moves_students_between_cycles_without_changing_requests(): void
+    {
+        $c = $this->scenario('en_proceso');
+        $first = $this->cycleRecord($c, 'A');
+        $second = $this->cycleRecord($c, 'B', ['ciclo_academico' => 2]);
+        $historical = $c['solicitud']->fresh()->getAttributes();
+        $body = ['registros' => [['id' => $first->id, 'ciclo_actual' => null], ['id' => $second->id, 'ciclo_actual' => 2]], 'ciclo_academico' => 3, 'confirmar' => true];
+        $this->patchJson('/api/v1/coordinator/student-register/cycles', $body)->assertOk()->assertJsonPath('data.actualizados', 2);
+        $this->getJson('/api/v1/coordinator/student-register?ciclo=3')->assertOk()->assertJsonCount(2, 'data');
+        $this->getJson('/api/v1/coordinator/student-register?sin_ciclo=1')->assertOk()->assertJsonCount(0, 'data');
+        $this->assertSame($historical, $c['solicitud']->fresh()->getAttributes());
+        $this->assertSame(2, Solicitud::count());
+        $this->patchJson('/api/v1/coordinator/student-register/cycles', ['registros' => [['id' => $first->id, 'ciclo_actual' => 3]], 'ciclo_academico' => null, 'confirmar' => true])->assertOk()->assertJsonPath('data.actualizados', 1);
+        $this->assertNull($first->fresh()->ciclo_academico);
+        $this->assertEquals(3, $second->fresh()->ciclo_academico);
+    }
+
+    public function test_bulk_assignment_requires_confirmation_and_rejects_foreign_students_atomically(): void
+    {
+        $c = $this->scenario();
+        $own = $this->cycleRecord($c, 'A');
+        $foreign = $this->cycleRecord($c, 'B', ['carrera_id' => $c['otherCareer']->id]);
+        $url = '/api/v1/coordinator/student-register/cycles';
+        $body = ['registros' => [['id' => $own->id, 'ciclo_actual' => null]], 'ciclo_academico' => 4];
+        $this->patchJson($url, $body)->assertUnprocessable()->assertJsonValidationErrors('confirmar');
+        $this->patchJson($url, [...$body, 'confirmar' => true, 'registros' => [...$body['registros'], ['id' => $foreign->id, 'ciclo_actual' => null]]])->assertNotFound();
+        $this->assertNull($own->fresh()->ciclo_academico);
+        $this->assertNull($foreign->fresh()->ciclo_academico);
+        $this->asUser($c['student']);
+        $this->patchJson($url, [...$body, 'confirmar' => true])->assertForbidden();
+        $this->getJson('/api/v1/coordinator/student-register/cycle-summary')->assertForbidden();
+    }
+
+    public function test_bulk_assignment_rejects_stale_cycles_and_cycles_outside_the_career(): void
+    {
+        $c = $this->scenario();
+        $c['career']->update(['numero_ciclos' => 8]);
+        $first = $this->cycleRecord($c, 'A', ['ciclo_academico' => 2]);
+        $second = $this->cycleRecord($c, 'B');
+        $url = '/api/v1/coordinator/student-register/cycles';
+        $body = ['registros' => [['id' => $first->id, 'ciclo_actual' => null], ['id' => $second->id, 'ciclo_actual' => null]], 'ciclo_academico' => 3, 'confirmar' => true];
+        $this->patchJson($url, $body)->assertConflict();
+        $this->assertEquals(2, $first->fresh()->ciclo_academico);
+        $this->assertNull($second->fresh()->ciclo_academico);
+        $body['registros'][0]['ciclo_actual'] = 2;
+        $this->patchJson($url, [...$body, 'ciclo_academico' => 9])->assertUnprocessable()->assertJsonValidationErrors('ciclo_academico');
+        $this->patchJson($url, [...$body, 'ciclo_academico' => 11])->assertUnprocessable()->assertJsonValidationErrors('ciclo_academico');
+        $this->assertEquals(2, $first->fresh()->ciclo_academico);
+        $this->assertNull($second->fresh()->ciclo_academico);
+    }
+
+    public function test_cycle_students_link_to_their_existing_recognition_without_creating_duplicates(): void
+    {
+        $c = $this->scenario('en_proceso');
+        StudentRegister::create(['tipo_identificacion' => 'pasaporte', 'cedula' => 'CYCLE001', 'nombres' => 'Ana', 'apellidos' => 'Pérez', 'email' => 'cycle@example.test', 'carrera_id' => $c['career']->id, 'user_id' => $c['student']->id, 'ciclo_academico' => 4, 'importado_por_id' => $c['coordinator']->id]);
+        $this->getJson('/api/v1/coordinator/student-register?ciclo=4')->assertOk()->assertJsonPath('data.0.reconocimiento_activo_id', $c['solicitud']->id)->assertJsonMissingPath('data.0.account');
+        $this->asUser($c['otherCoordinator']);
+        $this->getJson('/api/v1/coordinator/student-register?ciclo=4')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_phone_and_cycle_can_be_updated_only_in_assigned_careers(): void
+    {
+        $c = $this->scenario();
+        $record = StudentRegister::create(['tipo_identificacion' => 'pasaporte', 'cedula' => 'EDIT001', 'nombres' => 'Ana', 'apellidos' => 'Pérez Ríos', 'email' => 'edit@example.test', 'carrera_id' => $c['career']->id, 'importado_por_id' => $c['coordinator']->id]);
+        $url = '/api/v1/coordinator/student-register/'.$record->id;
+        $this->patchJson($url, ['numero_celular' => '0991234567', 'ciclo_academico' => 4])->assertOk()->assertJsonPath('data.numero_celular', '0991234567');
+        $this->getJson('/api/v1/coordinator/student-register?search=Ríos&ciclo=4')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/v1/coordinator/student-register?ciclo=3')->assertOk()->assertJsonCount(0, 'data');
+        $this->patchJson($url, ['numero_celular' => '123', 'ciclo_academico' => 11])->assertUnprocessable()->assertJsonValidationErrors(['numero_celular', 'ciclo_academico']);
+        $this->asUser($c['otherCoordinator']);
+        $this->patchJson($url, ['numero_celular' => null])->assertNotFound();
+        $this->assertDatabaseHas('student_registers', ['id' => $record->id, 'numero_celular' => '0991234567', 'ciclo_academico' => 4]);
+    }
+
     public function test_coordinator_imports_only_assigned_careers_and_phone_is_optional(): void
     {
         $c = $this->scenario();

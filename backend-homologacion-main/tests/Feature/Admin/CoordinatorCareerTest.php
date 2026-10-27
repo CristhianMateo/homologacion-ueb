@@ -9,7 +9,7 @@ use App\Models\Facultad;
 use App\Models\Modalidad;
 use App\Models\Role;
 use App\Models\User;
-use App\Notifications\TemporaryPasswordNotification;
+use App\Notifications\AccountActivationNotification;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -56,8 +56,8 @@ class CoordinatorCareerTest extends TestCase
 
         $coordinator = User::query()->findOrFail($coordinatorId);
         $this->assertTrue($coordinator->must_change_password);
-        $this->assertTrue(Hash::check('0200000008', $coordinator->password));
-        Notification::assertSentTo($coordinator, TemporaryPasswordNotification::class);
+        $this->assertFalse(Hash::check('0200000008', $coordinator->password));
+        Notification::assertSentTo($coordinator, AccountActivationNotification::class);
         $this->assertDatabaseHas('carreras', ['id' => $career, 'facultad_id' => $faculty]);
         $this->assertDatabaseHas('coordinador_carreras', ['coordinador_id' => $coordinatorId, 'carrera_id' => $career]);
     }

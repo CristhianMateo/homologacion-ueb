@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api\Coordinator;
 
 use App\Models\AntecedenteAcademico;
+use App\Models\TramiteProceso;
 use App\Rules\IdentificationNumber;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -30,6 +31,12 @@ class SaveStudentRequest extends FormRequest
         $id = $this->route('student');
         $internal = $this->input('procedencia') === 'interna';
         $external = $this->input('procedencia') === 'externa';
+        $processId = $this->input('tramite_proceso_id');
+        $newRecognition = ! $id && (! $this->filled('tramite_proceso_id') || (filter_var($processId, FILTER_VALIDATE_INT) !== false && TramiteProceso::whereKey($processId)->whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'reconocimiento'))->exists()));
+        $origin = Rule::exists('carreras', 'id');
+        if ($newRecognition) {
+            $origin->whereIn('id', $this->user()->carrerasCoordinadas()->pluck('carreras.id')->all());
+        }
 
         return [
             'nombres' => ['required_with:apellidos', 'string', 'max:120'],
@@ -43,8 +50,8 @@ class SaveStudentRequest extends FormRequest
             'numero_celular' => ['required', 'string', 'regex:/\A[0-9]{10}\z/'],
             'carrera_id' => ['required', 'integer', 'exists:carreras,id'],
             'tramite_proceso_id' => ['sometimes', 'required', 'integer', 'exists:tramite_proceso,id'],
-            'procedencia' => ['sometimes', 'required', Rule::in(['interna', 'externa'])],
-            'carrera_origen_id' => [Rule::excludeIf($external), 'required', 'integer', 'exists:carreras,id'],
+            'procedencia' => [Rule::requiredIf($newRecognition), 'sometimes', 'required', Rule::in($newRecognition ? ['interna'] : ['interna', 'externa'])],
+            'carrera_origen_id' => [Rule::excludeIf($external), 'required', 'integer', $origin],
             'carrera_origen' => [Rule::excludeIf(! $external), 'required', 'string', 'max:255'],
             'universidad_origen' => [Rule::excludeIf($internal), 'required', 'string', 'max:255'],
             'tipo_institucion' => [Rule::excludeIf($internal), 'required', 'string', 'in:publica,privada,instituto'],
@@ -57,6 +64,7 @@ class SaveStudentRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'procedencia.in' => 'Reconocimiento solo admite estudios realizados dentro de la UEB.',
             'nombres.required_with' => 'Ingrese los nombres por separado de los apellidos.',
             'apellidos.required_with' => 'Ingrese los apellidos por separado de los nombres.',
             'email.unique' => 'Ya existe una cuenta registrada con este correo.',

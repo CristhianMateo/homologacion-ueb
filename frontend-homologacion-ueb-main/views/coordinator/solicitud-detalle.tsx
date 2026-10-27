@@ -1,22 +1,26 @@
 'use client'
 
-import { FormEvent, useState } from 'react'
+import { FormEvent, useEffect, useState } from 'react'
 import { Check, Download, FileText, X } from 'lucide-react'
 import { tramiteLabel } from '@/lib/requirements'
-import { api, ApiError, download, Paginated, upload } from '@/lib/api'
+import { api, ApiError, download, Paginated, pdfPreview, upload } from '@/lib/api'
 import { academicConclusion, docEstadoLabels, estadoLabel, formatDate } from '@/lib/format'
 import { href } from '@/lib/router'
 import { Alert, Empty, Field, fieldError, KeyValue, Loading, PageHeader, Panel, StatusPill, Timeline, WorkflowProgress, useAction, useAsync } from '@/components/app/ui'
+import { CurriculumComparison, CorrespondenceTable } from './curriculum-comparison'
+import { AcademicDocuments } from './academic-documents'
+import { ProcedureChange } from './procedure-change'
 import { Malla } from './catalogo'
 
 type Detalle = {
   id: number
   criterio_coincidencia?: {minimo:number;inclusivo:boolean}
   carrera_origen?: string | null
+  procedencia_origen?: string | null
   procedencia_estudios: string
   carrera?: { id: number; nombre: string } | null
   estudiante?: { id: number; nombres_completos: string; cedula: string; email: string; tiene_proceso_previo?: boolean; detalle_proceso_previo?: string | null; procesos_anteriores?: number; antecedente_academico?: {universidad_origen: string; carrera_origen: string} }
-  tramite?: { tipo_tramite: { nombre: string }; tipo_proceso: { nombre: string } }
+  tramite?: { id?:number; tipo_tramite: { nombre: string }; tipo_proceso: { nombre: string } }
   estado_actual?: { id: number; nombre: string } | null
   historial_estados?: { id: number; estado: { nombre: string }; observacion: string | null; etapa_origen: string | null; usuario_responsable: { nombres_completos: string } | null; created_at: string }[]
   circuito_electronico?:boolean
@@ -106,6 +110,15 @@ function Analisis({ s, onChanged }: { s: Detalle; onChanged: () => void }) {
   const [editing, setEditing] = useState<number | null>(null)
   const [sourceSearch, setSourceSearch] = useState('')
   const [origins, setOrigins] = useState<number[]>([])
+  const [showComparative,setShowComparative]=useState(false)
+  const [comparativePdf,setComparativePdf]=useState<string|null>(null)
+  useEffect(()=>()=>{if(comparativePdf)URL.revokeObjectURL(comparativePdf)},[comparativePdf])
+  async function previewComparative(){
+    if(showComparative){setShowComparative(false);setComparativePdf(null);return}
+    setShowComparative(true);await comps.reload()
+    const blob=await action.run(()=>pdfPreview(`/coordinator/solicitudes/${s.id}/comparative-preview`))
+    if(blob)setComparativePdf(URL.createObjectURL(blob))
+  }
   const [target, setTarget] = useState('')
   const [percentage, setPercentage] = useState('')
   const invalidPercentage = percentage !== '' && (criterion.inclusivo ? Number(percentage) < criterion.minimo : Number(percentage) <= criterion.minimo)
@@ -156,18 +169,18 @@ function Analisis({ s, onChanged }: { s: Detalle; onChanged: () => void }) {
         <Field label="Malla de destino UEB"><select required disabled={rows.length > 0} value={selectedDestination} onChange={e => { setPair({ ...pair, destino: e.target.value }); clearForm() }}><option value="">Selecciona una malla</option>{curricula.data?.destino.map(m => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></Field>
       </div><div className="form-actions"><button type="button" className="btn btn-primary" disabled={!selectedOrigin || !selectedDestination} onClick={() => setPhase(1)}>Continuar a equivalencias</button></div></div>}
       {activePhase === 1 && selectedOrigin && selectedDestination && <form className="form-grid manual-comparison-form" onSubmit={save}>
-        <Field label="1. Materia que se reconocerá en la UEB"><select required value={target} onChange={e => setTarget(e.target.value)}><option value="">Selecciona una materia</option>{destinations.map(a => <option key={a.id} value={a.id} disabled={usedTargets.has(a.id)}>{a.codigo_asignatura} · {a.nombre_asignatura} ({a.numero_creditos} créditos){usedTargets.has(a.id) ? ' · Ya comparada' : ''}</option>)}</select></Field>
-        <fieldset className="origin-subjects"><legend>2. Materias de origen que la respaldan <span className="required-mark">*</span></legend><p className="field-hint">Selecciona una o dos (1:1 o 2:1). Los créditos se suman; una materia no puede utilizarse dos veces.</p><input type="search" aria-label="Buscar materias de origen" placeholder="Buscar por código o nombre…" value={sourceSearch} onChange={e=>setSourceSearch(e.target.value)}/>{sources.filter(a=>`${a.codigo_asignatura} ${a.nombre_asignatura}`.toLocaleLowerCase().includes(sourceSearch.toLocaleLowerCase())).map(a => <label key={a.id}><input type="checkbox" disabled={usedOrigins.has(a.id) || (!origins.includes(a.id) && origins.length >= 2)} checked={origins.includes(a.id)} onChange={e => setOrigins(e.target.checked ? [...origins, a.id] : origins.filter(id => id !== a.id))} /><span><strong>{a.codigo_asignatura} · {a.nombre_asignatura}</strong><small>{a.numero_creditos} créditos{usedOrigins.has(a.id) ? ' · Ya utilizada' : ''}</small></span></label>)}</fieldset>
-
-        <Field label="3. Similitud de contenidos (%)" hint={`Coincidencia ${criterion.inclusivo ? "mínima de" : "mayor a"} ${criterion.minimo} %; máximo 100 %.`} error={fieldError(action.error, 'porcentaje_coincidencia') ?? (invalidPercentage ? `Revisa el mínimo de ${criterion.minimo} % indicado.` : undefined)}><input required type="number" min={criterion.minimo + (criterion.inclusivo ? 0 : 0.01)} max={100} step="0.01" value={percentage} onChange={e => { setPercentage(e.target.value); action.setError(null) }} /></Field>
+        <CurriculumComparison originName={originCurriculum?.nombre} destinationName={destinationCurriculum?.nombre} sources={sources} destinations={destinations} origins={origins} target={target} usedOrigins={usedOrigins} usedTargets={usedTargets} search={sourceSearch} onSearch={setSourceSearch} onOrigins={setOrigins} onTarget={setTarget} busy={action.busy}/>
+        <Field label="Similitud de contenidos (%)" hint={`Coincidencia ${criterion.inclusivo ? "mínima de" : "mayor a"} ${criterion.minimo} %; máximo 100 %.`} error={fieldError(action.error, 'porcentaje_coincidencia') ?? (invalidPercentage ? `Revisa el mínimo de ${criterion.minimo} % indicado.` : undefined)}><input required type="number" min={criterion.minimo + (criterion.inclusivo ? 0 : 0.01)} max={100} step="0.01" value={percentage} onChange={e => { setPercentage(e.target.value); action.setError(null) }} /></Field>
         <Field label="Justificación de la equivalencia"><textarea maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder="Describe los contenidos revisados y el motivo de tu decisión." /></Field>
         <div className="analysis-credit-summary">Créditos de origen: <strong>{credits}</strong> · Destino: <strong>{destinationCredits}</strong>{target && credits < destinationCredits && <p>Los créditos de origen son insuficientes para cubrir la materia de destino.</p>}</div>
-        <div className="form-actions comparison-save"><span className="field-hint">{!target ? 'Selecciona primero la materia de destino.' : !origins.length ? 'Marca al menos una materia de origen.' : !percentage ? 'Indica el porcentaje de similitud.' : 'Guarda esta equivalencia para agregar la siguiente.'}</span>{editing && <button type="button" className="btn btn-outline" onClick={clearForm}>Cancelar edición</button>}<button className="btn btn-primary" disabled={action.busy || !origins.length || !target || percentage === '' || invalidPercentage || Number(percentage) > 100}>{editing ? 'Guardar equivalencia' : 'Añadir equivalencia'}</button></div>
+        <div className="form-actions comparison-save"><span className="field-hint">{!target ? 'Selecciona primero la materia de destino.' : !origins.length ? 'Marca al menos una materia de origen.' : !percentage ? 'Indica el porcentaje de similitud.' : 'Guarda esta equivalencia para agregar la siguiente.'}</span>{editing && <button type="button" className="btn btn-outline" onClick={clearForm}>Cancelar edición</button>}<button className="btn btn-primary" disabled={action.busy || !origins.length || origins.length > 2 || !target || percentage === '' || invalidPercentage || Number(percentage) > 100}>{editing ? 'Guardar equivalencia' : 'Añadir equivalencia'}</button></div>
       </form>}
     </>)}
     {editable && activePhase === 1 && rows.length > 0 && <div className="form-actions"><span>{rows.length} equivalencia(s) guardada(s).</span><button type="button" className="btn btn-outline" disabled={editing !== null} onClick={() => setPhase(2)}>Continuar a revisión final</button></div>}
     {deleteId !== null && <div className="confirm-banner" role="alert"><strong>¿Eliminar esta equivalencia? El resultado se recalculará.</strong><button className="btn btn-outline" onClick={() => setDeleteId(null)}>Cancelar</button><button className="btn btn-danger" disabled={action.busy} onClick={() => remove(deleteId)}>Confirmar eliminación</button></div>}
-    {rows.length > 0 && <><h4>Equivalencias guardadas ({rows.length})</h4><div className="table-wrap"><table className="data-table"><thead><tr><th>Materias de origen</th><th>Materia UEB</th><th>Créditos origen / destino</th><th>Coincidencia</th><th>Justificación</th>{editable && <th>Acciones</th>}</tr></thead><tbody>{rows.map(c => <tr key={c.id}><td>{sourcesOf(c).map(a => <div key={a.id}>{a.codigo} · {a.nombre}</div>)}</td><td>{c.asignatura_destino?.nombre}</td><td>{c.creditos_origen_total ?? c.asignatura_origen?.creditos} / {c.asignatura_destino?.creditos}</td><td>{Number(c.porcentaje_coincidencia)}%</td><td>{c.observacion || 'Sin observación'}</td>{editable && <td><div className="row-actions"><button className="btn btn-ghost" disabled={action.busy} onClick={() => { setPhase(1); setEditing(c.id); setOrigins(sourcesOf(c).map(a => a.id)); setTarget(String(c.asignatura_destino?.id ?? '')); setPercentage(String(Number(c.porcentaje_coincidencia))); setNote(c.observacion ?? '') }}>Editar</button><button className="btn btn-danger" disabled={action.busy} onClick={() => setDeleteId(c.id)}>Eliminar</button></div></td>}</tr>)}</tbody></table></div></>}
+    <div className="form-actions"><button type="button" className="btn btn-outline" onClick={()=>void previewComparative()}>{showComparative?'Cerrar comparativa':'Ver comparativa'}</button></div>
+    {showComparative&&<section aria-label="Vista previa de la comparativa"><h4>Comparativa académica · Formato V</h4>{comparativePdf&&<iframe title="Formato V institucional" src={comparativePdf} style={{width:'100%',height:'65vh',border:0}}/>}<p>Datos registrados en este expediente. Las calificaciones no registradas se muestran como N/R. El formato institucional se administra en Plantillas.</p><CorrespondenceTable rows={rows}/>{!rows.length&&<Empty>Aún no has guardado equivalencias.</Empty>}</section>}
+    {rows.length > 0 && <><h4>Equivalencias guardadas ({rows.length})</h4><CorrespondenceTable rows={rows} editable={editable} busy={action.busy} onEdit={id=>{const c=rows.find(row=>row.id===id);if(!c)return;setPhase(1);setEditing(c.id);setOrigins(sourcesOf(c).map(a=>a.id));setTarget(String(c.asignatura_destino?.id??''));setPercentage(String(Number(c.porcentaje_coincidencia)));setNote(c.observacion??'')}} onDelete={setDeleteId}/></>}
     {editable && activePhase === 2 && selectedOrigin && selectedDestination && <form className="analysis-finalize" onSubmit={finish}><Field label="Conclusión de la revisión" hint={!rows.length ? 'Explica por qué no existen equivalencias; este texto es obligatorio si no registraste ninguna.' : 'Puedes resumir los criterios revisados y las materias que no tienen equivalencia.'}><textarea required={!rows.length} maxLength={2000} value={conclusionNote} onChange={e => setConclusionNote(e.target.value)} /></Field><p>Finalizar cerrará la edición. El sistema sumará únicamente los créditos de destino respaldados por las equivalencias y el porcentaje mínimo configurado.</p>{confirmFinish ? <div className="confirm-banner" role="alert"><div><strong>¿Finalizar este análisis?</strong><p>Se guardará la conclusión y se cerrará la edición. Después podrás generar el informe académico.</p></div><button type="button" className="btn btn-outline" onClick={() => setConfirmFinish(false)}>Volver a revisar</button><button className="btn btn-primary" disabled={action.busy || editing !== null}>Confirmar y finalizar análisis</button></div> : <button className="btn btn-primary" disabled={action.busy || editing !== null}>Finalizar análisis manual</button>}</form>}
     {s.resultado && <div className="result-summary"><KeyValue items={[
       [editable ? 'Resultado provisional' : 'Resultado', academicConclusion(s.tramite?.tipo_tramite.nombre, s.resultado.conclusion_general, s.resultado.total_creditos_reconocidos)],
@@ -238,7 +251,7 @@ export function CoordinatorSolicitudDetalle({ id }: { id: number }) {
     <>
       <PageHeader icon={FileText} back={s.tramite?.tipo_tramite.nombre ?? "solicitudes"} kicker={`SOLICITUD #${s.id}`} title={s.estudiante?.nombres_completos ?? `Solicitud #${s.id}`} subtitle={s.tramite ? tramiteLabel(s.tramite) : undefined} actions={<StatusPill estado={estado} />} />
       {s.circuito_electronico && s.resultado?.informe_tecnico_disponible && <div className="workflow-next"><strong>Continúa con la firma y remisión electrónica del informe.</strong><a className="btn btn-primary" href={href(`decanato/${s.id}`)}>Abrir circuito de Decanato</a></div>}
-      <WorkflowProgress current={['pendiente', 'en_revision', 'observado', 'en_recepcion'].includes(estado) ? 0 : estado === 'en_proceso' ? 1 : ['revisado', 'aprobado'].includes(estado) ? 2 : 3} steps={[{ label: s.tramite?.tipo_tramite.nombre === 'reconocimiento' ? 'Requisitos propios' : 'Documentos', description: 'Revisar los configurados', target: 'review-documents' }, { label: 'Análisis académico', description: 'Comparar asignaturas', target: 'review-analysis' }, { label: 'Informe', description: 'Generar resultado', target: 'review-analysis' }, { label: s.secretaria_id ? 'Entrega por Secretaría' : 'Finalización', description: estado === 'cerrado' ? 'Trámite cerrado' : 'Consultar resultado', target: 'review-analysis' }]} />
+      {s.tramite?.tipo_tramite.nombre !== 'reconocimiento' && <WorkflowProgress current={['pendiente', 'en_revision', 'observado', 'en_recepcion'].includes(estado) ? 0 : estado === 'en_proceso' ? 1 : ['revisado', 'aprobado'].includes(estado) ? 2 : 3} steps={[{ label: s.tramite?.tipo_tramite.nombre === 'reconocimiento' ? 'Requisitos propios' : 'Documentos', description: 'Revisar los configurados', target: 'review-documents' }, { label: 'Análisis académico', description: 'Comparar asignaturas', target: 'review-analysis' }, { label: 'Informe', description: 'Generar resultado', target: 'review-analysis' }, { label: s.secretaria_id ? 'Entrega por Secretaría' : 'Finalización', description: estado === 'cerrado' ? 'Trámite cerrado' : 'Consultar resultado', target: 'review-analysis' }]} />}
       {['pendiente', 'en_revision', 'observado', 'en_proceso'].includes(estado) && <CurriculumReadiness s={s} />}
       <Alert error={detail.error} onRetry={detail.reload} />
       {(s.estudiante?.procesos_anteriores ?? 0) > 0 && <div className="api-info">Este estudiante registra {s.estudiante?.procesos_anteriores} proceso(s) anterior(es). Consulta su historial en Estudiantes → Procesos.</div>}
@@ -253,9 +266,11 @@ export function CoordinatorSolicitudDetalle({ id }: { id: number }) {
           <details><summary>Ver movimientos y responsables ({s.historial_estados?.length ?? 0})</summary><Timeline items={(s.historial_estados ?? []).slice().reverse().map((h) => ({ id: h.id, estado: h.estado.nombre, observacion: h.observacion, fecha: formatDate(h.created_at, true), actor: h.usuario_responsable?.nombres_completos }))} /></details>
         </Panel>
       </div>
-      <div className="api-info">{s.secretaria_id ? 'Secretaría recibe y remite el expediente. Coordinación realiza la revisión académica. Al generar el informe, Secretaría registrará la entrega del resultado y el cierre administrativo.' : 'Reconocimiento se gestiona en Coordinación. Revisa los requisitos que configuraste para la carrera, si los hay, y continúa con la comparación de mallas y el informe.'}</div>
-      <div id="review-documents" className="workflow-section"><Documentos solicitudId={s.id} estado={estado} onChanged={refresh} /></div>
+      <div className="api-info">{s.secretaria_id ? 'Secretaría recibe y remite el expediente. Coordinación realiza la revisión académica. Al generar el informe, Secretaría registrará la entrega del resultado y el cierre administrativo.' : 'Reconocimiento se gestiona en Coordinación sin checklist documental. Continúa directamente con la selección de mallas, la comparación y el informe.'}</div>
+      {s.tramite?.tipo_tramite.nombre !== 'reconocimiento' && <div id="review-documents" className="workflow-section"><Documentos solicitudId={s.id} estado={estado} onChanged={refresh} /></div>}
+      {!s.resultado && ['pendiente','en_recepcion','en_revision','observado','en_proceso'].includes(estado) && <ProcedureChange internal={s.procedencia_origen==='interna'} id={s.id} careerId={s.carrera?.id} current={s.tramite?.id} secretaryId={s.secretaria_id} onChanged={refresh}/>}
       <div id="review-analysis" className="workflow-section"><Analisis s={s} onChanged={refresh} /></div>
+      {s.resultado&&<AcademicDocuments id={s.id} onChanged={refresh}/>}
       {estado === 'en_consejo' && !s.resolucion && <ResolucionForm endpoint={`/coordinator/solicitudes/${s.id}/resolution`} onDone={refresh} />}
       {s.resolucion && (
         <Panel title="Resolución">

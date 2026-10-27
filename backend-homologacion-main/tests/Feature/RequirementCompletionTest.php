@@ -4,8 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\Modalidad;
 use App\Models\User;
+use App\Notifications\AccountActivationNotification;
 use App\Notifications\ResetPasswordNotification as ResetPassword;
-use App\Notifications\TemporaryPasswordNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
@@ -69,8 +69,9 @@ class RequirementCompletionTest extends CoordinatorWorkflowTestCase
             'tipo_institucion' => 'publica', 'periodo_cursado' => '2025',
         ]);
         $this->patchJson('/api/v1/student/antecedentes/'.$record->id, ['periodo_cursado' => 'Séptimo ciclo / semestre'])
-            ->assertOk()->assertJsonPath('data.periodo_cursado', 'Séptimo ciclo / semestre');
-        $this->assertSame('Séptimo ciclo / semestre', $record->fresh()->periodo_cursado);
+            ->assertOk()->assertJsonPath('data.periodo_cursado', '7');
+        $this->assertSame('7', $record->fresh()->periodo_cursado);
+        $this->assertDatabaseHas('antecedentes_academicos', ['id' => $record->id, 'periodo_cursado' => 'Séptimo ciclo / semestre', 'ciclo_academico' => 7]);
     }
 
     public static function roles(): array
@@ -84,12 +85,13 @@ class RequirementCompletionTest extends CoordinatorWorkflowTestCase
         $context = $this->scenario();
         $modality = Modalidad::firstOrFail();
         $context['career']->modalidades()->attach($modality);
+        $context['coordinator']->carrerasCoordinadas()->attach($context['otherCareer']);
         $payload = [
             'nombres_completos' => 'Estudiante nuevo', 'tipo_identificacion' => 'cedula', 'cedula' => '1234567897',
             'email' => 'origin@example.test', 'numero_celular' => '0991234567',
             'carrera_id' => $context['career']->id, 'modalidad_id' => $modality->id,
-            'carrera_origen_id' => $context['otherCareer']->id, 'universidad_origen' => 'Instituto de origen',
-            'tipo_institucion' => 'instituto', 'periodo_cursado' => 'Primer ciclo / semestre',
+            'procedencia' => 'interna', 'carrera_origen_id' => $context['otherCareer']->id, 'universidad_origen' => 'Instituto de origen',
+            'tipo_institucion' => 'publica', 'periodo_cursado' => 'Primer ciclo / semestre',
         ];
         $this->postJson('/api/v1/coordinator/students', [...$payload, 'carrera_origen_id' => $context['career']->id])->assertCreated();
         $payload['email'] = 'origin.second@example.test';
@@ -99,11 +101,11 @@ class RequirementCompletionTest extends CoordinatorWorkflowTestCase
         $this->postJson('/api/v1/coordinator/students', [...$payload, 'periodo_cursado' => 'Undécimo ciclo / semestre'])
             ->assertUnprocessable()->assertJsonValidationErrors('periodo_cursado');
         $id = $this->postJson('/api/v1/coordinator/students', $payload)->assertCreated()->json('data.id');
-        $this->assertDatabaseHas('antecedentes_academicos', ['estudiante_id' => $id, 'carrera_origen' => 'Industrial', 'tipo_institucion' => 'instituto']);
+        $this->assertDatabaseHas('antecedentes_academicos', ['estudiante_id' => $id, 'carrera_origen' => 'Industrial', 'tipo_institucion' => 'publica']);
         $this->putJson('/api/v1/coordinator/students/'.$id, [...$payload, 'periodo_cursado' => 'Décimo ciclo / semestre'])->assertOk();
         $this->assertDatabaseHas('antecedentes_academicos', ['estudiante_id' => $id, 'periodo_cursado' => 'Décimo ciclo / semestre']);
         $this->assertSame(1, User::findOrFail($id)->antecedentesAcademicos()->count());
-        Notification::assertSentTo(User::findOrFail($id), TemporaryPasswordNotification::class);
+        Notification::assertSentTo(User::findOrFail($id), AccountActivationNotification::class);
     }
 
     public function test_profile_accepts_only_ten_digit_phone_numbers(): void
