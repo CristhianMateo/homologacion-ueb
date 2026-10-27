@@ -6,6 +6,7 @@ import { api, ApiUser, UserRole } from '@/lib/api'
 import { firstName, greeting, initials, todayLabel } from '@/lib/format'
 import { href } from '@/lib/router'
 import { ActionFeedback } from './ui'
+import { AccessibilityPreferences } from './accessibility'
 
 export const roleLabels: Record<UserRole, string> = {
   secretaria: 'Secretaría del Decanato',
@@ -112,7 +113,7 @@ export function AppShell({ user, role, section, onLogout, children }: { user: Ap
       <section className="dashboard-main">
         <header ref={headerRef} className="dashboard-header">
           <div className="header-title"><button className="menu-button" aria-expanded={menuOpen} aria-controls="workspace-menu" onClick={() => setMenuOpen(true)} aria-label="Abrir menú"><Menu size={21} /></button>{!institutional && <div><p>{todayLabel()}</p><h1>{greeting()}, {firstName(user.nombres_completos)} <span>✦</span></h1></div>}</div>
-          <div className="header-actions">
+          <div className="header-actions"><AccessibilityPreferences/>
             <span className={`role-chip role-${role}`}><RoleIcon size={14} aria-hidden="true" />{roleLabels[role]}</span>
             {<a className="icon-button notification" href={href('notificaciones')} aria-label={unread ? `${unread} notificaciones sin leer` : 'Notificaciones'}><Bell size={19} />{unread > 0 && <i />}</a>}
             <div className="header-avatar">{initials(user.nombres_completos)}</div>
