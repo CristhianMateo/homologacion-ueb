@@ -8,6 +8,7 @@ use App\Models\TramiteProceso;
 use App\Models\User;
 use App\Notifications\SolicitudActivityNotification;
 use App\Services\DecanatoWorkflowService;
+use App\Services\DemonstrationSignatureService;
 use App\Services\InstitutionalTemplateService;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -49,7 +50,7 @@ class DemonstrationSignatureTest extends CoordinatorWorkflowTestCase
 
     private function enable(array $c): void
     {
-        config(['signatures.demo_enabled' => true, 'signatures.demo_users' => [$c['coordinator']->id, $c['dean']->id]]);
+        config(['signatures.demo_enabled' => true, 'signatures.demo_users' => []]);
     }
 
     private function body(ExpedienteDocumento $doc): array
@@ -68,8 +69,27 @@ class DemonstrationSignatureTest extends CoordinatorWorkflowTestCase
         $url = $this->url($c['doc']);
         $this->getJson($url)->assertOk()->assertJsonPath('available', false);
         $this->postJson($url, $this->body($c['doc']))->assertForbidden();
-        config(['signatures.demo_enabled' => true, 'signatures.demo_users' => []]);
+        config(['signatures.demo_enabled' => true, 'signatures.demo_users' => [$c['dean']->id]]);
         $this->postJson($url, $this->body($c['doc']))->assertForbidden();
+        $this->assertNull($c['doc']->fresh()->demostracion_autorizada_at);
+    }
+
+    public function test_empty_allowlist_enables_signing_roles_but_preserves_case_permissions(): void
+    {
+        $c = $this->setupDemo();
+        $this->enable($c);
+        $service = app(DemonstrationSignatureService::class);
+        $this->assertTrue($service->enabledFor($c['coordinator']->id));
+        $this->assertTrue($service->enabledFor($c['dean']->id));
+        $this->assertFalse($service->enabledFor($c['secretary']->id));
+        $this->assertFalse($service->enabledFor($c['student']->id));
+        config(['signatures.demo_users' => [$c['secretary']->id]]);
+        $this->assertFalse($service->enabledFor($c['secretary']->id));
+        config(['signatures.demo_users' => []]);
+        $this->getJson($this->url($c['doc']))->assertOk()->assertJsonPath('available', true);
+        $this->asUser($c['otherCoordinator']);
+        $c['otherCoordinator']->update(['password' => 'DemoPassword2026!']);
+        $this->postJson($this->url($c['doc']), $this->body($c['doc']))->assertNotFound();
         $this->assertNull($c['doc']->fresh()->demostracion_autorizada_at);
     }
 

@@ -1294,7 +1294,7 @@ input.csv-file-input:disabled::file-selector-button { cursor: not-allowed; }
 .curriculum-search-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(140px,.55fr) auto; gap:18px; align-items:end; }
 .curriculum-search-input { position:relative; }
 .curriculum-search-input>svg { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:#8798ab; pointer-events:none; }
-.admin-shell .curricula-workspace .curriculum-search-input input { padding-left:37px; }
+.admin-shell .curricula-workspace .curriculum-search-input input { padding-left:37px!important; }
 .curriculum-filter-actions { display:flex; align-items:center; gap:8px; }
 .curriculum-filter-actions .btn { white-space:nowrap; }
 .curriculum-library-panel .data-table { min-width:780px; }
@@ -1601,3 +1601,76 @@ html.a11y-reduced-motion *,html.a11y-reduced-motion *::before,html.a11y-reduced-
 html[data-theme=dark] .admin-shell .dashboard-header { background: #182538; border-color: #374b64; }
 html[data-theme=dark] :is(.admin-header-account strong,.admin-dashboard h1,.admin-dashboard h2,.admin-dashboard h3,.admin-stat-card strong) { color:#e0e9f5; }
 html[data-theme=dark] .admin-header-account span { color:#b3c2d5; }
+
+/* Shared night palette covers role-specific components as well as shared panels. */
+@media screen {
+  html[data-theme=dark] {
+    --night-canvas:#0e1726; --night-surface:#182538; --night-raised:#22344c;
+    --night-text:#e4edf8; --night-muted:#b9c9dd; --night-line:#526b88;
+    --night-blue:#b7d8ff; --night-green:#b1efcf; --night-amber:#f9dc9d;
+  }
+  html[data-theme=dark] .dashboard-shell { background:var(--night-canvas); color:var(--night-text); }
+  html[data-theme=dark] .dashboard-header :is(.icon-button,.menu-button) { color:var(--night-blue); }
+  html[data-theme=dark] .dashboard-shell .header-title h1 { color:var(--night-text); }
+  html[data-theme=dark] .dashboard-shell .header-title h1 span { color:#ffb0c0; }
+  html[data-theme=dark] .dashboard-footer :is(strong,span,a) { color:var(--night-muted); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.admin-card,.requests-card,.doc-item,.workflow-details,.workflow-progress,.student-wizard-steps,.comparison-save,.student-review-grid article,.library-editor,.requirement-assignment-columns>section,.assigned-requirements-group,.curriculum-side,.recognition-cycle-assignment,.comparison-preview-dialog,.comparison-preview-header,.decanato-history article) {
+    background:var(--night-surface); color:var(--night-text); border-color:var(--night-line);
+  }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.panel-head,.curriculum-create-panel>.panel-head,.admin-curriculum-filters,.admin-date,.search-input,.search-box,.intake-filters,.toolbar,.secretary-inbox-search,.recognition-cycle-layout nav,.recognition-overview>div,.student-review-grid article>div:first-of-type,.requirement-library-intro,.management-banner,.analysis-guide,.analysis-credit-summary,.admin-setup-flow,.admin-form-note,.student-form-notice,.student-requirements-preview,.student-prior-process,.assignment-summary,.process-selected-detail,.requirement-example-field,.closure-summary) {
+    background:var(--night-raised); color:var(--night-text); border-color:var(--night-line);
+  }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(h1,h2,h3,h4,h5,h6,strong,.page-kicker,.section-kicker,.admin-form-heading,.admin-form-heading>span,.recognition-student-name,.curriculum-name-cell strong,.field>span,.curriculum-filter-heading>span,.recognition-cycle-button,.workflow-details>summary,.notice-main strong,.request-person,.origin) { color:var(--night-text); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(p,small,time,dt,.muted,.field-hint,.cell-sub,.page-subtitle,.recognition-student-detail,.recognition-student-email,.recognition-cycle-nav-title,.recognition-list-tools>label,.recognition-process-state,.admin-date,.admin-stat p,.curriculum-form-footer>span,.curriculum-section-heading>small,.secretary-scope-note,.secretary-inbox-empty>div,.equivalence-note,.equivalence-caption,.doc-main p,.timeline p,.timeline small) { color:var(--night-muted); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(label,.field,.curriculum-section-heading p,.curriculum-filter-heading>small) { color:var(--night-muted); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.admin-card,.curriculum-library-panel,.secretary-workspace) .data-table th { background:var(--night-raised); color:var(--night-text); border-color:var(--night-line); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.data-table td,.recent-table td,.recent-table th,.table-header,.request-row,.secretary-documents article,.analysis-stage,.manual-comparison-form,.profile-assignments>section,.curriculum-plan-section,.curriculum-form-footer,.secretary-process-guide,.timeline li,.notice-list li) { color:var(--night-text); border-color:var(--night-line); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content .data-table tbody tr:hover { background:var(--night-raised); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]) { background:#101d2e; color:var(--night-text); border-color:var(--night-line); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content .search-input input { background:transparent; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(input,textarea)::placeholder { color:#aebfd4; opacity:1; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(input,select,textarea):disabled { background:#223047; color:#b4c2d5; border-color:var(--night-line); }
+  html[data-theme=dark] :is(input[type=checkbox],input[type=radio]) { accent-color:#8dbfff; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.admin-career-option,.admin-modality-options label,.student-origin-options label,.assignment-options label,.assignment-template,.process-choice-options label,.curriculum-side label,.student-wizard-steps button,.analysis-steps button,.catalog-tabs button,.csv-instructions li) { background:var(--night-surface); color:var(--night-text); border-color:var(--night-line); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.admin-career-option.selected,.admin-modality-options label.selected,.student-origin-options label.selected,.assignment-options label.is-selected,.assignment-template.is-selected,.process-choice-options label.selected,.curriculum-side label.selected,.student-wizard-steps .current,.analysis-steps .is-current,.catalog-tabs button.selected,.recognition-cycle-button.is-selected,.recognition-register-table tr.is-selected td,.workflow-progress li.is-current) { background:#284c73; color:#fff; border-color:#95c4ff; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.student-wizard-steps button>span,.workflow-number,.curriculum-name-cell>span,.curriculum-empty-icon,.curriculum-section-heading>span,.process-choice-icon,.secretary-explainer-icon,.secretary-electronic-steps li>span,.secretary-inbox-empty>span,.decanato-history-avatar,.panel-title-icon) { background:#29415e; color:var(--night-blue); border-color:var(--night-line); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.student-wizard-steps .completed,.workflow-progress li.is-complete .workflow-number,.curriculum-section-heading>span.is-complete,.document-step.validated,.validated-check) { background:#174438; color:var(--night-green); border-color:#568f75; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.curriculum-result-count,.recognition-cycle-count,.recognition-cycle-badge,.secretary-total,.secretary-case-number,.secretary-stage,.document-count,.document-version,.assignment-heading>span,.admin-assignment-heading>span) { background:#29415e; color:var(--night-blue); }
+  html[data-theme=dark] .admin-tone-blue { --admin-accent:#a8ccff; --admin-soft:#192e4b; --admin-icon:#284871; --admin-border:#496b96; }
+  html[data-theme=dark] .admin-tone-green { --admin-accent:#a6e5bd; --admin-soft:#19392e; --admin-icon:#24533f; --admin-border:#477a60; }
+  html[data-theme=dark] .admin-tone-purple { --admin-accent:#d6c4ff; --admin-soft:#302744; --admin-icon:#493a65; --admin-border:#75618f; }
+  html[data-theme=dark] .admin-tone-amber { --admin-accent:#f4d594; --admin-soft:#3a301e; --admin-icon:#594820; --admin-border:#897340; }
+  html[data-theme=dark] .dashboard-shell .admin-stat :is(p,strong) { color:var(--night-text); }
+  html[data-theme=dark] .dashboard-shell .admin-stat a { color:var(--admin-accent); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.admin-role-badge,.role-chip,.role-secretaria) { background:#28466b; color:#c2ddff; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.badge-ok,.admin-role-estudiante,.status.approved,.status.received,.secretary-stage-green,.signature-status.verified) { background:#174438; color:var(--night-green); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.badge-off,.admin-badge-warning,.status.rejected,.secretary-stage-red,.signature-status.unsigned) { background:#44232e; color:#ffc3cc; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.admin-role-secretaria,.status.pending,.secretary-stage-amber,.signature-status.pending,.recognition-cycle-badge.is-pending) { background:#40351f; color:var(--night-amber); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.admin-role-decano,.secretary-stage-purple) { background:#3c2c55; color:#dfc8ff; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.api-info,.workflow-next,.secretary-inbox-explainer,.checklist-summary,.student-checklist .checklist-summary) { background:#1b3049; color:#d4e5fb; border-color:#6486aa; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.api-success,.curriculum-import-note,.csv-guidance,.student-checklist .document-step.validated) { background:#17392f; color:var(--night-green); border-color:#568f75; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.csv-format>span,.csv-instructions li>span,.curriculum-import-note>span) { background:#24533f; color:var(--night-green); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.csv-import-panel>.panel-head,.btn-csv-outline) { background:#17392f; color:var(--night-green); border-color:#568f75; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.api-warning,.confirm-banner,.recognition-cycle-notice,.recognition-stat-pending,.library-pending,.doc-observation) { background:#40351f; color:var(--night-amber); border-color:#a38d5d; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.api-alert,.form-error) { background:#44232e; color:#ffc3cc; border-color:#b57583; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.api-alert,.api-warning,.api-success,.api-info,.workflow-next,.csv-guidance,.confirm-banner,.doc-observation) :is(strong,p,small) { color:inherit; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.field-error,.required-mark,.equivalence-pending) { color:#ffc3cc; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content .equivalence-approved { color:var(--night-green); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.btn-outline,.btn-ghost,.outline-button,.recognition-cycle-notice .btn) { background:transparent; color:var(--night-blue); border-color:#7995b5; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.btn-outline,.btn-ghost,.outline-button):hover:not(:disabled) { background:#29415e; color:#fff; }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.recognition-cycle-button:hover,.dashboard-notification-link,.secretary-movements article) { background:#22344c; color:var(--night-text); border-color:var(--night-line); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.search-input>svg,.search-box>svg,.curriculum-search-input>svg,.secretary-search-input>svg,.icon-button,.empty-icon) { color:var(--night-muted); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content .student-wizard-steps::after { color:var(--night-blue); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.pager,.empty-row,.curriculum-empty-state) { color:var(--night-muted); border-color:var(--night-line); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content .back-link { color:var(--night-blue); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content :is(.recognition-register-label,.recognition-overview span:not(.recognition-stat-icon)) { color:var(--night-muted); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content .table-header { background:var(--night-raised); color:var(--night-text); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content .dashboard-notification-link strong { background:#29415e; color:var(--night-blue); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content .equivalence-table:not(.comparison-preview-paper *) tr>:is(th,td) { background:#28394c; color:var(--night-text); border-color:var(--night-line); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content .equivalence-table:not(.comparison-preview-paper *) tr>:is(th,td):nth-child(n+5) { background:#203d37; }
+  html[data-theme=dark] .dashboard-shell .comparison-preview-paper { background:#fff; color:#111; }
+  html[data-theme=dark] .dashboard-shell .comparison-preview-paper :is(h2,h3,strong,p,small,.equivalence-caption,.equivalence-note) { color:#213328; }
+  html[data-theme=dark] .dashboard-shell .comparison-preview-paper .equivalence-table :is(th,td) { color:#111; }
+  html[data-theme=dark] .dashboard-shell .comparison-preview-paper .equivalence-table thead th { color:#111; }
+  html[data-theme=dark].a11y-contrast { --night-surface:#08111e; --night-raised:#17263a; --night-text:#fff; --night-muted:#e2edfa; --night-line:#a0b5cf; }
+}
