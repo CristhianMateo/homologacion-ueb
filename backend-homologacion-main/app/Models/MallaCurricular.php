@@ -7,10 +7,16 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['nombre', 'tipo', 'carrera_id', 'creador_id', 'estudiante_id', 'activa'])]
+#[Fillable(['nombre', 'tipo', 'carrera_id', 'modalidad_id', 'creador_id', 'estudiante_id', 'activa'])]
 class MallaCurricular extends Model
 {
     protected $table = 'mallas_curriculares';
+
+    /** @return BelongsTo<Modalidad, $this> */
+    public function modalidad(): BelongsTo
+    {
+        return $this->belongsTo(Modalidad::class);
+    }
 
     /** @return BelongsTo<Carrera, $this> */
     public function carrera(): BelongsTo

@@ -22,6 +22,7 @@ class CurriculumResource extends JsonResource
             'tipo' => $this->resource->tipo,
             'activa' => $this->resource->activa,
             'carrera' => CareerResource::make($this->whenLoaded('carrera')),
+            'modalidad' => ModalidadResource::make($this->whenLoaded('modalidad')),
             'estudiante' => $this->whenLoaded('estudiante', fn () => $this->resource->estudiante === null ? null : [
                 'id' => $this->resource->estudiante->id,
                 'nombres_completos' => $this->resource->estudiante->nombres_completos,

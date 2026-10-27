@@ -43,34 +43,25 @@ class SolicitudManagementTest extends TestCase
             ->assertJsonStructure(['data' => ['tramite', 'documentos', 'historial_estados', 'resultado', 'resolucion']]);
     }
 
-    public function test_administrator_can_register_and_securely_download_pdf_resolution(): void
+    public function test_administrator_cannot_register_or_download_resolution(): void
     {
         Storage::fake('local');
-        $admin = $this->authenticateAdministrator();
-        $solicitud = $this->createSolicitud('en_consejo', 'Con Resolución');
-        $pdf = UploadedFile::fake()->createWithContent('resolucion.pdf', "%PDF-1.4\ncontenido");
+        $this->authenticateAdministrator();
+        $solicitud = $this->createSolicitud('en_consejo', 'Con resolucion');
 
         $this->post("/api/v1/admin/solicitudes/{$solicitud->id}/resolucion", [
             'numero_resolucion' => 'RES-2026-001',
             'fecha_aprobacion' => '2026-09-22',
-            'archivo' => $pdf,
-        ], ['Accept' => 'application/json'])
-            ->assertCreated()
-            ->assertJsonPath('data.numero_resolucion', 'RES-2026-001')
-            ->assertJsonMissingPath('data.ruta_archivo');
+            'archivo' => UploadedFile::fake()->createWithContent('resolucion.pdf', "%PDF-1.4\ncontenido"),
+        ], ['Accept' => 'application/json'])->assertForbidden();
 
-        $resolution = ResolucionSolicitud::query()->firstOrFail();
-        $this->assertSame($admin->id, $resolution->coordinador_id);
-        $this->assertSame('listo', $solicitud->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
-        $this->assertSame($admin->id, $solicitud->fresh()->ultimoHistorialEstado->usuario_responsable_id);
-        Storage::disk('local')->assertExists($resolution->ruta_archivo);
-
-        $this->get("/api/v1/admin/solicitudes/{$solicitud->id}/resolucion/download", ['Accept' => 'application/json'])
-            ->assertOk()
-            ->assertHeader('content-type', 'application/pdf');
+        $this->getJson("/api/v1/admin/solicitudes/{$solicitud->id}/resolucion/download")->assertForbidden();
+        $this->assertDatabaseMissing('resoluciones_solicitud', ['solicitud_id' => $solicitud->id]);
+        $this->assertSame('en_consejo', $solicitud->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
+        $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
-    public function test_resolution_rejects_duplicate_number_and_non_pdf_file(): void
+    public function test_administrator_resolution_access_is_denied_before_payload_validation(): void
     {
         Storage::fake('local');
         $admin = $this->authenticateAdministrator();
@@ -88,16 +79,16 @@ class SolicitudManagementTest extends TestCase
             'numero_resolucion' => 'RES-DUPLICADA',
             'fecha_aprobacion' => '2026-09-22',
             'archivo' => UploadedFile::fake()->createWithContent('resolucion.pdf', "%PDF-1.4\ncontenido"),
-        ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('numero_resolucion');
+        ], ['Accept' => 'application/json'])->assertForbidden();
 
         $this->post("/api/v1/admin/solicitudes/{$second->id}/resolucion", [
             'numero_resolucion' => 'RES-NUEVA',
             'fecha_aprobacion' => '2026-09-22',
             'archivo' => UploadedFile::fake()->create('archivo.txt', 10, 'text/plain'),
-        ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('archivo');
+        ], ['Accept' => 'application/json'])->assertForbidden();
     }
 
-    public function test_returns_409_and_keeps_storage_empty_when_resolution_is_uploaded_before_council(): void
+    public function test_administrator_resolution_access_is_denied_even_before_council(): void
     {
         Storage::fake('local');
         $this->authenticateAdministrator();
@@ -106,7 +97,7 @@ class SolicitudManagementTest extends TestCase
         $this->post('/api/v1/admin/solicitudes/'.$solicitud->id.'/resolucion', [
             'numero_resolucion' => 'RES-PREMATURA', 'fecha_aprobacion' => '2026-09-23',
             'archivo' => UploadedFile::fake()->createWithContent('resolucion.pdf', "%PDF-1.4\ncontenido"),
-        ], ['Accept' => 'application/json'])->assertStatus(409);
+        ], ['Accept' => 'application/json'])->assertForbidden();
 
         $this->assertDatabaseMissing('resoluciones_solicitud', ['solicitud_id' => $solicitud->id]);
         $this->assertSame([], Storage::disk('local')->allFiles());

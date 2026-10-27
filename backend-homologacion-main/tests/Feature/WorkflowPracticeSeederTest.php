@@ -70,7 +70,7 @@ class WorkflowPracticeSeederTest extends TestCase
         $this->assertDatabaseCount('mallas_curriculares', 3);
         $this->assertDatabaseCount('asignaturas_creditos', 14);
         $this->assertDatabaseCount('temas_silabo_asignaturas', 39);
-        $this->assertDatabaseCount('institutional_templates', 5);
+        $this->assertDatabaseCount('institutional_templates', 3);
         $this->assertSame(0, InstitutionalTemplate::whereNotNull('validado_at')->count());
         $this->assertDatabaseCount('solicitudes', 0);
         $this->assertDatabaseCount('resultados_solicitud', 0);
@@ -124,7 +124,7 @@ class WorkflowPracticeSeederTest extends TestCase
 
         $this->assertDatabaseCount('users', 5);
         $this->assertDatabaseCount('asignaturas_creditos', 14);
-        $this->assertDatabaseCount('institutional_templates', 5);
+        $this->assertDatabaseCount('institutional_templates', 3);
         $this->assertTrue(Hash::check('MiClaveNueva2026!', $student->fresh()->password));
         $this->assertFalse($student->fresh()->must_change_password);
         $this->assertSame('Contenido ajustado durante la prueba', $subject->fresh()->nombre_asignatura);

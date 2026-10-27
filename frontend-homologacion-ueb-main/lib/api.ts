@@ -86,7 +86,17 @@ export type AdminDashboard = {
   data: {
     usuarios: { total: number; por_rol: { rol: string; total: number }[]; activos: number; inactivos: number }
     solicitudes: { total: number; por_estado: EstadoConteo[] }
+    estudiantes: { total: number }
+    carreras: { activas: number }
+    importaciones: { total: number; recientes: ImportSummary[] }
+    usuarios_recientes: (Pick<ApiUser, 'id' | 'nombres_completos' | 'email' | 'roles'> & { created_at: string })[]
   }
+}
+
+export type ImportSummary = {
+  id: number
+  confirmado_at: string
+  resultado: { creados: number; existentes: number; errores: number } | null
 }
 
 // ---------------------------------------------------------------------------

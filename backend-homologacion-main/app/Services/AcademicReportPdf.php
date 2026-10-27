@@ -47,6 +47,9 @@ class AcademicReportPdf
                 'creditos_origen' => $credits, 'creditos_destino' => $comparison->asignaturaDestino->numero_creditos,
                 'coincidencia' => (float) $comparison->porcentaje_coincidencia,
                 'ciclo' => $comparison->asignaturaDestino->nivel_ciclo,
+                'ciclo_origen' => $sources->pluck('nivel_ciclo')->implode(' / '),
+                'calificacion_origen' => $comparison->calificacion_origen,
+                'calificacion_destino' => $comparison->calificacion_destino,
                 'creditos_reconocidos' => $solicitud->acceptsSimilarity((float) $comparison->porcentaje_coincidencia) && $credits >= $comparison->asignaturaDestino->numero_creditos ? $comparison->asignaturaDestino->numero_creditos : 0,
             ];
         })->all();
@@ -85,10 +88,13 @@ class AcademicReportPdf
             $this->paragraph('Destino: Universidad Estatal de Bolívar / '.$career, 10);
             $this->y -= 6;
             $tableRows = array_map(fn ($row, $index) => [
-                (string) ($index + 1), $row['origen'], (string) $row['creditos_origen'], 'N/R',
-                $row['ciclo'], $row['destino'], (string) $row['creditos_destino'], 'N/R', number_format((float) $row['coincidencia'], 2, ',', '.').'%',
+                (string) ($index + 1), (string) ($row['ciclo_origen'] ?? 'N/R'), $row['origen'],
+                isset($row['calificacion_origen']) ? number_format((float) $row['calificacion_origen'], 2, ',', '') : 'N/R',
+                (string) $row['ciclo'], $row['destino'],
+                isset($row['calificacion_destino']) ? number_format((float) $row['calificacion_destino'], 2, ',', '') : 'N/R',
+                $row['creditos_reconocidos'] > 0 ? 'Aprueba' : 'No aprueba',
             ], $rows, array_keys($rows));
-            $this->table(['No.', 'Asignatura de origen', 'Cr.', 'Calif.', 'Ciclo', 'Asignatura de destino', 'Cr.', 'Calif.', 'Coincid.'], [23, 127, 25, 35, 45, 127, 25, 35, 65], $tableRows, 7.5);
+            $this->table(['No.', 'Ciclo origen', 'Asignatura de origen', 'Calif.', 'Ciclo destino', 'Asignatura de destino', 'Calif.', 'Resultado'], [24, 36, 132, 38, 36, 132, 38, 71], $tableRows, 7.5, 4);
             $this->paragraph('N/R: calificación no registrada en el expediente.', 9);
         }
         $this->section('Conclusiones y recomendaciones');
@@ -189,13 +195,15 @@ class AcademicReportPdf
     }
 
     /** @param list<string> $headers @param list<int> $widths @param list<list<string>> $rows */
-    private function table(array $headers, array $widths, array $rows, float $size = 9): void
+    private function table(array $headers, array $widths, array $rows, float $size = 9, ?int $splitColumn = null): void
     {
-        $draw = function (array $cells, bool $header = false) use ($widths, $size): void {
+        $draw = function (array $cells, bool $header = false) use ($widths, $size, $splitColumn): void {
             $height = 12 * max(array_map('count', $cells)) + 12;
             $x = 44;
             foreach ($cells as $column => $lines) {
-                if ($header) {
+                if ($splitColumn !== null) {
+                    $this->rectangle($x, $this->y - $height, $widths[$column], $height, $column < $splitColumn ? '0.98 0.90 0.85' : '0.89 0.94 0.85');
+                } elseif ($header) {
                     $this->rectangle($x, $this->y - $height, $widths[$column], $height, '0.94 0.94 0.94');
                 }
                 $this->line($x, $this->y, $x, $this->y - $height);

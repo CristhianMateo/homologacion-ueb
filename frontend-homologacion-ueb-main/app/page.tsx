@@ -4,6 +4,7 @@ import { InstitutionalTemplates } from '@/views/admin/institutional-templates'
 import { SignatureConfiguration } from '@/views/admin/signature-configuration'
 import { DecanatoInbox, DecanatoDetail } from '@/views/decanato'
 import { AdminStudentImport } from '@/views/admin/importar-estudiantes'
+import { AdminDashboardView, AdminImportHistory, AdminStudentsView } from '@/views/admin/dashboard'
 import { SecretaryModule } from '@/views/secretary/module'
 import { SecretaryStudents, SecretaryRequests, SecretaryDetail } from '@/views/secretary/workflow'
 
@@ -18,12 +19,13 @@ import { Loading, PageHeader } from '@/components/app/ui'
 
 // Descargar cada secci?n cuando se abre, evitando cargar todos los paneles al iniciar.
 const AdminCatalogos = dynamic(() => import('@/views/admin/catalogos').then((module) => module.AdminCatalogos), { loading: () => <Loading text="Cargando secci?n?" /> })
+const AdminCurricula = dynamic(() => import('@/views/admin/mallas').then(module => module.AdminCurricula), { loading: () => <Loading /> })
 const CoordinatorStudents = dynamic(() => import('@/views/coordinator/estudiantes').then((module) => module.CoordinatorStudents), { loading: () => <Loading text="Cargando secci?n?" /> })
 const AdminRequirements = dynamic(() => import('@/views/coordinator/requisitos').then(module => module.AdminRequirements))
 const CoordinatorRequirements = dynamic(() => import('@/views/coordinator/requisitos').then((module) => module.CoordinatorRequirements), { loading: () => <Loading text="Cargando secci?n?" /> })
 const PasswordView = dynamic(() => import('@/views/password').then((module) => module.PasswordView), { loading: () => <Loading text="Cargando secci?n?" /> })
 const DashboardView = dynamic(() => import('@/views/dashboard').then((module) => module.DashboardView), { loading: () => <Loading text="Cargando secci?n?" /> })
-const EstudiantesList = dynamic(() => import('@/views/shared').then((module) => module.EstudiantesList), { loading: () => <Loading text="Cargando secci?n?" /> })
+const EstudiantesList = dynamic(() => import('@/views/shared').then((module) => module.EstudiantesList), { loading: () => <Loading /> })
 const SolicitudesList = dynamic(() => import('@/views/shared').then((module) => module.SolicitudesList), { loading: () => <Loading text="Cargando secci?n?" /> })
 const StudentSolicitudes = dynamic(() => import('@/views/student/solicitudes').then((module) => module.StudentSolicitudes), { loading: () => <Loading text="Cargando secci?n?" /> })
 const StudentSolicitudDetalle = dynamic(() => import('@/views/student/solicitud-detalle').then((module) => module.StudentSolicitudDetalle), { loading: () => <Loading text="Cargando secci?n?" /> })
@@ -116,7 +118,7 @@ function RoleRoutes({ user, role, segments }: { user: ApiUser; role: UserRole; s
     if (section === 'decanato') return <SecretaryModule section={section}>{Number.isFinite(id) ? <DecanatoDetail id={id} role={role}/> : <DecanatoInbox role={role}/>}</SecretaryModule>
   }
 
-  if (!section) return <DashboardView user={user} role={role} />
+  if (!section) return role === 'administrador' ? <AdminDashboardView /> : <DashboardView user={user} role={role} />
 
   if (role === 'estudiante') {
     if (section === 'solicitudes') return Number.isFinite(id) ? <StudentSolicitudDetalle id={id} /> : <StudentSolicitudes />
@@ -136,13 +138,16 @@ function RoleRoutes({ user, role, segments }: { user: ApiUser; role: UserRole; s
 
   if (section === 'notificaciones') return <StudentNotificaciones base="/notifications" />
   if (role === 'administrador') {
+    if (section === 'mallas') return Number.isFinite(id) ? <MallaDetalle id={id} base="/admin" /> : <AdminCurricula />
     if (section === 'firma-electronica') return <SignatureConfiguration />
     if (section === 'plantillas') return <InstitutionalTemplates />
     if (section === 'importar-estudiantes') return <AdminStudentImport />
     if (section === 'requisitos') return <AdminRequirements />
     if (section === 'catalogos') return <AdminCatalogos />
-    if (section === 'usuarios') return <AdminUsuarios me={user} />
-    if (section === 'estudiantes') return <EstudiantesList base="/admin" />
+    if (section === 'usuarios') return <AdminUsuarios me={user} initialCreate={param === 'nuevo'} />
+    if (section === 'estudiantes') return param === 'cuentas' ? <EstudiantesList base="/admin" /> : <AdminStudentsView />
+    if (section === 'informacion-academica') return <AdminStudentsView academic />
+    if (section === 'importaciones') return <AdminImportHistory />
   }
 
   return <NotFound />

@@ -9,7 +9,6 @@ use App\Http\Controllers\Api\Admin\FirmaEcConfigurationController;
 use App\Http\Controllers\Api\Admin\InstitutionalTemplateController;
 use App\Http\Controllers\Api\Admin\ReportController;
 use App\Http\Controllers\Api\Admin\RequirementTemplateController;
-use App\Http\Controllers\Api\Admin\ResolutionController;
 use App\Http\Controllers\Api\Admin\SignatureConfigurationController;
 use App\Http\Controllers\Api\Admin\SolicitudController;
 use App\Http\Controllers\Api\Admin\StudentController;
@@ -125,6 +124,7 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/student-register', [StudentImportController::class, 'index']);
             Route::patch('/student-register/{registro}', [StudentImportController::class, 'update'])->whereNumber('registro');
             Route::post('/student-imports/preview', [StudentImportController::class, 'preview'])->middleware('throttle:10,1');
+            Route::get('/student-imports', [StudentImportController::class, 'history']);
             Route::post('/student-imports/{import}/confirm', [StudentImportController::class, 'confirm'])->whereNumber('import')->middleware('throttle:10,1');
             Route::get('/student-imports/{import}/errors', [StudentImportController::class, 'errors'])->whereNumber('import');
 
@@ -151,13 +151,23 @@ Route::prefix('v1')->group(function (): void {
             Route::put('/coordinators/{coordinator}/careers', [CoordinatorCareerController::class, 'update'])->name('coordinators.careers.update');
             Route::get('/careers', CareerController::class)->name('careers.index');
 
+            Route::get('/curricula/subjects-template', [SubjectImportController::class, 'template']);
+            Route::get('/curricula', [CoordinatorCurriculumController::class, 'index']);
+            Route::post('/curricula', [CoordinatorCurriculumController::class, 'store']);
+            Route::get('/curricula/{malla}', [CoordinatorCurriculumController::class, 'show'])->whereNumber('malla');
+            Route::match(['put', 'patch'], '/curricula/{malla}', [CoordinatorCurriculumController::class, 'update'])->whereNumber('malla');
+            Route::patch('/curricula/{malla}/status', [CoordinatorCurriculumController::class, 'updateStatus'])->whereNumber('malla');
+            Route::get('/curricula/{malla}/subjects', [CoordinatorSubjectController::class, 'index'])->whereNumber('malla');
+            Route::post('/curricula/{malla}/subjects', [CoordinatorSubjectController::class, 'store'])->whereNumber('malla');
+            Route::post('/curricula/{malla}/subjects/import', [SubjectImportController::class, 'store'])->whereNumber('malla')->middleware('throttle:10,1');
+
             Route::get('/students', [StudentController::class, 'index'])->name('students.index');
             Route::get('/students/{student}', [StudentController::class, 'show'])->name('students.show');
 
             Route::get('/solicitudes', [SolicitudController::class, 'index'])->name('solicitudes.index');
             Route::get('/solicitudes/{solicitud}', [SolicitudController::class, 'show'])->name('solicitudes.show');
-            Route::post('/solicitudes/{solicitud}/resolucion', [ResolutionController::class, 'store'])->name('solicitudes.resolucion.store');
-            Route::get('/solicitudes/{solicitud}/resolucion/download', [ResolutionController::class, 'download'])->name('solicitudes.resolucion.download');
+            Route::post('/solicitudes/{solicitud}/resolucion', fn () => abort(403, 'El Administrador no está autorizado para elaborar resoluciones.'))->name('solicitudes.resolucion.store');
+            Route::get('/solicitudes/{solicitud}/resolucion/download', fn () => abort(403, 'La consulta de resoluciones corresponde a los roles del trámite.'))->name('solicitudes.resolucion.download');
 
             Route::get('/reports/solicitudes', [ReportController::class, 'solicitudes'])->name('reports.solicitudes');
             Route::get('/dashboard', DashboardController::class)->name('dashboard');
@@ -181,7 +191,6 @@ Route::prefix('v1')->group(function (): void {
         });
 
         Route::prefix('coordinator')->name('coordinator.')->middleware('role:coordinador')->group(function (): void {
-            Route::get('/solicitudes/{solicitud}/comparative-preview', [AcademicDocumentController::class, 'comparative'])->whereNumber('solicitud');
             Route::get('/solicitudes/{solicitud}/academic-documents', [AcademicDocumentController::class, 'show'])->whereNumber('solicitud');
             Route::post('/solicitudes/{solicitud}/academic-documents', [AcademicDocumentController::class, 'store'])->whereNumber('solicitud');
             Route::get('/solicitudes/{solicitud}/academic-documents/{documento}/pdf', [AcademicDocumentController::class, 'pdf'])->whereNumber(['solicitud', 'documento']);

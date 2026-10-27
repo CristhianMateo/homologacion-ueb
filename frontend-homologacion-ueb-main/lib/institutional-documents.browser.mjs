@@ -291,7 +291,7 @@ test('coordinador crea una versión, confirma la firma y Reconocimiento omite el
       return Response.json({data:[],sin_leer:0,meta:{current_page:1,last_page:1,total:0}});
     };
   `, 'solicitudes/40', async ({ until, evaluate, fill, file, profile }) => {
-    await until("document.body.textContent.includes('Informe institucional, comparativa y versiones')")
+    await until("document.body.textContent.includes('Informe técnico y versiones')")
     assert.equal(await evaluate("document.body.textContent.includes('Revisión de requisitos')"), false)
     await fill('form select:nth-of-type(1)', 'informe')
     await evaluate("(()=>{const field=Array.from(document.querySelectorAll('label.field')).find(l=>l.textContent.includes('Plantilla institucional validada'));const select=field.querySelector('select');select.value='1';select.dispatchEvent(new Event('change',{bubbles:true}));})()")

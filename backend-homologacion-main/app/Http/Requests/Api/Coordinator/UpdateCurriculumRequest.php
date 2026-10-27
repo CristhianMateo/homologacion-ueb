@@ -12,7 +12,7 @@ class UpdateCurriculumRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->hasRole('coordinador') ?? false;
+        return $this->user()?->hasRole(['coordinador', 'administrador']) ?? false;
     }
 
     /**

@@ -86,14 +86,14 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
   )
 }
 
-export function AdminUsuarios({ me }: { me: ApiUser }) {
+export function AdminUsuarios({ me, initialCreate = false }: { me: ApiUser; initialCreate?: boolean }) {
   const roles = useAsync(() => api<{ data: Rol[] }>('/roles').then((r) => r.data), [])
   const [filters, setFilters] = useState({ search: '', order_by: 'apellidos', direction: 'asc', rol: '', tipo_identificacion: '' })
   const [draft, setDraft] = useState('')
   const [page, setPage] = useState(1)
   const list = useAsync(() => api<Paginated<Usuario>>('/admin/users', { query: { ...filters, page } }), [filters, page])
   const action = useAction()
-  const [mode, setMode] = useState<{ type: 'new' } | { type: 'edit'; user: Usuario } | null>(null)
+  const [mode, setMode] = useState<{ type: 'new' } | { type: 'edit'; user: Usuario } | null>(initialCreate ? { type: 'new' } : null)
   const [removing, setRemoving] = useState<Usuario | null>(null)
   const [resending, setResending] = useState<Usuario | null>(null)
   const [warning, setWarning] = useState('')

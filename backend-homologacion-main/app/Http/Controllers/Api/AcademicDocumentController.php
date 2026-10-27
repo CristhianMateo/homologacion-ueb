@@ -7,10 +7,10 @@ use App\Services\AcademicDocumentService;
 use App\Services\DecanatoWorkflowService;
 use App\Services\InstitutionalTemplateService;
 use App\Services\PyHankoSignedPdfVerifier;
+use App\Services\SolicitudWorkflowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class AcademicDocumentController extends Controller
@@ -18,14 +18,15 @@ class AcademicDocumentController extends Controller
     public function show(Request $r, int $solicitud, AcademicDocumentService $service): JsonResponse
     {
         $s = $service->owned($r->user(), $solicitud);
-        $docs = $s->documentosGenerados()->orderByDesc('id')->get();
+        $docs = $s->documentosGenerados()->whereIn('tipo', ['informe', 'resolucion'])->orderByDesc('id')->get();
+        $finished = in_array(app(SolicitudWorkflowService::class)->currentState($s), ['revisado', 'aprobado', 'decanato_informe_pendiente_firma', 'informe_pendiente_firma', 'terminado'], true);
 
-        return response()->json(['data' => $docs->map(fn ($d) => [...$d->toArray(), 'firmado' => (bool) $d->firma_verificada_at]), 'plantillas' => $service->templates($s, 'informe')->get(), 'formatos_v' => $service->templates($s, 'comparativa')->get(), 'editable' => ! $s->decanatoExpediente || $s->decanatoExpediente->estado === 'informe_pendiente_firma', 'firma_disponible' => app(PyHankoSignedPdfVerifier::class)->available()]);
+        return response()->json(['data' => $docs->map(fn ($d) => [...$d->toArray(), 'firmado' => (bool) $d->firma_verificada_at]), 'plantillas' => $service->templates($s, 'informe')->get(), 'editable' => $finished && (! $s->decanatoExpediente || $s->decanatoExpediente->estado === 'informe_pendiente_firma'), 'firma_disponible' => app(PyHankoSignedPdfVerifier::class)->available()]);
     }
 
     public function store(Request $r, int $solicitud, AcademicDocumentService $service): JsonResponse
     {
-        $rules = ['tipo' => ['required', 'in:informe,comparativa'], 'plantilla_id' => ['required', 'integer'], 'confirmar' => ['required', 'accepted'], 'textos' => ['sometimes', 'array:'.implode(',', InstitutionalTemplateService::TEXTS)]];
+        $rules = ['tipo' => ['required', 'in:informe'], 'plantilla_id' => ['required', 'integer'], 'confirmar' => ['required', 'accepted'], 'textos' => ['sometimes', 'array:'.implode(',', InstitutionalTemplateService::TEXTS)]];
         foreach (InstitutionalTemplateService::TEXTS as $field) {
             $rules['textos.'.$field] = ['nullable', 'string', 'max:10000'];
         }
@@ -34,24 +35,10 @@ class AcademicDocumentController extends Controller
         return response()->json(['message' => 'Nueva versión guardada. Revisa la vista previa antes de firmar.', 'data' => $doc], 201);
     }
 
-    public function comparative(Request $request, int $solicitud, AcademicDocumentService $service): Response
-    {
-        return DB::transaction(function () use ($request, $solicitud, $service): Response {
-            $s = $service->owned($request->user(), $solicitud, true);
-            $template = $service->templates($s, 'comparativa')->first();
-            abort_unless($template, 409, 'Solicita al Administrador cargar y validar el Formato V de esta carrera. La tabla de trabajo conserva las equivalencias registradas.');
-            $renderer = app(InstitutionalTemplateService::class);
-            $data = $renderer->data($s);
-            $bytes = $renderer->render($template, $data, $renderer->rows($s));
-
-            return response($bytes, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="comparativa-'.$s->id.'.pdf"', 'Cache-Control' => 'private, no-store']);
-        });
-    }
-
     public function pdf(Request $r, int $solicitud, int $documento, AcademicDocumentService $service): Response
     {
         $s = $service->owned($r->user(), $solicitud);
-        $doc = $s->documentosGenerados()->findOrFail($documento);
+        $doc = $s->documentosGenerados()->whereIn('tipo', ['informe', 'resolucion'])->findOrFail($documento);
         $path = $doc->firma_verificada_at ? app(DecanatoWorkflowService::class)->signedPath($doc) : $doc->ruta_pdf;
         abort_unless($path && Storage::disk('local')->exists($path), 404);
         $bytes = Storage::disk('local')->get($path);

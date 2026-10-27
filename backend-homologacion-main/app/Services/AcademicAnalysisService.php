@@ -38,6 +38,8 @@ class AcademicAnalysisService
                 'asignatura_destino_id' => $destination->id,
                 'porcentaje_coincidencia' => $data['porcentaje_coincidencia'],
                 'observacion' => $data['observacion'] ?? null,
+                'calificacion_origen' => $data['calificacion_origen'] ?? null,
+                'calificacion_destino' => $data['calificacion_destino'] ?? null,
             ]);
             $comparison->asignaturasOrigen()->sync($origins->modelKeys());
             $this->recalculate($locked, $coordinator);
@@ -60,6 +62,8 @@ class AcademicAnalysisService
                 'asignatura_destino_id' => $destination->id,
                 'porcentaje_coincidencia' => $data['porcentaje_coincidencia'],
                 'observacion' => $data['observacion'] ?? null,
+                'calificacion_origen' => array_key_exists('calificacion_origen', $data) ? $data['calificacion_origen'] : $comparison->calificacion_origen,
+                'calificacion_destino' => array_key_exists('calificacion_destino', $data) ? $data['calificacion_destino'] : $comparison->calificacion_destino,
             ]);
             $comparison->asignaturasOrigen()->sync($origins->modelKeys());
             $this->recalculate($solicitud, $coordinator);
@@ -154,6 +158,9 @@ class AcademicAnalysisService
                         'origen' => $comparison ? ($comparison->asignaturasOrigen->isNotEmpty() ? $comparison->asignaturasOrigen : collect([$comparison->asignaturaOrigen]))->map(fn ($source) => $source->codigo_asignatura.' · '.$source->nombre_asignatura)->implode(' + ') : 'Sin equivalencia',
                         'creditos_origen' => $comparison ? ($comparison->asignaturasOrigen->isNotEmpty() ? $comparison->asignaturasOrigen->sum('numero_creditos') : $comparison->asignaturaOrigen->numero_creditos) : 0,
                         'coincidencia' => $comparison ? (float) $comparison->porcentaje_coincidencia : 0,
+                        'calificacion_origen' => $comparison?->calificacion_origen,
+                        'calificacion_destino' => $comparison?->calificacion_destino,
+                        'ciclo_origen' => $comparison ? ($comparison->asignaturasOrigen->isNotEmpty() ? $comparison->asignaturasOrigen : collect([$comparison->asignaturaOrigen]))->pluck('nivel_ciclo')->implode(' / ') : null,
                         'creditos_reconocidos' => $comparison ? $subject->numero_creditos : 0];
                 })->all(),
             ],

@@ -86,9 +86,9 @@ export function MallasList() {
 
 const emptySubject = { codigo_asignatura: '', nombre_asignatura: '', numero_creditos: '', nivel_ciclo: '1' }
 
-export function MallaDetalle({ id }: { id: number }) {
-  const malla = useAsync(() => api<{ data: Malla }>(`/coordinator/curricula/${id}`).then((r) => r.data), [id])
-  const catalogo = useAsync(() => getCoordinatorCatalogo(), [])
+export function MallaDetalle({ id, base = '/coordinator' }: { id: number; base?: '/coordinator' | '/admin' }) {
+  const malla = useAsync(() => api<{ data: Malla }>(`${base}/curricula/${id}`).then((r) => r.data), [id, base])
+  const catalogo = useAsync(() => base === '/admin' ? Promise.resolve({ niveles_ciclo: Array.from({ length: 10 }, (_, index) => String(index + 1)) }) : getCoordinatorCatalogo(), [base])
   const action = useAction()
   const [form, setForm] = useState(emptySubject)
 
@@ -98,13 +98,13 @@ export function MallaDetalle({ id }: { id: number }) {
   const asignaturas: Asignatura[] = m.asignaturas ?? []
 
   async function toggle() {
-    const ok = await action.run(() => api(`/coordinator/curricula/${id}/status`, { method: 'PATCH', body: { activa: !m.activa } }), m.activa ? 'Malla desactivada.' : 'Malla activada.')
+    const ok = await action.run(() => api(`${base}/curricula/${id}/status`, { method: 'PATCH', body: { activa: !m.activa } }), m.activa ? 'Malla desactivada.' : 'Malla activada.')
     if (ok) malla.reload()
   }
 
   async function addSubject(event: FormEvent) {
     event.preventDefault()
-    const ok = await action.run(() => api(`/coordinator/curricula/${id}/subjects`, { method: 'POST', body: { ...form, numero_creditos: Number(form.numero_creditos) } }), 'Asignatura agregada.')
+    const ok = await action.run(() => api(`${base}/curricula/${id}/subjects`, { method: 'POST', body: { ...form, numero_creditos: Number(form.numero_creditos) } }), 'Asignatura agregada.')
     if (ok) { setForm({ ...emptySubject, nivel_ciclo: form.nivel_ciclo }); malla.reload() }
   }
 
@@ -117,9 +117,10 @@ export function MallaDetalle({ id }: { id: number }) {
       <Alert error={action.error} message={action.message} />
       <Panel title="Información">
         <KeyValue items={[[m.tipo === 'institucional' ? 'Carrera' : 'Estudiante', m.carrera?.nombre ?? m.estudiante?.nombres_completos], ['Estado', m.activa ? 'Activa' : 'Inactiva'], ['Asignaturas', asignaturas.length], ['Créditos totales', totalCreditos]]} />
+        {base === '/admin' && <KeyValue items={[["Facultad", m.carrera?.facultad?.nombre], ["Modalidad", m.modalidad?.nombre ?? 'Sin modalidad registrada']]} />}
       </Panel>
       {requestContext() && <div className="workflow-next"><a className="btn btn-outline" href={href(`solicitudes/${requestContext()}`)}>Volver al expediente #{requestContext()}</a><a className="btn btn-ghost" href={href(`mallas?solicitud=${requestContext()}`)}>Preparar otra malla</a></div>}
-      <SubjectImport curriculumId={id} onImported={malla.reload}/>
+      <SubjectImport base={base} curriculumId={id} onImported={malla.reload}/>
       <Panel title="Agregar asignatura manualmente">
         <form className="form-grid subject-form" onSubmit={addSubject}>
           <Field label="Código" error={fieldError(action.error, 'codigo_asignatura')}><input required maxLength={50} value={form.codigo_asignatura} onChange={(e) => setForm({ ...form, codigo_asignatura: e.target.value })} /></Field>
@@ -140,18 +141,18 @@ export function MallaDetalle({ id }: { id: number }) {
 }
 
 type SubjectPreview = { filas: {fila:number;codigo:string;nombre:string;estado:string;detalle:string}[]; nuevos:number;existentes:number;errores:number;confirmado:boolean }
-function SubjectImport({ curriculumId, onImported }: { curriculumId:number;onImported:()=>Promise<void> }) {
+function SubjectImport({ curriculumId, onImported, base = '/coordinator' }: { curriculumId:number;onImported:()=>Promise<void>;base?: '/coordinator' | '/admin' }) {
   const action = useAction({persistErrors:true})
   const [file,setFile] = useState<File|null>(null)
   const [preview,setPreview] = useState<SubjectPreview|null>(null)
   async function validate(confirmar:boolean) {
     if(!file)return
-    const result = await action.run(()=>upload<{data:SubjectPreview;message:string}>(`/coordinator/curricula/${curriculumId}/subjects/import`,{archivo:file,confirmar:confirmar?'1':'0'}))
+    const result = await action.run(()=>upload<{data:SubjectPreview;message:string}>(`${base}/curricula/${curriculumId}/subjects/import`,{archivo:file,confirmar:confirmar?'1':'0'}))
     if(result){setPreview(result.data);action.setMessage(result.message);if(result.data.confirmado)await onImported()}
   }
-  return <Panel className="csv-import-panel" title="Importar asignaturas por CSV" actions={<button className="btn btn-outline btn-csv-outline" disabled={action.busy} onClick={()=>action.run(()=>download('/coordinator/curricula/subjects-template','plantilla-asignaturas.csv'))}>Descargar plantilla CSV</button>}>
+  return <Panel className="csv-import-panel" title="Importar asignaturas por CSV" actions={<button className="btn btn-outline btn-csv-outline" disabled={action.busy} onClick={()=>action.run(()=>download(`${base}/curricula/subjects-template`,'plantilla-asignaturas.csv'))}>Descargar plantilla CSV</button>}>
     <CsvInstructions steps={[{title:'Descarga la plantilla',description:'Obtén el CSV con las columnas de código, nombre, créditos y ciclo.'},{title:'Completa las asignaturas',description:'Incluye solo las materias de esta malla. Reemplaza el ejemplo y guarda como CSV UTF-8.'},{title:'Selecciona y valida',description:'Selecciona tu archivo y pulsa «Validar archivo» para revisar las filas.'},{title:'Confirma la importación',description:'Corrige los errores antes de confirmar. Los datos se guardan al pulsar «Confirmar importación».'}]}>
-      <p><strong>Ciclos permitidos:</strong> primero, segundo, tercero, cuarto, quinto, sexto, septimo, octavo, noveno o decimo. Escríbelos sin tildes.</p>
+      <p><strong>Ciclos permitidos:</strong> números del 1 al total de ciclos de la carrera (máximo 10). También se aceptan los nombres de ciclos de las plantillas anteriores.</p>
       <p><strong>Asignaturas existentes:</strong> se conservan si tienen los mismos datos. Si un código tiene información diferente, se mostrará el conflicto antes de importar.</p>
     </CsvInstructions>
     <Alert error={action.error} message={action.message}/>

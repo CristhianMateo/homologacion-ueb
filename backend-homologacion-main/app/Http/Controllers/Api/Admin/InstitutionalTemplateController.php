@@ -15,12 +15,12 @@ class InstitutionalTemplateController extends Controller
 {
     public function index(Request $r): JsonResponse
     {
-        return response()->json(['data' => InstitutionalTemplate::orderByDesc('id')->get(), 'variables' => [...InstitutionalTemplateService::FIELDS, ...InstitutionalTemplateService::TEXTS], 'columnas_comparativa' => InstitutionalTemplateService::ROWS]);
+        return response()->json(['data' => InstitutionalTemplate::whereIn('tipo', ['informe', 'resolucion'])->orderByDesc('id')->get(), 'variables' => [...InstitutionalTemplateService::FIELDS, ...InstitutionalTemplateService::TEXTS], 'columnas_comparativa' => InstitutionalTemplateService::ROWS]);
     }
 
     public function store(Request $r, InstitutionalTemplateService $service): JsonResponse
     {
-        $data = $r->validate(['nombre' => ['required', 'string', 'max:150'], 'carrera_id' => ['required', 'integer', 'exists:carreras,id'], 'tipo' => ['required', 'in:informe,resolucion,comparativa'], 'tramite' => ['required', 'in:homologacion,reconocimiento'], 'archivo' => ['required', 'file', 'extensions:docx', 'max:5120']]);
+        $data = $r->validate(['nombre' => ['required', 'string', 'max:150'], 'carrera_id' => ['required', 'integer', 'exists:carreras,id'], 'tipo' => ['required', 'in:informe,resolucion'], 'tramite' => ['required', 'in:homologacion,reconocimiento'], 'archivo' => ['required', 'file', 'extensions:docx', 'max:5120']]);
         abort_if($data['tipo'] === 'resolucion' && $data['tramite'] !== 'homologacion', 422, 'Reconocimiento no utiliza resoluciones del Decanato.');
         unset($data['archivo']);
         $t = $service->upload($r->file('archivo'), $data, $r->user()->id);
@@ -30,7 +30,7 @@ class InstitutionalTemplateController extends Controller
 
     public function preview(Request $r, int $template, InstitutionalTemplateService $service): Response
     {
-        $t = InstitutionalTemplate::findOrFail($template);
+        $t = InstitutionalTemplate::whereIn('tipo', ['informe', 'resolucion'])->findOrFail($template);
         $values = array_fill_keys([...$service::FIELDS, ...$service::TEXTS], 'DATOS DE VISTA PREVIA');
         $values['estudiante'] = 'Estudiante de vista previa';
         $values['cedula'] = 'DOCUMENTO DE PRUEBA';

@@ -11,16 +11,12 @@ use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
 class InstitutionalTemplateTest extends CoordinatorWorkflowTestCase
 {
-    public function test_live_comparative_uses_the_approved_format_v_and_respects_scope(): void
+    public function test_standalone_comparative_document_is_no_longer_available(): void
     {
         $c = $this->scenario('en_proceso');
         $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/comparative-preview';
-        $this->getJson($url)->assertStatus(409);
-        $template = app(InstitutionalTemplateService::class)->upload($this->docxTemplate('comparativa'), ['nombre' => 'Formato V de prueba', 'carrera_id' => $c['career']->id, 'tipo' => 'comparativa', 'tramite' => $c['solicitud']->isRecognition() ? 'reconocimiento' : 'homologacion'], $c['coordinator']->id);
-        $template->update(['validado_at' => now(), 'validado_por' => $c['coordinator']->id]);
-        $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
-        $this->asUser($c['otherCoordinator']);
         $this->getJson($url)->assertNotFound();
+        $this->getJson('/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/comparisons')->assertOk();
     }
 
     use CreatesInstitutionalTemplates;

@@ -10,6 +10,7 @@ use App\Services\CoordinatorAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Validation\ValidationException;
 
 class SubjectController extends Controller
 {
@@ -31,6 +32,9 @@ class SubjectController extends Controller
     {
         $curriculum = $access->curriculum($request->user(), $malla);
         abort_if($curriculum->asignaturas()->where('codigo_asignatura', $request->string('codigo_asignatura'))->exists(), 409, 'El código de asignatura ya existe en la malla.');
+        if ((int) $request->validated('nivel_ciclo') > ($curriculum->carrera?->numero_ciclos ?? 10)) {
+            throw ValidationException::withMessages(['nivel_ciclo' => 'El ciclo supera el número de ciclos de la carrera.']);
+        }
         $subject = $curriculum->asignaturas()->create($request->validated());
 
         return response()->json(['success' => true, 'message' => 'Asignatura creada correctamente.', 'data' => SubjectResource::make($subject)], 201);

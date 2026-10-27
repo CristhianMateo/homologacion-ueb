@@ -59,6 +59,10 @@ class CoordinatorAccessService
     /** @return Builder<MallaCurricular> */
     public function curricula(User $coordinator): Builder
     {
+        if ($coordinator->hasRole('administrador')) {
+            return MallaCurricular::query()->where('tipo', 'institucional');
+        }
+
         $careerIds = $this->careerIds($coordinator);
 
         return MallaCurricular::query()->where(function (Builder $query) use ($coordinator, $careerIds): void {
@@ -100,6 +104,10 @@ class CoordinatorAccessService
 
     public function ensureCareer(User $coordinator, int $careerId): void
     {
+        if ($coordinator->hasRole('administrador')) {
+            return;
+        }
+
         abort_unless(in_array($careerId, $this->careerIds($coordinator), true), 403, 'La carrera no está asignada al coordinador.');
     }
 }

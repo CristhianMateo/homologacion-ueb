@@ -20,6 +20,15 @@ use Illuminate\Validation\ValidationException;
 
 class StudentImportController extends Controller
 {
+    public function history(Request $request): JsonResponse
+    {
+        $data = $request->validate(['page' => ['nullable', 'integer', 'min:1']]);
+
+        return response()->json(StudentImport::query()->whereNotNull('confirmado_at')
+            ->orderByDesc('confirmado_at')->orderByDesc('id')
+            ->paginate(20, ['id', 'confirmado_at', 'resultado'], 'page', $data['page'] ?? 1));
+    }
+
     public function store(StoreStudentRegisterRequest $request, StudentImportService $service): JsonResponse
     {
         try {

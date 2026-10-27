@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
-#[Fillable(['solicitud_id', 'asignatura_origen_id', 'asignatura_destino_id', 'porcentaje_coincidencia', 'observacion'])]
+#[Fillable(['solicitud_id', 'asignatura_origen_id', 'asignatura_destino_id', 'porcentaje_coincidencia', 'observacion', 'calificacion_origen', 'calificacion_destino'])]
 class ComparacionAsignatura extends Model
 {
     protected $table = 'comparaciones_asignatura';
@@ -39,6 +39,6 @@ class ComparacionAsignatura extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['porcentaje_coincidencia' => 'decimal:2'];
+        return ['porcentaje_coincidencia' => 'decimal:2', 'calificacion_origen' => 'decimal:2', 'calificacion_destino' => 'decimal:2'];
     }
 }

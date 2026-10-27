@@ -20,6 +20,10 @@ class CareerResource extends JsonResource
             'id' => $this->resource->getKey(),
             'nombre' => $this->resource->nombre,
             'numero_ciclos' => (int) ($this->resource->numero_ciclos ?? 10),
+            'facultad' => $this->whenLoaded('facultad', fn () => $this->resource->facultad === null ? null : [
+                'id' => $this->resource->facultad->id,
+                'nombre' => $this->resource->facultad->nombre,
+            ]),
         ];
     }
 }

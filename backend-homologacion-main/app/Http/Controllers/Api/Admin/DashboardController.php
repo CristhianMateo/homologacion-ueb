@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Carrera;
 use App\Models\EstadoSolicitud;
 use App\Models\Role;
 use App\Models\Solicitud;
+use App\Models\StudentImport;
+use App\Models\StudentRegister;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -41,6 +44,23 @@ class DashboardController extends Controller
                     'total' => Solicitud::query()->count(),
                     'por_estado' => $states,
                 ],
+                'estudiantes' => ['total' => StudentRegister::query()->count()],
+                'carreras' => ['activas' => Carrera::query()->where('activa', true)->count()],
+                'importaciones' => [
+                    'total' => StudentImport::query()->whereNotNull('confirmado_at')->count(),
+                    'recientes' => StudentImport::query()->whereNotNull('confirmado_at')
+                        ->orderByDesc('confirmado_at')->orderByDesc('id')->limit(5)
+                        ->get(['id', 'confirmado_at', 'resultado']),
+                ],
+                'usuarios_recientes' => User::query()->with('roles')->latest('id')->limit(5)
+                    ->get(['id', 'nombres_completos', 'email', 'created_at'])
+                    ->map(fn (User $user): array => [
+                        'id' => $user->id,
+                        'nombres_completos' => $user->nombres_completos,
+                        'email' => $user->email,
+                        'roles' => $user->roles->pluck('nombre'),
+                        'created_at' => $user->created_at,
+                    ]),
             ],
         ]);
     }

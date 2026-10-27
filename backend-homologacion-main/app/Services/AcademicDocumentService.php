@@ -53,7 +53,8 @@ class AcademicDocumentService
             $e = $s->decanatoExpediente;
             abort_if($e && $e->estado !== 'informe_pendiente_firma', 409, 'El informe ya fue remitido. Su corrección requiere devolución autorizada.');
             $type = $data['tipo'];
-            abort_unless($type === 'comparativa' || in_array(app(SolicitudWorkflowService::class)->currentState($s), ['revisado', 'aprobado', 'decanato_informe_pendiente_firma', 'informe_pendiente_firma', 'terminado'], true), 409, 'Finaliza el análisis antes de elaborar el informe.');
+            abort_unless($type === 'informe', 422, 'Solo se elabora el informe tecnico en Coordinacion.');
+            abort_unless(in_array(app(SolicitudWorkflowService::class)->currentState($s), ['revisado', 'aprobado', 'decanato_informe_pendiente_firma', 'informe_pendiente_firma', 'terminado'], true), 409, 'Finaliza el análisis antes de elaborar el informe.');
             $template = $this->templates($s, $type)->findOrFail($data['plantilla_id']);
             $service = app(InstitutionalTemplateService::class);
             $values = $service->data($s, $data['textos'] ?? []);

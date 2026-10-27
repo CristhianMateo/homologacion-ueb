@@ -26,6 +26,8 @@ class ComparisonResource extends JsonResource
             'asignatura_destino' => $this->whenLoaded('asignaturaDestino', fn () => $this->subject($this->resource->asignaturaDestino)),
             'porcentaje_coincidencia' => $this->resource->porcentaje_coincidencia,
             'observacion' => $this->resource->observacion,
+            'calificacion_origen' => $this->resource->calificacion_origen,
+            'calificacion_destino' => $this->resource->calificacion_destino,
             'created_at' => $this->resource->created_at,
             'updated_at' => $this->resource->updated_at,
         ];

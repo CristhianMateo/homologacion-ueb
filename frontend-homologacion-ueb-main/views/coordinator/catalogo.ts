@@ -13,4 +13,4 @@ export function getCoordinatorCatalogo(refresh = false) {
 }
 
 export type Asignatura = { id: number; codigo_asignatura: string; nombre_asignatura: string; numero_creditos: number; nivel_ciclo: string; malla_curricular_id: number }
-export type Malla = { id: number; nombre: string; tipo: 'institucional' | 'origen'; activa: boolean; carrera?: { id: number; nombre: string; numero_ciclos?:number } | null; estudiante?: { id: number; nombres_completos: string } | null; asignaturas?: Asignatura[] }
+export type Malla = { id: number; nombre: string; tipo: 'institucional' | 'origen'; activa: boolean; carrera?: { id: number; nombre: string; numero_ciclos?:number; facultad?: { id: number; nombre: string } | null } | null; modalidad?: { id: number; nombre: string } | null; estudiante?: { id: number; nombres_completos: string } | null; asignaturas?: Asignatura[] }

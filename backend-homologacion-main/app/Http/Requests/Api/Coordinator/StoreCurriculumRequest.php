@@ -14,7 +14,7 @@ class StoreCurriculumRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->hasRole('coordinador') ?? false;
+        return $this->user()?->hasRole(['coordinador', 'administrador']) ?? false;
     }
 
     /**
@@ -24,6 +24,18 @@ class StoreCurriculumRequest extends FormRequest
      */
     public function rules(): array
     {
+        if ($this->user()?->hasRole('administrador')) {
+            return [
+                'nombre' => ['required', 'string', 'max:150'],
+                'tipo' => ['required', Rule::in(['institucional'])],
+                'facultad_id' => ['bail', 'required', 'integer', Rule::exists('facultades', 'id')->where('activa', true)],
+                'carrera_id' => ['bail', 'required', 'integer', Rule::exists('carreras', 'id')->where('facultad_id', $this->integer('facultad_id'))->where('activa', true)],
+                'modalidad_id' => ['bail', 'required', 'integer', Rule::exists('modalidades', 'id')->where('activa', true), Rule::exists('carrera_modalidad', 'modalidad_id')->where('carrera_id', $this->integer('carrera_id'))],
+                'estudiante_id' => ['prohibited'],
+                'activa' => ['sometimes', 'boolean'],
+            ];
+        }
+
         return [
             'nombre' => ['required', 'string', 'max:150'],
             'tipo' => ['required', Rule::enum(CurriculumType::class)],

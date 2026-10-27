@@ -90,7 +90,7 @@ class WorkflowPracticeSeeder extends Seeder
                 foreach (['Solicitud de homologacion - prueba', 'Certificado de calificaciones - prueba', 'Silabos de origen - prueba'] as $name) {
                     DocumentoRequeridoProceso::firstOrCreate(['tramite_proceso_id' => $homologation->id, 'carrera_id' => $career->id, 'nombre_documento' => $name], ['descripcion' => 'Requisito de demostracion para practicar recepcion, observaciones y validacion. Sin validez institucional.', 'origen_configuracion' => 'administrador', 'activo' => true, 'obligatorio' => true]);
                 }
-                foreach (['homologacion' => ['informe', 'comparativa', 'resolucion'], 'reconocimiento' => ['informe', 'comparativa']] as $procedure => $types) {
+                foreach (['homologacion' => ['informe', 'resolucion'], 'reconocimiento' => ['informe']] as $procedure => $types) {
                     foreach ($types as $type) {
                         $this->template($career->id, $admin->id, $type, $procedure);
                     }
@@ -102,7 +102,7 @@ class WorkflowPracticeSeeder extends Seeder
             Storage::disk('local')->delete($this->createdFiles);
             throw $exception;
         }
-        $this->command?->info('Precarga lista en '.$career->nombre.': 2 estudiantes, 3 mallas, 14 materias con silabos y 5 plantillas de prueba sin validar.');
+        $this->command?->info('Precarga lista en '.$career->nombre.': 2 estudiantes, 3 mallas, 14 materias con silabos y 3 plantillas de prueba sin validar.');
         $this->command?->info('No se crearon roles ni personal. No se enviaron correos ni se abrieron solicitudes. Los datos existentes conservan sus contrasenas.');
         $this->command?->info('Cuentas nuevas: homologacion.prueba@example.test y reconocimiento.prueba@example.test. Clave inicial local: '.self::INITIAL_PASSWORD.' (cambio obligatorio).');
         $this->command?->info('CSV: storage/app/private/pruebas-flujo. Para empezar: Secretaria inicia Homologacion; Coordinador inicia Reconocimiento.');

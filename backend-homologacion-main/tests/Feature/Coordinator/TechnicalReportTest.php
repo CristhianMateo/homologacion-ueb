@@ -117,7 +117,9 @@ class TechnicalReportTest extends CoordinatorWorkflowTestCase
         $this->assertSame(2, substr_count($pdf, 'LENG-DES'));
         $this->assertSame(2, substr_count($pdf, 'ALG-DES'));
         $this->assertStringContainsString('N/R', $pdf);
-        $this->assertStringContainsString('90,00%', $pdf);
+        $this->assertStringContainsString('(Aprueba) Tj', $pdf);
+        $this->assertStringContainsString('(No aprueba) Tj', $pdf);
+        $this->assertStringContainsString('(Calif.) Tj', $pdf);
         $this->assertStringNotContainsString('MAYCO', $pdf);
         $this->assertStringNotContainsString('ANTHONY', $pdf);
     }

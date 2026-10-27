@@ -1,5 +1,7 @@
 'use client'
 
+import { SecretaryElectronicInbox } from '@/views/secretary/electronic-inbox'
+
 import {DocumentSignature} from '@/components/app/document-signature'
 import {FormEvent, useEffect, useState} from 'react'
 import {ClipboardCheck, FileText} from 'lucide-react'
@@ -14,6 +16,10 @@ type Doc={id:number;plantilla_id?:number|null;tipo:'informe'|'resolucion';versio
 type Detail={plantillas?:{id:number;nombre:string;version:number}[];data:Case;documentos:Doc[];decanos:{id:number;nombres_completos:string}[];eventos:{id:number;observacion:string;responsable:string;created_at:string}[];firma_disponible:boolean}
 
 export function DecanatoInbox({role}:{role:UserRole}){
+ return role==='secretaria'?<SecretaryElectronicInbox/>:<GeneralDecanatoInbox role={role}/>
+}
+
+function GeneralDecanatoInbox({role}:{role:UserRole}){
  const [search,setSearch]=useState('');const [page,setPage]=useState(1)
  const list=useAsync(()=>api<{data:Case[];current_page:number;last_page:number;total:number}>('/decanato/expedientes',{query:{search,page}}),[search,page])
  return <><PageHeader icon={ClipboardCheck} title={role==='decano'?'Bandeja del Decanato':'Informes y resoluciones'} subtitle="Consulta la etapa del expediente y continúa la siguiente acción autorizada."/><Panel title="Expedientes electrónicos de Homologación"><Field label="Buscar por estudiante o identificación"><input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(1)}}/></Field><Alert error={list.error}/>{list.loading?<Loading/>:!list.data?.data.length?<Empty>No tienes expedientes electrónicos recibidos o pendientes. Los informes aparecerán después de su remisión autorizada.</Empty>:<div className="table-wrap"><table className="data-table"><thead><tr><th>Expediente</th><th>Estudiante</th><th>Carrera</th><th>Etapa</th><th/></tr></thead><tbody>{list.data.data.map(e=><tr key={e.id}><td>#{e.solicitud_id}</td><td>{e.solicitud.estudiante.nombres_completos}<small className="cell-sub">{e.solicitud.estudiante.cedula}</small></td><td>{e.solicitud.carrera.nombre}</td><td>{labels[e.estado]??e.estado}</td><td><a className="btn btn-primary" href={href(`decanato/${e.solicitud_id}`)}>Abrir expediente</a></td></tr>)}</tbody></table></div>}<Pager meta={list.data??undefined} onPage={setPage}/></Panel></>
