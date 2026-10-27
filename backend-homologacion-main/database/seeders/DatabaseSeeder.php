@@ -16,6 +16,10 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->call(RoleSeeder::class);
+        // Los tests de flujos crean sus propios catálogos; el oficial se prueba por separado.
+        if (! app()->environment('testing')) {
+            $this->call(UebAcademicCatalogSeeder::class);
+        }
         $this->call([
             TipoTramiteSeeder::class,
             TipoProcesoSeeder::class,
