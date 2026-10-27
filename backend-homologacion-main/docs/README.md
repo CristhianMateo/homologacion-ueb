@@ -21,3 +21,5 @@ Esta documentación describe el sistema actual, no un historial de modificacione
 
 Para explicar el sistema: empieza por arquitectura, sigue el flujo académico y muestra los archivos indicados. Para integrarlo: consulta API y OpenAPI. Para operarlo: utiliza las guías de instalación, base de datos, correo y despliegue.
 
+
+Para ensayos temporales del paso de firma, consultar [Firma de demostración](firma-demostracion.md). Es una autorización de avance separada de las firmas verificadas y requiere habilitación explícita por cuenta.

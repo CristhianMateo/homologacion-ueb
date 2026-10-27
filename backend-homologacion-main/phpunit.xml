@@ -18,6 +18,8 @@
         </include>
     </source>
     <php>
+        <env name="SIGNATURE_DEMO_ENABLED" value="false" force="true"/>
+        <env name="SIGNATURE_DEMO_USER_IDS" value="" force="true"/>
         <env name="APP_ENV" value="testing" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>

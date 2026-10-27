@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\Coordinator\SubjectImportController;
 use App\Http\Controllers\Api\Coordinator\SyllabusTopicController as CoordinatorSyllabusTopicController;
 use App\Http\Controllers\Api\Coordinator\TechnicalReportController as CoordinatorTechnicalReportController;
 use App\Http\Controllers\Api\CredentialsController;
+use App\Http\Controllers\Api\DemonstrationSignatureController;
 use App\Http\Controllers\Api\DocumentSignatureController;
 use App\Http\Controllers\Api\FirmaEcController;
 use App\Http\Controllers\Api\PasswordController;
@@ -106,6 +107,8 @@ Route::prefix('v1')->group(function (): void {
 
         Route::get('/notifications', [NotificationController::class, 'index']);
         Route::patch('/notifications/{notificacion}/leer', [NotificationController::class, 'update'])->whereUuid('notificacion');
+        Route::get('/document-signatures/{documento}/demonstration', [DemonstrationSignatureController::class, 'show'])->whereNumber('documento')->middleware(['role:coordinador,decano', 'throttle:60,1']);
+        Route::post('/document-signatures/{documento}/demonstration', [DemonstrationSignatureController::class, 'store'])->whereNumber('documento')->middleware(['role:coordinador,decano', 'throttle:5,1']);
         Route::post('/document-signatures/{documento}/challenge', [DocumentSignatureController::class, 'challenge'])->whereNumber('documento')->middleware('role:coordinador,decano')->middleware('throttle:5,1');
         Route::get('/document-signatures/{documento}/firmaec', [FirmaEcController::class, 'show'])->whereNumber('documento')->middleware(['role:coordinador,decano', 'throttle:60,1']);
         Route::post('/document-signatures/{documento}/firmaec', [FirmaEcController::class, 'store'])->whereNumber('documento')->middleware(['role:coordinador,decano', 'throttle:5,1']);

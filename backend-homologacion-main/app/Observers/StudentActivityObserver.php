@@ -6,6 +6,7 @@ use App\Models\HistorialEstadoSolicitud;
 use App\Models\ObservacionDocumentacion;
 use App\Models\ResolucionSolicitud;
 use App\Notifications\SolicitudActivityNotification;
+use App\Services\DemonstrationSignatureService;
 
 class StudentActivityObserver
 {
@@ -45,6 +46,9 @@ class StudentActivityObserver
             $message = 'Se registró una resolución. Podrá descargarla cuando la solicitud esté lista.';
         }
 
+        if (app(DemonstrationSignatureService::class)->caseHasDemo($solicitud->id)) {
+            return;
+        }
         $solicitud->estudiante->notify(new SolicitudActivityNotification($solicitud->id, $event, $message, null, (bool) $solicitud->circuito_electronico));
     }
 }

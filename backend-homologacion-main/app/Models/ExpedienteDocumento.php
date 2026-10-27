@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\DemonstrationSignatureService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -15,7 +16,7 @@ class ExpedienteDocumento extends Model
             }
         });
         static::updating(function (self $doc): void {
-            if ($doc->getOriginal('firma_verificada_at') && $doc->isDirty(['contenido', 'ruta_pdf', 'sha256', 'ruta_firmado', 'firma_sha256', 'firmante_id', 'plantilla_id', 'solicitud_id', 'expediente_id', 'tipo', 'version'])) {
+            if (($doc->getOriginal('firma_verificada_at') || $doc->getOriginal('demostracion_autorizada_at')) && $doc->isDirty(['contenido', 'ruta_pdf', 'sha256', 'ruta_firmado', 'firma_sha256', 'firmante_id', 'plantilla_id', 'solicitud_id', 'expediente_id', 'tipo', 'version'])) {
                 abort(409, 'La versión firmada es inmutable. Crea una nueva versión para corregirla.');
             }
         });
@@ -31,13 +32,20 @@ class ExpedienteDocumento extends Model
         return $this->belongsTo(InstitutionalTemplate::class, 'plantilla_id');
     }
 
+    protected $appends = ['paso_firma_completado'];
+
+    public function getPasoFirmaCompletadoAttribute(): bool
+    {
+        return $this->firma_verificada_at !== null || app(DemonstrationSignatureService::class)->completed($this);
+    }
+
     protected $guarded = ['id'];
 
     protected $hidden = ['ruta_pdf', 'ruta_firmado', 'firma_evidencia'];
 
     protected function casts(): array
     {
-        return ['contenido' => 'array', 'firma_evidencia' => 'array', 'remitido_at' => 'datetime', 'firma_verificada_at' => 'datetime'];
+        return ['contenido' => 'array', 'firma_evidencia' => 'array', 'remitido_at' => 'datetime', 'firma_verificada_at' => 'datetime', 'demostracion_autorizada_at' => 'datetime'];
     }
 
     public function expediente(): BelongsTo

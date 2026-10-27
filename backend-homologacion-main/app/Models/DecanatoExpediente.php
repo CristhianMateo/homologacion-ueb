@@ -2,12 +2,20 @@
 
 namespace App\Models;
 
+use App\Services\DemonstrationSignatureService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class DecanatoExpediente extends Model
 {
+    protected $appends = ['es_demostracion'];
+
+    public function getEsDemostracionAttribute(): bool
+    {
+        return app(DemonstrationSignatureService::class)->caseHasDemo($this->solicitud_id);
+    }
+
     protected $guarded = ['id'];
 
     protected function casts(): array

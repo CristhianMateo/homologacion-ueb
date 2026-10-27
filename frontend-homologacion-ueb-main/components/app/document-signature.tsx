@@ -2,12 +2,14 @@
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { api, ApiError, upload } from '@/lib/api'
-import { Alert, Field, fieldError, useAction } from './ui'
+import { Alert, Field, fieldError, useAction, useAsync } from './ui'
+import { DemonstrationSignature } from './demonstration-signature'
 import { FirmaEcSignature } from './firmaec-signature'
 
 type SigningAuthorization = { challenge: string; expires_in: number; documento: number; version: number; firmante?: { nombre: string; email: string } }
 
 export function DocumentSignature({ id, available, onSigned }: { id: number; available: boolean; onSigned: () => void }) {
+  const demo=useAsync(()=>api<{available:boolean;sha256:string;version:number}>(`/document-signatures/${id}/demonstration`),[id])
   const action = useAction()
   const [challenge, setChallenge] = useState('')
   const [file, setFile] = useState<File | null>(null)
@@ -78,6 +80,8 @@ export function DocumentSignature({ id, available, onSigned }: { id: number; ava
     } finally { clearSecrets() }
   }
 
+  if(demo.loading)return <p role="status">Preparando firma…</p>
+  if(demo.data?.available)return <DemonstrationSignature key={id} id={id} authorization={demo.data} onSigned={onSigned}/>
   return <div className="document-signature">
     <FirmaEcSignature id={id} onSigned={onSigned} />
     <h4>Firma con archivo en este sistema</h4>

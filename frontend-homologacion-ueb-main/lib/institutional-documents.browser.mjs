@@ -302,6 +302,7 @@ test('coordinador crea una versión, confirma la firma y Reconocimiento omite el
     await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Confirmar nueva versión').click()")
     await until('window.__version===2')
     assert.equal(await evaluate('window.__draft.textos.conclusiones'), 'Conclusiones editadas dentro del sistema')
+    await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Firmar electrónicamente')")
     await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Firmar electrónicamente').click()")
     await until("document.querySelector('.document-signature input[type=file]')")
     const certificate = join(profile, 'prueba.p12'); await writeFile(certificate, 'Certificado simulado exclusivo de la prueba de interfaz')

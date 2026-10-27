@@ -71,6 +71,9 @@ class DecanatoWorkflowService
 
     public function signedPath(ExpedienteDocumento $doc): string
     {
+        if ($doc->demostracion_autorizada_at) {
+            return app(DemonstrationSignatureService::class)->path($doc);
+        }
         abort_unless($doc->firma_verificada_at && $doc->firmante_id && $doc->ruta_firmado && $doc->firma_sha256, 409, 'El documento requiere una firma electrónica verificada.');
         abort_unless(Storage::disk('local')->exists($doc->ruta_firmado) && hash_equals($doc->firma_sha256, hash('sha256', Storage::disk('local')->get($doc->ruta_firmado))), 409, 'No se pudo comprobar la integridad del documento firmado.');
 
@@ -88,7 +91,7 @@ class DecanatoWorkflowService
             $initial = ExpedienteDocumento::findOrFail($documentId);
             $e = $this->owned($signer, $initial->expediente->solicitud_id, true);
             $doc = $this->latest($e, $initial->tipo);
-            abort_unless($doc->id === $documentId && ! $doc->firma_verificada_at, 409, 'La versión ya fue firmada o sustituida.');
+            abort_unless($doc->id === $documentId && ! $doc->demostracion_autorizada_at && ! $doc->firma_verificada_at, 409, 'La versión ya fue firmada o sustituida.');
             $report = $doc->tipo === 'informe';
             abort_unless($report ? ($signer->hasRole('coordinador') && $e->estado === 'informe_pendiente_firma') : ($signer->hasRole('decano') && $e->estado === 'resolucion_enviada'), 409, 'La versión no está disponible para su firma.');
             abort_unless($doc->ruta_pdf && Storage::disk('local')->exists($doc->ruta_pdf), 409, 'Debe generarse el PDF definitivo antes de firmar.');
@@ -119,7 +122,7 @@ class DecanatoWorkflowService
             $doc = $this->latest($e, 'informe');
             abort_if($doc->version < $e->informe_version_minima, 409, 'El informe fue devuelto. Genere y firme una nueva versión.');
             $this->signedPath($doc);
-            abort_unless($doc->firmante_id === $actor->id, 409, 'El informe debe estar firmado por el Coordinador responsable.');
+            abort_unless(($doc->firmante_id === $actor->id || (app(DemonstrationSignatureService::class)->completed($doc) && $doc->demostracion_usuario_id === $actor->id)), 409, 'El informe debe estar firmado por el Coordinador responsable.');
             $secretary = User::lockForUpdate()->findOrFail($e->secretaria_id);
             abort_unless($secretary->cuenta_activa && $secretary->hasRole('secretaria') && $secretary->carrerasSecretaria()->whereKey($e->solicitud->carrera_id)->exists(), 409, 'La Secretaría responsable no está disponible para recibir el informe.');
             $e->update(['informe_enviado_at' => now()]);
@@ -208,14 +211,16 @@ class DecanatoWorkflowService
             $resolution = $this->latest($e, 'resolucion');
             $this->signedPath($resolution);
             abort_if($resolution->contenido['plantilla_provisional'] ?? true, 409, 'La plantilla de resolución aún es provisional. Valide el formato institucional antes de la remisión final.');
-            abort_unless($resolution->firmante_id === $e->decano_id, 409, 'La resolución no está firmada por el Decano responsable.');
+            abort_unless(($resolution->firmante_id === $e->decano_id || (app(DemonstrationSignatureService::class)->completed($resolution) && $resolution->demostracion_usuario_id === $e->decano_id)), 409, 'La resolución no está firmada por el Decano responsable.');
             $e->update(['remision_final_at' => now(), 'estado' => 'documentos_remitidos']);
             $e->solicitud->update(['cerrado_at' => now()]);
             $this->event($e, $actor, null, 'Informe técnico y resolución firmados remitidos electrónicamente al Coordinador.', 'cerrado');
             $result = match ($e->consejo_resultado) {
                 'aprobado' => 'aprobación', 'rechazado' => 'rechazo', default => 'devolución para revisión'
             };
-            $e->solicitud->estudiante->notify(new SolicitudActivityNotification($id, 'resultado_oficial', ($e->consejo_resultado === 'aprobado' ? 'Su proceso de homologación ha sido aprobado por el Consejo Directivo.' : 'El Consejo Directivo registró '.$result.' de tu trámite.').' Referencia '.$e->consejo_referencia.'. Los documentos oficiales están disponibles.', null, true));
+            if (! app(DemonstrationSignatureService::class)->caseHasDemo($id)) {
+                $e->solicitud->estudiante->notify(new SolicitudActivityNotification($id, 'resultado_oficial', ($e->consejo_resultado === 'aprobado' ? 'Su proceso de homologación ha sido aprobado por el Consejo Directivo.' : 'El Consejo Directivo registró '.$result.' de tu trámite.').' Referencia '.$e->consejo_referencia.'. Los documentos oficiales están disponibles.', null, true));
+            }
         });
     }
 
@@ -258,6 +263,9 @@ class DecanatoWorkflowService
             $e->update(['estado' => $state]);
             $parentState = 'decanato_'.$state;
         }
+        if (app(DemonstrationSignatureService::class)->caseHasDemo($e->solicitud_id)) {
+            $message = '[Demostración sin firma criptográfica] '.str_replace(['firmados', 'firmado', 'firmada'], ['autorizados', 'autorizado', 'autorizada'], $message);
+        }
         DB::table('movimientos_expediente')->insert(['solicitud_id' => $e->solicitud_id, 'usuario_id' => $actor->id, 'tipo' => 'decanato', 'observacion' => $message, 'created_at' => now(), 'updated_at' => now()]);
         $recipients = match ($state) {
             'informe_enviado', 'resolucion_devuelta', 'resolucion_firmada' => [$e->secretaria_id],
@@ -265,6 +273,9 @@ class DecanatoWorkflowService
             'resolucion_enviada' => [$e->decano_id],
             default => $parentState === 'cerrado' ? [$e->solicitud->coordinador_id] : [],
         };
+        if (app(DemonstrationSignatureService::class)->caseHasDemo($e->solicitud_id)) {
+            $recipients = [];
+        }
         foreach (array_unique(array_filter($recipients)) as $recipientId) {
             if ($recipientId === $actor->id) {
                 continue;

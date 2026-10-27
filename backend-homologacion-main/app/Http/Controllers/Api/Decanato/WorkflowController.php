@@ -7,6 +7,7 @@ use App\Http\Requests\Api\Decanato\WorkflowActionRequest;
 use App\Models\User;
 use App\Services\AcademicDocumentService;
 use App\Services\DecanatoWorkflowService;
+use App\Services\DemonstrationSignatureService;
 use App\Services\PyHankoSignedPdfVerifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -39,7 +40,7 @@ class WorkflowController extends Controller
             return $event;
         });
 
-        return response()->json(['data' => $e, 'documentos' => $docs, 'decanos' => $request->user()->hasRole('secretaria') ? $deans : [], 'eventos' => $events, 'firma_disponible' => app(PyHankoSignedPdfVerifier::class)->available(), 'plantillas' => app(AcademicDocumentService::class)->templates($e->solicitud, 'resolucion')->get()]);
+        return response()->json(['data' => $e, 'documentos' => $docs, 'decanos' => $request->user()->hasRole('secretaria') ? $deans : [], 'eventos' => $events, 'firma_disponible' => app(PyHankoSignedPdfVerifier::class)->available() || app(DemonstrationSignatureService::class)->enabledFor($request->user()->id), 'plantillas' => app(AcademicDocumentService::class)->templates($e->solicitud, 'resolucion')->get()]);
     }
 
     public function action(WorkflowActionRequest $request, int $solicitud, string $accion, DecanatoWorkflowService $service): JsonResponse

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Services\AcademicDocumentService;
 use App\Services\DecanatoWorkflowService;
+use App\Services\DemonstrationSignatureService;
 use App\Services\InstitutionalTemplateService;
 use App\Services\PyHankoSignedPdfVerifier;
 use App\Services\SolicitudWorkflowService;
@@ -21,7 +22,7 @@ class AcademicDocumentController extends Controller
         $docs = $s->documentosGenerados()->whereIn('tipo', ['informe', 'resolucion'])->orderByDesc('id')->get();
         $finished = in_array(app(SolicitudWorkflowService::class)->currentState($s), ['revisado', 'aprobado', 'decanato_informe_pendiente_firma', 'informe_pendiente_firma', 'terminado'], true);
 
-        return response()->json(['data' => $docs->map(fn ($d) => [...$d->toArray(), 'firmado' => (bool) $d->firma_verificada_at]), 'plantillas' => $service->templates($s, 'informe')->get(), 'editable' => $finished && (! $s->decanatoExpediente || $s->decanatoExpediente->estado === 'informe_pendiente_firma'), 'firma_disponible' => app(PyHankoSignedPdfVerifier::class)->available()]);
+        return response()->json(['data' => $docs->map(fn ($d) => [...$d->toArray(), 'firmado' => (bool) $d->firma_verificada_at]), 'plantillas' => $service->templates($s, 'informe')->get(), 'editable' => $finished && (! $s->decanatoExpediente || $s->decanatoExpediente->estado === 'informe_pendiente_firma'), 'firma_disponible' => app(PyHankoSignedPdfVerifier::class)->available() || app(DemonstrationSignatureService::class)->enabledFor($r->user()->id)]);
     }
 
     public function store(Request $r, int $solicitud, AcademicDocumentService $service): JsonResponse

@@ -69,7 +69,7 @@ class StudentSolicitudResource extends JsonResource
         if ($state !== 'cerrado' || ! $e?->remision_final_at) {
             return null;
         }
-        $doc = $e->documentos()->where('tipo', 'resolucion')->whereNotNull('firma_verificada_at')->orderByDesc('version')->first();
+        $doc = $e->documentos()->where('tipo', 'resolucion')->where(fn ($q) => $q->whereNotNull('firma_verificada_at')->orWhereNotNull('demostracion_autorizada_at'))->orderByDesc('version')->first();
 
         return $doc ? ['numero_resolucion' => $doc->contenido['numero'], 'fecha_aprobacion' => $e->consejo_fecha?->toDateString(), 'download_url' => route('student.resolucion.download', $this->resource->id, false)] : null;
     }

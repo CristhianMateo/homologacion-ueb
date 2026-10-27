@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "test": "node --test lib/*.test.mjs",
-    "test:browser": "node --test --test-concurrency=1 lib/review-fixes.browser.mjs lib/secretary.browser.mjs lib/workflow-navigation.browser.mjs lib/institutional-documents.browser.mjs lib/recognition-cycles.browser.mjs lib/review-corrections.browser.mjs lib/admin-dashboard.browser.mjs lib/admin-curricula.browser.mjs lib/secretary-interface.browser.mjs lib/workspace-accessibility.browser.mjs"
+    "test:browser": "node --test --test-concurrency=1 lib/review-fixes.browser.mjs lib/secretary.browser.mjs lib/workflow-navigation.browser.mjs lib/institutional-documents.browser.mjs lib/recognition-cycles.browser.mjs lib/review-corrections.browser.mjs lib/admin-dashboard.browser.mjs lib/admin-curricula.browser.mjs lib/secretary-interface.browser.mjs lib/workspace-accessibility.browser.mjs lib/demonstration-signature.browser.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

@@ -28,7 +28,7 @@ class DocumentSigningService
         if (! $forSigning) {
             return $doc;
         }
-        abort_unless(! $doc->firma_verificada_at && $doc->solicitud->documentosGenerados()->where('tipo', $doc->tipo)->max('version') === $doc->version, 409, 'La versión ya fue firmada o sustituida.');
+        abort_unless(! $doc->demostracion_autorizada_at && ! $doc->firma_verificada_at && $doc->solicitud->documentosGenerados()->where('tipo', $doc->tipo)->max('version') === $doc->version, 409, 'La versión ya fue firmada o sustituida.');
         if ($doc->expediente_id) {
             abort_unless($doc->expediente->estado === ($doc->tipo === 'informe' ? 'informe_pendiente_firma' : 'resolucion_enviada'), 409, 'El documento no está en una etapa que permita firmarlo.');
         } else {
@@ -51,6 +51,7 @@ class DocumentSigningService
 
     public function accept(User $user, ExpedienteDocumento $doc, string $path, SignedPdfVerifier $verifier): void
     {
+        abort_if($doc->demostracion_autorizada_at, 409, 'Crea una nueva versión para firmarla realmente.');
         if ($doc->expediente_id) {
             app(DecanatoWorkflowService::class)->acceptSignedPdf($user, $doc->id, $path, $verifier);
 

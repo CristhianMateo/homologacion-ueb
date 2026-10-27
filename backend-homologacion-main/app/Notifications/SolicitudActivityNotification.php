@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Services\DemonstrationSignatureService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -28,9 +29,18 @@ class SolicitudActivityNotification extends Notification implements ShouldQueue
      */
     public function via(object $notifiable): array
     {
+        if (app(DemonstrationSignatureService::class)->caseHasDemo($this->solicitudId)) {
+            return [];
+        }
+
         return ($this->forceMail ? config('notifications.workflow_mail_enabled') : config('notifications.student_mail_enabled'))
             ? ['database', 'mail']
             : ['database'];
+    }
+
+    public function shouldSend(object $notifiable, string $channel): bool
+    {
+        return ! app(DemonstrationSignatureService::class)->caseHasDemo($this->solicitudId);
     }
 
     public function failed(\Throwable $exception): void
