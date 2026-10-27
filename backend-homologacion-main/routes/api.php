@@ -82,7 +82,7 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/expedientes', [App\Http\Controllers\Api\Decanato\WorkflowController::class, 'index']);
             Route::get('/solicitudes/{solicitud}', [App\Http\Controllers\Api\Decanato\WorkflowController::class, 'show'])->whereNumber('solicitud');
             Route::get('/solicitudes/{solicitud}/documentos/{documento}/pdf', [App\Http\Controllers\Api\Decanato\WorkflowController::class, 'pdf'])->whereNumber(['solicitud', 'documento']);
-            Route::post('/solicitudes/{solicitud}/{accion}', [App\Http\Controllers\Api\Decanato\WorkflowController::class, 'action'])->whereNumber('solicitud')->where('accion', 'remitir-informe|recibir-informe|consejo|borrador|remitir-decano|devolver|rectificar|devolver-informe|remitir-final|recibir-final')->middleware('throttle:20,1');
+            Route::post('/solicitudes/{solicitud}/{accion}', [App\Http\Controllers\Api\Decanato\WorkflowController::class, 'action'])->whereNumber('solicitud')->where('accion', 'remitir-informe|recibir-informe|consejo|borrador|generar-resolucion|remitir-decano|devolver|rectificar|devolver-informe|remitir-final|recibir-final')->middleware('throttle:20,1');
         });
 
         Route::prefix('student')->name('student.')->middleware('role:estudiante')->group(function (): void {

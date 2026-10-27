@@ -9,6 +9,7 @@ test('Decano autoriza FirmaEC, abre el enlace oficial y recibe el resultado sin 
     window.__signed=false;window.__attempt=null;window.__posted=null;const original=window.fetch.bind(window);
     const attempt=()=>window.__attempt?{id:'d62b047f-96ac-4e52-b69b-506625c7a876',documento:52,version:2,status:window.__signed?'completed':window.__attempt,expires_at:new Date(Date.now()+300000).toISOString(),launch_url:window.__signed?null:'firmaec://homologacion_ueb/firmar?token=public-test-token',error_code:null}:null;
     window.fetch=async(url,options={})=>{const path=new URL(typeof url==='string'?url:url.url,location.origin).pathname.split('/api/v1')[1];if(!path)return original(url,options);
+      if(path.endsWith('/pdf'))return new Response('%PDF-1.4 preview',{headers:{'Content-Type':'application/pdf'}});
       if(path==='/me')return Response.json({user:{id:8,nombres_completos:'Decano de prueba',roles:['decano'],cuenta_activa:true}});
       if(path==='/decanato/solicitudes/40')return Response.json({data:{id:2,solicitud_id:40,estado:window.__signed?'resolucion_firmada':'resolucion_enviada',solicitud:{estudiante:{nombres_completos:'Estudiante'},carrera:{nombre:'Software'}}},documentos:[{id:52,tipo:'resolucion',version:2,plantilla_id:4,firmado:window.__signed,pdf_disponible:true,contenido:{numero:'RES-TEST',plantilla_provisional:false}}],decanos:[],eventos:[],firma_disponible:false});
       if(path==='/document-signatures/52/firmaec'){
@@ -18,6 +19,8 @@ test('Decano autoriza FirmaEC, abre el enlace oficial y recibe el resultado sin 
       return Response.json({data:[],sin_leer:0});
     };
   `, 'decanato/40', async ({ until, evaluate, fill }) => {
+    await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('Previsualizar resoluci'))")
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Previsualizar resoluci')).click()")
     await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Firmar con FirmaEC'&&!b.disabled)")
     await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Firmar con FirmaEC').click()")
     await until("document.querySelector('form.firmaec-authorization')")
@@ -93,6 +96,7 @@ test('Decano carga su archivo y contraseña y firma la resolución de su expedie
   await withBrowser(`
     window.__signed=false;const original=window.fetch.bind(window);
     window.fetch=async(url,options={})=>{const path=new URL(typeof url==='string'?url:url.url,location.origin).pathname.split('/api/v1')[1];if(!path)return original(url,options);
+      if(path.endsWith('/pdf'))return new Response('%PDF-1.4 preview',{headers:{'Content-Type':'application/pdf'}});
       if(path==='/me')return Response.json({user:{id:8,nombres_completos:'Decano de prueba',roles:['decano'],cuenta_activa:true}});
       if(path==='/decanato/solicitudes/40')return Response.json({data:{id:2,solicitud_id:40,estado:window.__signed?'resolucion_firmada':'resolucion_enviada',consejo_resultado:'aprobado',consejo_fecha:'2026-10-26',consejo_referencia:'Consejo de prueba',solicitud:{estudiante:{nombres_completos:'Ana de prueba',cedula:'TEST001'},carrera:{nombre:'Software'}}},documentos:[{id:52,tipo:'resolucion',version:2,plantilla_id:4,firmado:window.__signed,pdf_disponible:true,contenido:{numero:'RES-TEST',plantilla_provisional:false}},{id:51,tipo:'informe',version:1,plantilla_id:3,firmado:true,pdf_disponible:true}],decanos:[],eventos:[],firma_disponible:true});
       if(path==='/document-signatures/52/challenge')return Response.json({challenge:'dean-version-2',expires_in:300,documento:52,version:2,firmante:{nombre:'Decano de prueba',email:'decano@example.test'}});
@@ -102,6 +106,8 @@ test('Decano carga su archivo y contraseña y firma la resolución de su expedie
       return Response.json({data:[],sin_leer:0});
     };
   `, 'decanato/40', async ({ until, evaluate, fill, file, profile }) => {
+    await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('Previsualizar resoluci'))")
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Previsualizar resoluci')).click()")
     await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Firmar electrónicamente')")
     assert.equal(await evaluate("document.body.textContent.includes('Probar firma con certificado ficticio')"), false)
     await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Firmar electrónicamente').click()")
@@ -133,6 +139,7 @@ for (const changed of [false, true]) test(changed ? 'la renovación detiene la f
   await withBrowser(`
     window.__authorizations=0;window.__uploads=0;window.__signed=false;const original=window.fetch.bind(window);
     window.fetch=async(url,options={})=>{const path=new URL(typeof url==='string'?url:url.url,location.origin).pathname.split('/api/v1')[1];if(!path)return original(url,options);
+      if(path.endsWith('/pdf'))return new Response('%PDF-1.4 preview',{headers:{'Content-Type':'application/pdf'}});
       if(path==='/me')return Response.json({user:{id:8,nombres_completos:'Decano de prueba',roles:['decano'],cuenta_activa:true}});
       if(path==='/decanato/solicitudes/40')return Response.json({data:{id:2,solicitud_id:40,estado:window.__signed?'resolucion_firmada':'resolucion_enviada',solicitud:{estudiante:{nombres_completos:'Estudiante de prueba'},carrera:{nombre:'Software'}}},documentos:[{id:52,tipo:'resolucion',version:2,plantilla_id:4,firmado:window.__signed,pdf_disponible:true,contenido:{numero:'RES-TEST',plantilla_provisional:false}}],decanos:[],eventos:[],firma_disponible:true});
       if(path==='/document-signatures/52/challenge'){window.__authorizations++;return Response.json({challenge:window.__authorizations===1?'expired-token':'fresh-token',expires_in:300,documento:52,version:${changed ? 'window.__authorizations===1?2:3' : '2'}})}
@@ -140,6 +147,8 @@ for (const changed of [false, true]) test(changed ? 'la renovación detiene la f
       return Response.json({data:[],sin_leer:0});
     };
   `, 'decanato/40', async ({ until, evaluate, fill, file, profile }) => {
+    await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('Previsualizar resoluci'))")
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Previsualizar resoluci')).click()")
     await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Firmar electrónicamente')")
     await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Firmar electrónicamente').click()")
     await until("document.querySelector('.document-signature input[type=file]')")
@@ -272,7 +281,7 @@ test('administrador carga, previsualiza y confirma una plantilla institucional',
   })
 })
 
-test('coordinador crea una versión, confirma la firma y Reconocimiento omite el checklist', { timeout: 60000 }, async () => {
+test('coordinador previsualiza el informe generado y firma sin elegir plantilla ni editar textos', { timeout: 60000 }, async () => {
   await withBrowser(`
     window.__version=1;window.__signed=false;
     const original=window.fetch.bind(window);
@@ -291,17 +300,14 @@ test('coordinador crea una versión, confirma la firma y Reconocimiento omite el
       return Response.json({data:[],sin_leer:0,meta:{current_page:1,last_page:1,total:0}});
     };
   `, 'solicitudes/40', async ({ until, evaluate, fill, file, profile }) => {
-    await until("document.body.textContent.includes('Informe técnico y versiones')")
+    await until("document.querySelector('.technical-report-review')")
     assert.equal(await evaluate("document.body.textContent.includes('Revisión de requisitos')"), false)
-    await fill('form select:nth-of-type(1)', 'informe')
-    await evaluate("(()=>{const field=Array.from(document.querySelectorAll('label.field')).find(l=>l.textContent.includes('Plantilla institucional validada'));const select=field.querySelector('select');select.value='1';select.dispatchEvent(new Event('change',{bubbles:true}));})()")
-    await fill('form textarea:nth-of-type(1)', 'Referencia de prueba')
-    await evaluate("(()=>{const field=Array.from(document.querySelectorAll('label.field')).find(l=>l.textContent.includes('Conclusiones'));const input=field.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'Conclusiones editadas dentro del sistema');input.dispatchEvent(new Event('input',{bubbles:true}));})()")
-    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Revisar y guardar borrador').click()")
+    assert.equal(await evaluate("document.querySelectorAll('.technical-report-review select,.technical-report-review textarea,.technical-report-review form').length"),0)
+    assert.equal(await evaluate("document.querySelector('.technical-report-review .document-signature')"),null)
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Previsualizar informe').click()")
+    await until("document.querySelector('iframe[title=\"Vista previa del informe técnico\"]')")
     assert.equal(await evaluate('window.__version'), 1)
-    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Confirmar nueva versión').click()")
-    await until('window.__version===2')
-    assert.equal(await evaluate('window.__draft.textos.conclusiones'), 'Conclusiones editadas dentro del sistema')
+    assert.equal(await evaluate('window.__draft'),undefined)
     await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Firmar electrónicamente')")
     await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Firmar electrónicamente').click()")
     await until("document.querySelector('.document-signature input[type=file]')")

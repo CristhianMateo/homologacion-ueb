@@ -66,11 +66,11 @@ class StudentSolicitudResource extends JsonResource
     private function electronicResolution(?string $state): ?array
     {
         $e = $this->resource->decanatoExpediente;
-        if ($state !== 'cerrado' || ! $e?->remision_final_at) {
+        if (! in_array($state, ['terminado', 'cerrado'], true) || ! $e?->remision_final_at || ($state === 'terminado' && ! $e->coordinador_recibido_at)) {
             return null;
         }
         $doc = $e->documentos()->where('tipo', 'resolucion')->where(fn ($q) => $q->whereNotNull('firma_verificada_at')->orWhereNotNull('demostracion_autorizada_at'))->orderByDesc('version')->first();
 
-        return $doc ? ['numero_resolucion' => $doc->contenido['numero'], 'fecha_aprobacion' => $e->consejo_fecha?->toDateString(), 'download_url' => route('student.resolucion.download', $this->resource->id, false)] : null;
+        return $doc ? ['numero_resolucion' => $doc->contenido['numero'], 'fecha_aprobacion' => $doc->firma_verificada_at?->toDateString() ?? $doc->demostracion_autorizada_at?->toDateString() ?? $e->consejo_fecha?->toDateString(), 'download_url' => route('student.resolucion.download', $this->resource->id, false)] : null;
     }
 }

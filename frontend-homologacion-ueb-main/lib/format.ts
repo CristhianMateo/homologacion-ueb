@@ -10,6 +10,7 @@ export const estadoLabels: Record<string, string> = {
   decanato_resolucion_enviada:'En revisión del Decano',
   decanato_resolucion_devuelta:'Resolución devuelta para corrección',
   decanato_resolucion_firmada:'Resolución firmada por el Decano',
+  decanato_documentos_remitidos: 'Pendiente de finalización por el Coordinador',
 
   pendiente: 'Pendiente',
   en_revision: 'En revisión',

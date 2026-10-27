@@ -44,7 +44,7 @@ class DemonstrationSignatureService
             if ($initial->expediente_id) {
                 $s->decanatoExpediente()->lockForUpdate()->firstOrFail();
             }
-            $doc = app(DocumentSigningService::class)->owned($user, $id);
+            $doc = app(DocumentSigningService::class)->owned($user, $id, forDemonstration: true);
             abort_unless($doc->version === $version && hash_equals((string) $doc->sha256, $hash), 409, 'La versión revisada cambió.');
             app(DocumentSigningService::class)->original($doc);
             $doc->update(['demostracion_autorizada_at' => now(), 'demostracion_usuario_id' => $user->id, 'demostracion_sha256' => $hash]);

@@ -19,7 +19,7 @@ class WorkflowActionRequest extends FormRequest
         return [...$rules, ...match ($action) {
             'consejo' => ['resultado' => ['required', 'in:aprobado,rechazado,devuelto'], 'fecha' => ['required', 'date', 'before_or_equal:today'], 'referencia' => ['required', 'string', 'max:255']],
             'borrador' => ['plantilla_id' => ['nullable', 'integer'], 'numero' => ['required', 'string', 'max:100'], 'antecedentes' => ['required', 'string', 'max:10000'], 'fundamentos' => ['required', 'string', 'max:10000'], 'disposiciones' => ['required', 'string', 'max:10000']],
-            'remitir-decano' => ['decano_id' => ['required', 'integer', 'exists:users,id']],
+            'remitir-decano' => ['decano_id' => ['nullable', 'integer', 'exists:users,id']],
             'devolver', 'rectificar', 'devolver-informe' => ['motivo' => ['required', 'string', 'min:5', 'max:2000']],
             default => [],
         }];

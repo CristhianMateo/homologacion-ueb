@@ -170,8 +170,13 @@ class AcademicReportPdf
         $this->paragraph('Facultad: '.$s->carrera->facultad->nombre);
         $this->paragraph('Estudiante: '.$s->estudiante->nombres_completos.' | Identificación: '.$s->estudiante->cedula);
         $this->paragraph('Carrera: '.$s->carrera->nombre);
-        $this->paragraph('Decisión del Consejo: '.$expediente->consejo_resultado.' | Fecha: '.$expediente->consejo_fecha->format('d/m/Y'));
-        $this->paragraph('Referencia oficial del Consejo: '.$expediente->consejo_referencia);
+        if (($content['origen_decision'] ?? null) === 'informe_tecnico') {
+            $this->paragraph('Resultado del informe técnico: '.($content['resultado_academico'] ?? '').'. Fecha de generación: '.($content['fecha_generacion'] ?? ''));
+            $this->paragraph('Resolución elaborada desde el expediente para revisión y firma del Decano.');
+        } else {
+            $this->paragraph('Decisión del Consejo: '.$expediente->consejo_resultado.' | Fecha: '.$expediente->consejo_fecha?->format('d/m/Y'));
+            $this->paragraph('Referencia oficial del Consejo: '.$expediente->consejo_referencia);
+        }
         foreach (['antecedentes' => 'Antecedentes', 'fundamentos' => 'Fundamentos', 'disposiciones' => 'Disposiciones'] as $key => $title) {
             $this->section($title);
             $this->paragraph($content[$key] ?? '');

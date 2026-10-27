@@ -34,7 +34,7 @@ class ResolutionController extends Controller
     public function download(Request $request, int $solicitud, StudentSolicitudService $service): StreamedResponse
     {
         $record = $service->owned($request->user(), $solicitud);
-        abort_unless(in_array($service->state($record), ['listo', 'cerrado'], true), 409, 'La resolución todavía no está disponible para descarga.');
+        abort_unless(in_array($service->state($record), $record->circuito_electronico ? ['terminado', 'cerrado'] : ['listo', 'cerrado'], true), 409, 'La resolución todavía no está disponible para descarga.');
         if ($record->circuito_electronico) {
             $e = $record->decanatoExpediente;
             abort_unless($e?->remision_final_at, 409, 'La resolución electrónica no fue remitida.');

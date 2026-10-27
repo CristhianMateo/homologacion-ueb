@@ -10,7 +10,7 @@ type ElectronicCase = { es_demostracion?:boolean; id: number; solicitud_id: numb
 type CasePage = { data: ElectronicCase[]; current_page: number; last_page: number; total: number }
 const stages: Record<string, { label: string; next: string; tone: string }> = {
   informe_enviado: { label: 'Informe por recibir', next: 'Confirmar recepción del informe firmado', tone: 'amber' },
-  informe_recibido: { label: 'Informe recibido', next: 'Registrar Consejo y preparar resolución', tone: 'blue' },
+  informe_recibido: { label: 'Informe recibido', next: 'Generar resolución automáticamente', tone: 'blue' },
   resolucion_borrador: { label: 'Resolución en borrador', next: 'Revisar y remitir al Decano', tone: 'blue' },
   resolucion_enviada: { label: 'En revisión del Decano', next: 'Esperar revisión y firma del Decano', tone: 'purple' },
   resolucion_devuelta: { label: 'Devuelta para corrección', next: 'Corregir y guardar una nueva versión', tone: 'red' },
@@ -26,11 +26,11 @@ export function SecretaryElectronicInbox() {
   function submit(event: FormEvent) { event.preventDefault(); setSearch(draft.trim()); setPage(1) }
 
   return <div className="secretary-electronic-inbox">
-    <PageHeader icon={FileCheck2} kicker="SECRETARÍA DEL DECANATO" title="Informes y resoluciones" subtitle="Recibe informes firmados y continúa su trámite ante Consejo y Decanato." />
+    <PageHeader icon={FileCheck2} kicker="SECRETARÍA DEL DECANATO" title="Informes y resoluciones" subtitle="Recibe informes, genera resoluciones y continúa el envío al Decano y al Coordinador." />
     <section className="secretary-inbox-explainer" aria-label="Funcionamiento de la bandeja"><div className="secretary-explainer-icon"><FileText size={26} aria-hidden="true" /></div><div><h3>Bandeja electrónica de Homologación</h3><p>Aquí aparecen los informes que el Coordinador ya firmó y remitió a tu Secretaría. Desde cada expediente puedes continuar la siguiente acción autorizada y consultar sus documentos e historial.</p></div></section>
     <ol className="secretary-electronic-steps" aria-label="Circuito de informes y resoluciones">{[
       { title: 'Recibir informe', description: 'Remitido y firmado por Coordinación', icon: Inbox },
-      { title: 'Preparar resolución', description: 'Registrar la decisión oficial del Consejo', icon: FileText },
+      { title: 'Generar resolución', description: 'Se completa desde el informe técnico', icon: FileText },
       { title: 'Revisión y firma', description: 'A cargo del Decano responsable', icon: FileCheck2 },
       { title: 'Remitir documentos', description: 'Informe y resolución al Coordinador', icon: Send },
     ].map(({ title, description, icon: Icon }, index) => <li key={title}><span><Icon size={19} aria-hidden="true" /></span><div><small>PASO {index + 1}</small><strong>{title}</strong><p>{description}</p></div></li>)}</ol>

@@ -1,21 +1,38 @@
 'use client'
-import { FormEvent, useEffect, useState } from 'react'
+
+import { useEffect, useState } from 'react'
+import { Eye } from 'lucide-react'
 import { api, pdfPreview } from '@/lib/api'
-import { Alert, Empty, Field, Panel, useAction, useAsync } from '@/components/app/ui'
+import { href } from '@/lib/router'
+import { Alert, Empty, Loading, Panel, useAction, useAsync } from '@/components/app/ui'
 import { DocumentSignature } from '@/components/app/document-signature'
 import { formatDate } from '@/lib/format'
 
-type Doc={paso_firma_completado?:boolean;id:number;tipo:string;version:number;contenido?:Record<string,string>;firmado:boolean;firma_verificada_at:string|null;plantilla_id:number|null}
-type Template={id:number;nombre:string;version:number}
-export function AcademicDocuments({id,onChanged}:{id:number;onChanged:()=>void}){
- const list=useAsync(()=>api<{data:Doc[];plantillas:Template[];editable:boolean;firma_disponible:boolean}>(`/coordinator/solicitudes/${id}/academic-documents`),[id]);const action=useAction();const [template,setTemplate]=useState('');const [confirming,setConfirming]=useState(false);const [preview,setPreview]=useState<string|null>(null)
- const [texts,setTexts]=useState({numero:'',antecedentes:'',analisis:'',conclusiones:'',recomendaciones:''})
- const templates=list.data?.plantillas
- const documents=list.data?.data.filter(doc=>['informe','resolucion'].includes(doc.tipo))??[]
- useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview)},[preview])
- async function save(event:FormEvent){event.preventDefault();if(!confirming){setConfirming(true);return}const result=await action.run(()=>api(`/coordinator/solicitudes/${id}/academic-documents`,{method:'POST',body:{tipo:'informe',plantilla_id:Number(template),textos:texts,confirmar:true}}),'Nueva versión guardada; requiere revisión y firma.');if(result){setConfirming(false);await list.reload();onChanged()}}
- async function open(doc:Doc){const blob=await action.run(()=>pdfPreview(`/coordinator/solicitudes/${id}/academic-documents/${doc.id}/pdf`));if(blob)setPreview(URL.createObjectURL(blob))}
- return <Panel title="Informe técnico y versiones"><Alert error={action.error??list.error} message={action.message}/>{list.data?.editable&&<form className="form-grid" onSubmit={save}><Field label="Documento"><select value="informe" disabled><option value="informe">Informe técnico</option></select></Field><Field label="Plantilla institucional validada" required><select required value={template} onChange={e=>setTemplate(e.target.value)}><option value="">Selecciona el formato</option>{templates?.map(t=><option key={t.id} value={t.id}>{t.nombre} · versión {t.version}</option>)}</select></Field>{!templates?.length&&<p>No hay plantillas validadas para esta carrera y documento. Solicita su carga y validación al Administrador.</p>}{(Object.keys(texts) as (keyof typeof texts)[]).map(key=><Field key={key} label={({numero:'Número o referencia',antecedentes:'Antecedentes',analisis:'Análisis',conclusiones:'Conclusiones',recomendaciones:'Recomendaciones'})[key]}><textarea maxLength={key==='numero'?100:10000} rows={key==='numero'?1:4} required={key==='conclusiones'} value={texts[key]} onChange={e=>{setTexts({...texts,[key]:e.target.value});setConfirming(false)}}/></Field>)}<p>Los datos académicos y personales se completan desde el expediente. Cada guardado crea una versión y conserva las anteriores.</p><div className="form-actions">{confirming?<><strong>¿Guardar esta nueva versión? Requerirá una nueva firma.</strong><button className="btn btn-primary" disabled={action.busy}>Confirmar nueva versión</button><button type="button" className="btn btn-outline" onClick={()=>setConfirming(false)}>Volver a editar</button></>:<button className="btn btn-primary" disabled={action.busy||!template}>Revisar y guardar borrador</button>}</div></form>}
- {preview&&<><iframe title="Vista previa del documento académico" src={preview} style={{width:'100%',height:'65vh',border:0}}/><button className="btn btn-outline" onClick={()=>setPreview(null)}>Cerrar vista previa</button></>}
- {documents.length?<div className="doc-list">{documents.map((doc,index)=><article className="doc-item" key={doc.id}><div><strong>{doc.tipo} · versión {doc.version}</strong><p>{doc.firmado?`Firma verificada: ${formatDate(doc.firma_verificada_at,true)}`:doc.paso_firma_completado?'Paso completado':'Borrador sin firma'}</p><button className="btn btn-outline" disabled={action.busy} onClick={()=>void open(doc)}>Previsualizar PDF</button>{list.data?.editable&&doc.tipo==='informe'&&<button className="btn btn-ghost" onClick={()=>{const content=doc.contenido??{};setTexts({numero:content.numero??'',antecedentes:content.antecedentes??'',analisis:content.analisis??'',conclusiones:content.conclusiones??'',recomendaciones:content.recomendaciones??''});setTemplate(String(doc.plantilla_id??''))}}>Usar textos en una nueva versión</button>}{doc.tipo==='informe'&&!(doc.firmado||doc.paso_firma_completado)&&doc.id===documents.find(d=>d.tipo==='informe')?.id&&doc.plantilla_id&&<DocumentSignature id={doc.id} available={!!list.data?.firma_disponible} onSigned={()=>{void list.reload();onChanged()}}/>}</div></article>)}</div>:<Empty>Aún no hay versiones institucionales. Completa el análisis y guarda un borrador con una plantilla validada.</Empty>}</Panel>
+type Doc = { id: number; tipo: string; version: number; firmado: boolean; paso_firma_completado?: boolean; firma_verificada_at: string | null }
+
+export function AcademicDocuments({ id, electronic = false, onChanged }: { id: number; electronic?: boolean; onChanged: () => void }) {
+  const list = useAsync(() => api<{ data: Doc[]; firma_disponible: boolean }>(`/coordinator/solicitudes/${id}/academic-documents`), [id])
+  const action = useAction()
+  const [preview, setPreview] = useState<{ documentId: number; url: string } | null>(null)
+  const [reviewedId, setReviewedId] = useState<number | null>(null)
+  const report = list.data?.data.filter(doc => doc.tipo === 'informe').sort((a, b) => b.version - a.version || b.id - a.id)[0]
+  const completed = !!(report?.firmado || report?.paso_firma_completado)
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url) }, [preview])
+  useEffect(() => { setPreview(null); setReviewedId(null) }, [id, report?.id])
+
+  async function open() {
+    if (!report) return
+    const blob = await action.run(() => pdfPreview(`/coordinator/solicitudes/${id}/academic-documents/${report.id}/pdf`))
+    if (blob) { setPreview({ documentId: report.id, url: URL.createObjectURL(blob) }); setReviewedId(report.id) }
+  }
+
+  return <Panel title="Informe técnico" className="technical-report-review" actions={report && <button type="button" className="btn btn-outline" disabled={action.busy} onClick={() => void open()}><Eye size={17} aria-hidden="true" />{action.busy ? 'Abriendo informe…' : 'Previsualizar informe'}</button>}>
+    <Alert error={action.error ?? list.error} onRetry={list.reload} />
+    {list.loading && !list.data ? <Loading /> : !report ? <Empty>Finaliza el análisis y genera el informe técnico para previsualizarlo y continuar con la firma.</Empty> : <>
+      <p>{report.firmado ? `Firma verificada: ${formatDate(report.firma_verificada_at, true)}` : report.paso_firma_completado ? 'Paso de firma completado.' : 'Revisa el informe técnico antes de continuar con la firma.'}</p>
+      {preview?.documentId === report.id && <div className="technical-report-preview"><iframe title="Vista previa del informe técnico" src={preview.url} style={{ width: '100%', height: '65vh', border: 0 }} /><button type="button" className="btn btn-outline" onClick={() => setPreview(null)}>Cerrar vista previa</button></div>}
+      {!completed && reviewedId === report.id && <DocumentSignature key={report.id} id={report.id} available={!!list.data?.firma_disponible} onSigned={() => { void list.reload(); onChanged() }} />}
+      {completed && electronic && <div className="form-actions"><a className="btn btn-primary" href={href(`decanato/${id}`)}>Continuar con el proceso</a></div>}
+    </>}
+  </Panel>
 }

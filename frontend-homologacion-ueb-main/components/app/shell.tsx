@@ -93,7 +93,7 @@ export function AppShell({ user, role, section, onLogout, children }: { user: Ap
   }, [role, section])
 
   return (
-    <main className={`dashboard-shell${institutional ? ' admin-shell' : ''}${role === 'secretaria' ? ' secretary-shell' : ''}`}><ActionFeedback/>
+    <main className={`dashboard-shell workspace-design${institutional ? ' admin-shell' : ''}${role === 'secretaria' ? ' secretary-shell' : ''}`}><ActionFeedback/>
       <aside id="workspace-menu" className={menuOpen ? 'sidebar open' : 'sidebar'} aria-label="Menú de la cuenta">
         <div className="sidebar-brand"><div className="sidebar-official-brand"><img src="/LOGO%20UEB.webp" width={860} height={177} alt="Universidad Estatal de Bolívar" /></div><button className="mobile-close" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú"><X size={20} /></button></div>
         {institutional ? <p className="admin-sidebar-description">Sistema de Homologación<br />o Reconocimiento</p> : <div className="workspace-label">ESPACIO DE TRABAJO</div>}
@@ -112,7 +112,7 @@ export function AppShell({ user, role, section, onLogout, children }: { user: Ap
       {menuOpen && <button className="sidebar-backdrop" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú" />}
       <section className="dashboard-main">
         <header ref={headerRef} className="dashboard-header">
-          <div className="header-title"><button className="menu-button" aria-expanded={menuOpen} aria-controls="workspace-menu" onClick={() => setMenuOpen(true)} aria-label="Abrir menú"><Menu size={21} /></button>{!institutional && <div><p>{todayLabel()}</p><h1>{greeting()}, {firstName(user.nombres_completos)} <span>✦</span></h1></div>}</div>
+          <div className="header-title"><button className="menu-button" aria-expanded={menuOpen} aria-controls="workspace-menu" onClick={() => setMenuOpen(true)} aria-label="Abrir menú"><Menu size={21} /></button><div><p>{todayLabel()}</p><h1>{greeting()}, {firstName(user.nombres_completos)} <span>✦</span></h1></div></div>
           <div className="header-actions"><AccessibilityPreferences/>
             <span className={`role-chip role-${role}`}><RoleIcon size={14} aria-hidden="true" />{roleLabels[role]}</span>
             {<a className="icon-button notification" href={href('notificaciones')} aria-label={unread ? `${unread} notificaciones sin leer` : 'Notificaciones'}><Bell size={19} />{unread > 0 && <i />}</a>}

@@ -200,13 +200,17 @@ class DecanatoWorkflowTest extends CoordinatorWorkflowTestCase
         $this->postJson($url.'/remitir-decano', ['decano_id' => $c['dean']->id])->assertOk();
         $this->signed($c['dean'], $resolution);
         $this->postJson($url.'/remitir-final')->assertOk();
-        Notification::assertSentTo($c['student'], SolicitudActivityNotification::class, fn ($n) => $n->event === 'resultado_oficial' && str_contains($n->message, 'rechazo') && ! str_contains($n->message, 'aprobación'));
+        Notification::assertNotSentTo($c['student'], SolicitudActivityNotification::class, fn ($n) => $n->event === 'resultado_oficial');
         $this->postJson($url.'/remitir-final')->assertStatus(409);
+        $this->asUser($c['student']);
+        $this->get('/api/v1/student/solicitudes/'.$c['solicitud']->id.'/informe/download')->assertStatus(409);
+        $this->get('/api/v1/student/solicitudes/'.$c['solicitud']->id.'/resolucion/download')->assertStatus(409);
+        $this->asUser($c['coordinator']);
+        $this->postJson($url.'/recibir-final')->assertOk();
+        Notification::assertSentTo($c['student'], SolicitudActivityNotification::class, fn ($n) => $n->event === 'resultado_oficial' && str_contains($n->message, 'rechazo') && ! str_contains($n->message, 'aprobación'));
         $this->asUser($c['student']);
         $response = $this->get('/api/v1/student/solicitudes/'.$c['solicitud']->id.'/informe/download')->assertOk();
         $this->assertStringContainsString('archivo simulado', $response->streamedContent());
         $this->get('/api/v1/student/solicitudes/'.$c['solicitud']->id.'/resolucion/download')->assertOk();
-        $this->asUser($c['coordinator']);
-        $this->postJson($url.'/recibir-final')->assertOk();
     }
 }

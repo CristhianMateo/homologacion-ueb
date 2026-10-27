@@ -1492,6 +1492,40 @@ input.csv-file-input:disabled::file-selector-button { cursor: not-allowed; }
   .secretary-shell .form-actions { flex-wrap:wrap; }
 }
 
+/* Diseño institucional compartido por todos los roles y páginas autenticadas. */
+.workspace-design .sidebar { background:linear-gradient(165deg,#0b3266 0%,#124580 100%); }
+.workspace-design .sidebar .nav-item.active { background:#1d5cae; box-shadow:0 5px 16px #061e4126; color:#fff; }
+.workspace-design .panel-title-group { display:flex; align-items:center; gap:11px; min-width:0; }
+.workspace-design .panel-title-icon { width:32px; height:32px; flex:0 0 auto; display:grid; place-items:center; border-radius:8px; color:#1458ac; background:#e9f2ff; }
+.workspace-design .panel { border-radius:16px; box-shadow:0 5px 18px #173e6710; overflow:hidden; margin-bottom:20px; }
+.workspace-design .decanato-workspace { display:grid; gap:18px; }
+.workspace-design .decanato-workspace>.panel { margin:0; }
+.workspace-design .panel-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; padding:18px 20px; }
+.workspace-design .panel .panel-head h3 { font-size:17px; font-weight:750; letter-spacing:-.02em; line-height:1.4; margin:0; }
+.workspace-design .panel-actions { margin-left:auto; }
+.workspace-design .panel-body { padding:20px; }
+.workspace-design .page-title { font-weight:800; letter-spacing:-.035em; line-height:1.2; }
+.workspace-design .page-title-icon { width:48px; height:48px; border-radius:12px; }
+.workspace-design .page-subtitle { color:#63758e; line-height:1.6; }
+.workspace-design .section-kicker { font-weight:750; letter-spacing:.13em; }
+.workspace-design .data-table thead th { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.025em; padding-top:13px; padding-bottom:13px; }
+.workspace-design .data-table td { padding-top:15px; padding-bottom:15px; }
+.workspace-design .data-table td .row-actions { gap:9px; }
+.workspace-design .btn { border-radius:9px; font-weight:650; gap:8px; }
+.workspace-design .workflow-next { display:flex; align-items:flex-start; gap:16px; padding:18px 20px; border-radius:12px; border-left:4px solid #1758b4; }
+.workspace-design .workflow-next>svg { flex-shrink:0; color:#1758b4; }
+.workspace-design .workflow-next strong { line-height:1.5; }
+.workspace-design .workflow-next p { margin:5px 0 0; line-height:1.6; }
+.workspace-design .workflow-secondary { margin-top:22px; border-top:1px solid #e0e9f3; padding-top:16px; }
+.workspace-design .workflow-secondary summary { cursor:pointer; color:#526b88; margin-bottom:12px; }
+.workspace-design .student-completed { background:#eaf8f1; border-color:#36966d; color:#215b43; margin-bottom:22px; }
+html:not([data-theme=dark]) .workspace-design { background:#f2f6fc; }
+html:not([data-theme=dark]) .workspace-design .panel { background:#fff; border:1px solid #dce6f3; }
+html:not([data-theme=dark]) .workspace-design .panel-head { background:#fff; border-bottom:1px solid #e1e9f3; color:#183657; }
+html:not([data-theme=dark]) .workspace-design .data-table thead th { background:#edf3f9; color:#4d607b; }
+@media(min-width:901px) { .workspace-design .page-head .page-title { font-size:30px; }.workspace-design .sidebar { padding-top:25px; }.workspace-design .dashboard-header { min-height:84px; } }
+@media(max-width:700px) { .workspace-design .panel-head,.workspace-design .panel-body { padding:16px; }.workspace-design .panel .panel-head h3 { font-size:15px; }.workspace-design .page-head .page-title { font-size:24px; }.workspace-design .page-title-icon { width:40px; height:40px; }.workspace-design .panel-actions { max-width:100%; }.workspace-design .panel-actions .btn { white-space:normal; }.workspace-design .workflow-next { flex-wrap:wrap; gap:10px; }.workspace-design .header-title h1 { font-size:15px; }.workspace-design .header-title p { font-size:10px; } }
+
 /* Preferencias disponibles únicamente en el espacio de trabajo autenticado. */
 .accessibility-preferences { position: relative; }
 .accessibility-preferences summary { display: flex; align-items: center; gap: 6px; padding: 9px 12px; min-height: 44px; border: 1px solid #9aafc6; background: white; border-radius: 9px; color: #174877; cursor: pointer; list-style: none; font-size: 13px; }

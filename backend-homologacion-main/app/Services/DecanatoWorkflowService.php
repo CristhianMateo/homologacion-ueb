@@ -175,16 +175,78 @@ class DecanatoWorkflowService
         });
     }
 
-    public function sendResolution(User $actor, int $id, int $deanId): void
+    public function generateResolution(User $actor, int $id): ExpedienteDocumento
+    {
+        return DB::transaction(function () use ($actor, $id): ExpedienteDocumento {
+            $e = $this->owned($actor, $id, true);
+            abort_unless($actor->hasRole('secretaria') && in_array($e->estado, ['informe_recibido', 'resolucion_borrador', 'resolucion_devuelta'], true), 409, 'Confirme la recepción del informe antes de generar la resolución.');
+            $report = $this->latest($e, 'informe');
+            $this->signedPath($report);
+            $result = $e->solicitud->resultado;
+            abort_unless($result && in_array($result->conclusion_general, ['total', 'parcial', 'rechazada'], true), 409, 'Falta el resultado del análisis académico.');
+            $existing = $e->documentos()->where('tipo', 'resolucion')->orderByDesc('version')->first();
+            if ($e->estado === 'resolucion_borrador' && ($existing?->contenido['generada_automaticamente'] ?? false)) {
+                $this->assertResolutionCurrent($e, $existing);
+
+                return $existing;
+            }
+            $template = app(AcademicDocumentService::class)->templates($e->solicitud, 'resolucion')->first();
+            $version = (int) $e->documentos()->where('tipo', 'resolucion')->max('version') + 1;
+            $outcome = $e->consejo_resultado ?? ($result->conclusion_general === 'rechazada' ? 'rechazado' : 'aprobado');
+            $data = [
+                'numero' => 'RES-'.now('America/Guayaquil')->year.'-EXP-'.$id.'-V'.$version,
+                'antecedentes' => 'Solicitud de homologación de '.$e->solicitud->estudiante->nombres_completos.', identificación '.$e->solicitud->estudiante->cedula.', carrera de destino '.$e->solicitud->carrera->nombre.'. Informe técnico versión '.$report->version.' emitido por la Coordinación responsable.',
+                'fundamentos' => 'La resolución se sustenta en el informe técnico y las equivalencias registradas en el expediente. Resultado académico: '.$result->conclusion_general.'. Créditos reconocidos: '.$result->total_creditos_reconocidos.'. Cobertura: '.($result->porcentaje_cobertura ?? 0).'%.',
+                'disposiciones' => ($outcome === 'aprobado' ? 'Reconocer las asignaturas y créditos detallados en el informe técnico.' : ($outcome === 'rechazado' ? 'No conceder la homologación conforme al resultado documentado.' : 'Devolver el expediente para revisión conforme a la decisión registrada.')).' Remitir la resolución al Decano de la facultad para revisión y firma; posteriormente, a Secretaría y al Coordinador para finalizar el proceso.',
+                'generada_automaticamente' => true, 'informe_id' => $report->id, 'informe_sha256' => $report->sha256,
+                'resultado_academico' => $result->conclusion_general, 'resultado_oficial' => $outcome,
+                'fecha_generacion' => now('America/Guayaquil')->toDateString(),
+                'origen_decision' => $e->consejo_resultado ? 'consejo' : 'informe_tecnico',
+                'consejo_referencia' => $e->consejo_referencia, 'consejo_fecha' => $e->consejo_fecha?->toDateString(),
+                'plantilla_provisional' => $template === null, 'plantilla_version' => $template?->version,
+            ];
+            $bytes = $template
+                ? app(InstitutionalTemplateService::class)->render($template, [...app(InstitutionalTemplateService::class)->data($e->solicitud, $data), 'resultado_oficial' => $outcome], app(InstitutionalTemplateService::class)->rows($e->solicitud))
+                : app(AcademicReportPdf::class)->renderResolution($e, $data);
+            $path = 'resoluciones-borradores/'.$id.'-'.Str::uuid().'.pdf';
+            abort_unless(Storage::disk('local')->put($path, $bytes), 500, 'No se pudo generar la resolución.');
+            $doc = $e->documentos()->create(['plantilla_id' => $template?->id, 'tipo' => 'resolucion', 'version' => $version, 'autor_id' => $actor->id, 'contenido' => $data, 'ruta_pdf' => $path, 'sha256' => hash('sha256', $bytes)]);
+            $this->event($e, $actor, 'resolucion_borrador', 'Resolución generada automáticamente desde el informe técnico. Versión '.$version.'. Pendiente de revisión y firma del Decano.');
+
+            return $doc;
+        });
+    }
+
+    public function assertResolutionCurrent(DecanatoExpediente $e, ExpedienteDocumento $doc): void
+    {
+        if ($doc->contenido['generada_automaticamente'] ?? false) {
+            $report = $this->latest($e, 'informe');
+            $this->signedPath($report);
+            abort_unless(($doc->contenido['informe_id'] ?? null) === $report->id && ($doc->contenido['informe_sha256'] ?? null) === $report->sha256 && ($doc->contenido['resultado_academico'] ?? null) === $e->solicitud->resultado?->conclusion_general, 409, 'El informe cambió. Genere una nueva resolución.');
+            if (($doc->contenido['origen_decision'] ?? null) !== 'consejo') {
+                abort_if($e->consejo_resultado !== null, 409, 'Se registró una decisión posterior. Genere una nueva resolución.');
+
+                return;
+            }
+        }
+        abort_unless(($doc->contenido['resultado_oficial'] ?? null) === $e->consejo_resultado && ($doc->contenido['consejo_referencia'] ?? null) === $e->consejo_referencia && ($doc->contenido['consejo_fecha'] ?? null) === $e->consejo_fecha?->toDateString(), 409, 'La decisión registrada cambió. Genere una nueva resolución.');
+    }
+
+    public function sendResolution(User $actor, int $id, ?int $deanId = null): void
     {
         DB::transaction(function () use ($actor, $id, $deanId) {
             $e = $this->owned($actor, $id, true);
             abort_unless($actor->hasRole('secretaria') && $e->estado === 'resolucion_borrador', 409);
+            if ($deanId === null) {
+                $deans = User::role('decano')->where('cuenta_activa', true)->whereHas('facultadesDecano', fn ($q) => $q->where('facultades.id', $e->facultad_id)->where('activa', true))->lockForUpdate()->get();
+                abort_unless($deans->count() === 1, 422, 'El Administrador debe asignar un único Decano activo a esta facultad.');
+                $deanId = $deans->sole()->id;
+            }
             $dean = User::lockForUpdate()->findOrFail($deanId);
             abort_unless($dean->cuenta_activa && $dean->hasRole('decano') && $dean->facultadesDecano()->whereKey($e->facultad_id)->where('activa', true)->exists(), 422, 'Seleccione un Decano activo de la facultad del expediente.');
             $this->signedPath($this->latest($e, 'informe'));
             $doc = $this->latest($e, 'resolucion');
-            abort_unless(($doc->contenido['resultado_oficial'] ?? null) === $e->consejo_resultado && ($doc->contenido['consejo_referencia'] ?? null) === $e->consejo_referencia && ($doc->contenido['consejo_fecha'] ?? null) === $e->consejo_fecha?->toDateString(), 409, 'La decisión del Consejo cambió. Guarde una nueva versión de la resolución.');
+            $this->assertResolutionCurrent($e, $doc);
             $e->update(['decano_id' => $dean->id]);
             $doc->update(['remitido_at' => now()]);
             $this->event($e, $actor, 'resolucion_enviada', 'Informe firmado y resolución versión '.$doc->version.' remitidos al Decano para revisión y firma.');
@@ -206,21 +268,14 @@ class DecanatoWorkflowService
         DB::transaction(function () use ($actor, $id) {
             $e = $this->owned($actor, $id, true);
             abort_unless($actor->hasRole('secretaria') && $e->estado === 'resolucion_firmada', 409, 'Se requiere la resolución firmada por el Decano.');
-            abort_unless($e->consejo_resultado && $e->consejo_referencia && $e->consejo_fecha, 409, 'Falta la decisión oficial del Consejo.');
             $this->signedPath($this->latest($e, 'informe'));
             $resolution = $this->latest($e, 'resolucion');
             $this->signedPath($resolution);
-            abort_if($resolution->contenido['plantilla_provisional'] ?? true, 409, 'La plantilla de resolución aún es provisional. Valide el formato institucional antes de la remisión final.');
+            $this->assertResolutionCurrent($e, $resolution);
+            abort_if(($resolution->contenido['plantilla_provisional'] ?? true) && ! app(DemonstrationSignatureService::class)->completed($resolution), 409, 'La plantilla de resolución aún es provisional. Valide el formato institucional antes de la remisión final.');
             abort_unless(($resolution->firmante_id === $e->decano_id || (app(DemonstrationSignatureService::class)->completed($resolution) && $resolution->demostracion_usuario_id === $e->decano_id)), 409, 'La resolución no está firmada por el Decano responsable.');
             $e->update(['remision_final_at' => now(), 'estado' => 'documentos_remitidos']);
-            $e->solicitud->update(['cerrado_at' => now()]);
-            $this->event($e, $actor, null, 'Informe técnico y resolución firmados remitidos electrónicamente al Coordinador.', 'cerrado');
-            $result = match ($e->consejo_resultado) {
-                'aprobado' => 'aprobación', 'rechazado' => 'rechazo', default => 'devolución para revisión'
-            };
-            if (! app(DemonstrationSignatureService::class)->caseHasDemo($id)) {
-                $e->solicitud->estudiante->notify(new SolicitudActivityNotification($id, 'resultado_oficial', ($e->consejo_resultado === 'aprobado' ? 'Su proceso de homologación ha sido aprobado por el Consejo Directivo.' : 'El Consejo Directivo registró '.$result.' de tu trámite.').' Referencia '.$e->consejo_referencia.'. Los documentos oficiales están disponibles.', null, true));
-            }
+            $this->event($e, $actor, null, 'Informe técnico y resolución remitidos al Coordinador. Pendiente de recepción y finalización.', 'decanato_documentos_remitidos');
         });
     }
 
@@ -253,7 +308,16 @@ class DecanatoWorkflowService
                 return;
             }
             $e->update(['coordinador_recibido_at' => now()]);
-            $this->event($e, $actor, null, 'El Coordinador confirmó la recepción final del informe y la resolución.');
+            $this->signedPath($this->latest($e, 'informe'));
+            $resolution = $this->latest($e, 'resolucion');
+            $this->signedPath($resolution);
+            $this->assertResolutionCurrent($e, $resolution);
+            $e->solicitud->update(['cerrado_at' => now()]);
+            $this->event($e, $actor, null, 'El Coordinador confirmó los documentos finales y dio por terminado el proceso.', 'terminado');
+            if (! app(DemonstrationSignatureService::class)->caseHasDemo($id)) {
+                $outcome = $resolution->contenido['resultado_oficial'] ?? $e->consejo_resultado;
+                $e->solicitud->estudiante->notify(new SolicitudActivityNotification($id, 'resultado_oficial', 'Tu proceso de homologación ha terminado. Resultado: '.($outcome === 'rechazado' ? 'rechazo' : ($outcome === 'aprobado' ? 'aprobación' : 'devolución para revisión')).'. El informe técnico y la resolución están disponibles.', null, true));
+            }
         });
     }
 

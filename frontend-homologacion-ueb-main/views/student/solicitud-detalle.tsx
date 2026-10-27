@@ -56,6 +56,7 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
           <StatusPill estado={s.estado_actual} />
         </>} />
       <Alert error={action.error} message={action.message} />
+      {s.estado_actual === 'terminado' && <div className="workflow-next student-completed" role="status"><Check size={24} aria-hidden="true" /><div><strong>Proceso terminado correctamente</strong><p>El Coordinador confirmó la recepción final. Puedes consultar el informe técnico y la resolución disponibles en este expediente.</p></div></div>}
 
       <div className="grid-2">
         <Panel title="Datos de la solicitud">

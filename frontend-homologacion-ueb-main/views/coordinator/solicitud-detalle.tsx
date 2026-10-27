@@ -264,7 +264,7 @@ export function CoordinatorSolicitudDetalle({ id }: { id: number }) {
       {!s.resultado && ['pendiente','en_recepcion','en_revision','observado','en_proceso'].includes(estado) && <ProcedureChange internal={s.procedencia_origen==='interna'} id={s.id} careerId={s.carrera?.id} current={s.tramite?.id} secretaryId={s.secretaria_id} onChanged={refresh}/>}
       {estado === 'en_proceso' && s.tramite?.tipo_tramite.nombre !== 'reconocimiento' && <div className="workflow-next"><strong>Checklist aprobado. Continúa con la comparación de mallas y asignaturas.</strong><button type="button" className="btn btn-primary" onClick={() => document.getElementById('review-analysis')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Continuar a comparar mallas</button></div>}
       <div id="review-analysis" className="workflow-section"><Analisis s={s} onChanged={refresh} /></div>
-      {s.resultado&&<AcademicDocuments id={s.id} onChanged={refresh}/>}
+      {s.resultado&&<AcademicDocuments id={s.id} electronic={!!s.circuito_electronico} onChanged={refresh}/>}
       {estado === 'en_consejo' && !s.resolucion && <ResolucionForm endpoint={`/coordinator/solicitudes/${s.id}/resolution`} onDone={refresh} />}
       {s.resolucion && (
         <Panel title="Resolución">

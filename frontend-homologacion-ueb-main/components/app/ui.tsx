@@ -1,7 +1,7 @@
 'use client'
 
 import { Children, isValidElement, InputHTMLAttributes, ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleX, Clock3, SearchCheck, Inbox, LoaderCircle, RotateCcw, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleX, Clock3, SearchCheck, Inbox, LoaderCircle, RotateCcw, FileText, type LucideIcon } from 'lucide-react'
 import { ApiError, invalidateApiCache } from '@/lib/api'
 import { estadoClass, estadoLabel } from '@/lib/format'
 import { href } from '@/lib/router'
@@ -124,9 +124,10 @@ export function PageHeader({ kicker, title, subtitle, back, actions, icon: Icon 
 }
 
 export function Panel({ title, actions, children, className = '', icon: Icon }: { title?: string; actions?: ReactNode; children: ReactNode; className?: string; icon?: LucideIcon }) {
+  const TitleIcon = Icon ?? FileText
   return (
     <section className={`panel ${className}`}>
-      {(title || actions) && <header className="panel-head">{title && <div className="panel-title-group">{Icon && <span className="panel-title-icon"><Icon size={19} aria-hidden="true" /></span>}<h3>{title}</h3></div>}{actions && <div className="panel-actions">{actions}</div>}</header>}
+      {(title || actions) && <header className="panel-head">{title && <div className="panel-title-group"><span className="panel-title-icon"><TitleIcon size={19} aria-hidden="true" /></span><h3>{title}</h3></div>}{actions && <div className="panel-actions">{actions}</div>}</header>}
       <div className="panel-body">{children}</div>
     </section>
   )
