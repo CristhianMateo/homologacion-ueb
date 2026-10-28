@@ -1,7 +1,7 @@
 'use client'
 
-import { Children, isValidElement, InputHTMLAttributes, ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleX, Clock3, SearchCheck, Inbox, LoaderCircle, RotateCcw, FileText, type LucideIcon } from 'lucide-react'
+import { Children, isValidElement, InputHTMLAttributes, ReactNode, useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react'
+import { ArrowLeft, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleX, Clock3, SearchCheck, Inbox, LoaderCircle, MoreHorizontal, RotateCcw, FileText, type LucideIcon } from 'lucide-react'
 import { ApiError, invalidateApiCache } from '@/lib/api'
 import { estadoClass, estadoLabel } from '@/lib/format'
 import { href } from '@/lib/router'
@@ -114,6 +114,7 @@ export function PageHeader({ kicker, title, subtitle, back, actions, icon: Icon 
     <div className="page-head">
       <div>
         {back && <a className="back-link" href={href(back)}><ArrowLeft size={14} /> Volver</a>}
+        <nav className="page-breadcrumb" aria-label="Ubicación actual"><span>{kicker || 'Espacio de trabajo'}</span><span aria-hidden="true">/</span><span aria-current="page">{title}</span></nav>
         {kicker && <p className="section-kicker">{kicker}</p>}
         <h2 className="page-title">{Icon && <span className="page-title-icon"><Icon size={21} aria-hidden="true" /></span>}{title}</h2>
         {subtitle && <p className="page-subtitle">{subtitle}</p>}
@@ -150,11 +151,29 @@ export function Alert({ error, message, onRetry, inlineFields = false }: { error
 }
 
 export function Loading({ text = 'Cargando...' }: { text?: string }) {
-  return <div className="empty-row visual-empty" role="status"><LoaderCircle className="loading-icon" size={24} aria-hidden="true" /><span>{text}</span></div>
+  return <div className="empty-row visual-empty" role="status"><div className="loading-skeleton" aria-hidden="true"><span /><span /><span /></div><LoaderCircle className="loading-icon" size={24} aria-hidden="true" /><span>{text}</span></div>
 }
 
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty-row visual-empty"><span className="empty-icon"><Inbox size={24} aria-hidden="true" /></span><div>{children}</div></div>
+}
+
+/** A row is navigable only when its caller supplies an existing, unambiguous action. */
+export function NavigableRow({ children, onOpen, label, className = '' }: { children: ReactNode; onOpen: () => void; label: string; className?: string }) {
+  function interactive(target: EventTarget | null) {
+    return target instanceof Element && !!target.closest('a, button, input, select, textarea, summary, [contenteditable="true"]')
+  }
+  function click(event: MouseEvent<HTMLTableRowElement>) {
+    if (!event.defaultPrevented && !interactive(event.target) && !window.getSelection()?.toString()) onOpen()
+  }
+  function keyDown(event: KeyboardEvent<HTMLTableRowElement>) {
+    if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onOpen() }
+  }
+  return <tr className={`clickable navigable-row ${className}`} tabIndex={0} aria-label={label} onClick={click} onKeyDown={keyDown}>{children}</tr>
+}
+
+export function RowActions({ children, label = 'Más acciones' }: { children: ReactNode; label?: string }) {
+  return <details className="table-action-menu"><summary aria-label={label} title={label}><MoreHorizontal size={20} aria-hidden="true" /></summary><div className="table-action-menu-items" onClick={event => { if ((event.target as Element).closest('button:not(:disabled), a')) event.currentTarget.closest('details')?.removeAttribute('open') }}>{children}</div></details>
 }
 
 export function StatusPill({ estado, label }: { estado?: string | null; label?: string }) {
@@ -177,13 +196,21 @@ export function Pager({ meta, onPage }: { meta?: { current_page: number; last_pa
 }
 
 export function Field({ label, error, children, hint, required }: { label: string; error?: string; hint?: string; children: ReactNode; required?: boolean }) {
+  const [feedback, setFeedback] = useState('')
   const mandatory = required ?? Children.toArray(children).some(child => isValidElement<{ required?: boolean }>(child) && child.props.required)
+  function showValidity(event: FormEvent<HTMLLabelElement>) {
+    const input = event.target
+    if (input instanceof HTMLInputElement || input instanceof HTMLSelectElement || input instanceof HTMLTextAreaElement) {
+      setFeedback(input.willValidate && !input.validity.valid ? input.validationMessage : '')
+    }
+  }
+  const message = error || feedback
   return (
-    <label className="field">
+    <label className="field" onInput={showValidity}>
       <span>{label}{mandatory && <><span className="required-mark" aria-hidden="true"> *</span><span className="sr-only"> (obligatorio)</span></>}</span>
       {children}
-      {hint && !error && <small className="field-hint">{hint}</small>}
-      {error && <small className="field-error" role="alert">{error}</small>}
+      {hint && !message && <small className="field-hint">{hint}</small>}
+      {message && <small className="field-error" role="alert">{message}</small>}
     </label>
   )
 }

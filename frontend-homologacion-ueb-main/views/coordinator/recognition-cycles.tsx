@@ -2,8 +2,9 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { ArrowRight, Check, GraduationCap, Layers, RotateCcw, Search, Users, X } from 'lucide-react'
 import { api } from '@/lib/api'
-import { href } from '@/lib/router'
-import { Alert, Empty, Loading, Panel, Pager, useAction, useAsync } from '@/components/app/ui'
+import { href, navigate } from '@/lib/router'
+import { initials } from '@/lib/format'
+import { Alert, Empty, Loading, NavigableRow, Panel, Pager, useAction, useAsync } from '@/components/app/ui'
 
 type Career = { id: number; nombre: string; numero_ciclos?: number; facultad_id?:number|null }
 type Student = { id: number; nombres: string; apellidos: string; cedula: string; email: string; ciclo_academico: number | null; carrera?: Career; reconocimiento_activo_id?: number | null }
@@ -99,13 +100,13 @@ export function RecognitionCycles() {
         </form>}
         <Alert error={students.error} onRetry={() => { clearSelection(); setRevision(value => value + 1) }} />
         {!loading && rows.length > 0 && <label className="recognition-mobile-select-page"><input type="checkbox" aria-label="Seleccionar página de estudiantes" checked={allOnPage} disabled={action.busy} onChange={togglePage} /> Seleccionar los {rows.length} de esta página</label>}
-        {loading ? <Loading text="Cargando estudiantes del ciclo…" /> : students.error ? null : rows.length ? <div className="table-wrap"><table className="data-table recognition-register-table"><thead><tr><th><input type="checkbox" aria-label="Seleccionar todos los estudiantes de esta página" checked={allOnPage} disabled={action.busy} onChange={togglePage} /></th><th>Nombre del estudiante</th><th>Identificación</th><th>Ciclo</th><th>Acción</th></tr></thead><tbody>{rows.map(student => <tr key={student.id} className={selected[student.id] ? 'is-selected' : ''}>
+        {loading ? <Loading text="Cargando estudiantes del ciclo…" /> : students.error ? null : rows.length ? <div className="table-wrap"><table className="data-table recognition-register-table"><thead><tr><th><input type="checkbox" aria-label="Seleccionar todos los estudiantes de esta página" checked={allOnPage} disabled={action.busy} onChange={togglePage} /></th><th>Nombre del estudiante</th><th>Identificación</th><th>Ciclo</th><th>Acción</th></tr></thead><tbody>{rows.map(student => <NavigableRow key={student.id} className={selected[student.id] ? 'is-selected' : ''} label={`Abrir reconocimiento de ${student.nombres} ${student.apellidos}`} onOpen={() => navigate(student.reconocimiento_activo_id ? `solicitudes/${student.reconocimiento_activo_id}` : `iniciar-reconocimiento?registro=${student.id}&ciclo=${encodeURIComponent(cycle)}`)}>
           <td><input type="checkbox" aria-label={`Seleccionar a ${student.nombres} ${student.apellidos}`} checked={!!selected[student.id]} disabled={action.busy} onChange={() => toggle(student)} /></td>
-          <td><strong className="recognition-student-name">{student.apellidos} {student.nombres}</strong></td>
+          <td><span className="table-person"><span className="table-person-avatar" aria-hidden="true">{initials(`${student.nombres} ${student.apellidos}`)}</span><strong className="recognition-student-name">{student.apellidos} {student.nombres}</strong></span></td>
           <td className="recognition-student-identification"><span className="sr-only">Identificación: </span>{student.cedula}</td>
           <td><span className={`recognition-cycle-badge ${student.ciclo_academico ? '' : 'is-pending'}`}>{student.ciclo_academico ? `Ciclo ${student.ciclo_academico}` : 'Sin ciclo'}</span></td>
           <td><a className={`btn ${student.reconocimiento_activo_id ? 'btn-primary' : 'btn-outline'}`} href={href(student.reconocimiento_activo_id ? `solicitudes/${student.reconocimiento_activo_id}` : `iniciar-reconocimiento?registro=${student.id}&ciclo=${encodeURIComponent(cycle)}`)}>{student.reconocimiento_activo_id ? 'Continuar reconocimiento' : 'Iniciar reconocimiento'}<ArrowRight size={15} aria-hidden="true" /></a></td>
-        </tr>)}</tbody></table></div> : <Empty><strong>{search ? 'No se encontraron estudiantes con esa búsqueda.' : cycle === 'none' ? 'Todos los estudiantes tienen un ciclo confirmado.' : 'No hay estudiantes registrados en este ciclo.'}</strong><p>{cycle === 'all' ? 'Carga el padrón de tus carreras para comenzar.' : 'Puedes cambiar de ciclo o revisar los estudiantes sin ciclo confirmado.'}</p>{cycle !== 'all' && <button className="btn btn-outline" onClick={() => changeCycle(totals?.sin_ciclo ? 'none' : 'all')}>{totals?.sin_ciclo ? 'Ver estudiantes sin ciclo' : 'Ver todos los estudiantes'}</button>}</Empty>}
+        </NavigableRow>)}</tbody></table></div> : <Empty><strong>{search ? 'No se encontraron estudiantes con esa búsqueda.' : cycle === 'none' ? 'Todos los estudiantes tienen un ciclo confirmado.' : 'No hay estudiantes registrados en este ciclo.'}</strong><p>{cycle === 'all' ? 'Carga el padrón de tus carreras para comenzar.' : 'Puedes cambiar de ciclo o revisar los estudiantes sin ciclo confirmado.'}</p>{cycle !== 'all' && <button className="btn btn-outline" onClick={() => changeCycle(totals?.sin_ciclo ? 'none' : 'all')}>{totals?.sin_ciclo ? 'Ver estudiantes sin ciclo' : 'Ver todos los estudiantes'}</button>}</Empty>}
         {!loading && !students.error && <Pager meta={current ?? undefined} onPage={value => { setPage(value); setConfirming(false) }} />}
       </div>
     </div>

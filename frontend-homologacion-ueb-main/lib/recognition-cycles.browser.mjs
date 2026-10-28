@@ -105,3 +105,14 @@ test('solicita asignar un ciclo antes de iniciar reconocimiento', { timeout: 600
     assert.equal(await evaluate("document.querySelector('[role=alert] a').getAttribute('href')"), '#/reconocimiento')
   })
 })
+
+test('la fila se abre con teclado y la casilla sigue seleccionando sin navegar', { timeout: 60000 }, async () => {
+  await withBrowser(fixture, 'reconocimiento', async ({ until, evaluate }) => {
+    await until("document.querySelectorAll('.recognition-register-table tbody tr').length===2")
+    await evaluate("document.querySelector('input[aria-label=\"Seleccionar a Bruno Ríos\"]').click()")
+    assert.equal(await evaluate("location.hash"), '#/reconocimiento')
+    assert.equal(await evaluate("document.querySelector('input[aria-label=\"Seleccionar a Bruno Ríos\"]').checked"), true)
+    await evaluate("(()=>{const row=document.querySelectorAll('.recognition-register-table tbody tr')[1];row.focus();row.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))})()")
+    await until("new URLSearchParams(location.hash.split('?')[1]).get('registro')==='6'")
+  })
+})

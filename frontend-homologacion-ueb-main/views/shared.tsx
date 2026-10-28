@@ -4,9 +4,9 @@ import { RecognitionCycles } from './coordinator/recognition-cycles'
 import { FormEvent, useState } from 'react'
 import { ArrowRight, Search, ClipboardCheck, GraduationCap } from 'lucide-react'
 import { api, Paginated, SolicitudResumen } from '@/lib/api'
-import { estadoLabels, formatDate } from '@/lib/format'
+import { estadoLabels, formatDate, initials } from '@/lib/format'
 import { href, navigate } from '@/lib/router'
-import { Alert, Empty, Loading, PageHeader, Pager, Panel, StatusPill, useAsync } from '@/components/app/ui'
+import { Alert, Empty, Loading, NavigableRow, PageHeader, Pager, Panel, StatusPill, useAsync } from '@/components/app/ui'
 
 /** Listado de solicitudes para Administrador (/admin) y Coordinador (/coordinator). */
 export function SolicitudesList({ base, careers, procedure }: { base: '/admin' | '/coordinator'; careers?: { id: number; nombre: string }[]; procedure?: 'homologacion'|'reconocimiento' }) {
@@ -45,12 +45,12 @@ export function SolicitudesList({ base, careers, procedure }: { base: '/admin' |
           <div className="table-wrap"><table className="data-table">
             <thead><tr><th>#</th><th>Estudiante</th><th>Carrera de destino</th><th>Institución de origen</th>{base === '/admin' && <th>Coordinador responsable</th>}<th>Creada</th><th>Estado</th><th /></tr></thead>
             <tbody>{list.data.data.map((s) => (
-              <tr key={s.id} className="clickable" onClick={() => navigate(`solicitudes/${s.id}`)}>
-                <td>{s.id}</td><td><strong>{s.estudiante?.nombres_completos}</strong><small className="cell-sub">{s.estudiante?.cedula}</small></td><td>{s.carrera?.nombre ?? '—'}</td><td>{s.procedencia_estudios}</td>
+              <NavigableRow key={s.id} label={`Abrir solicitud ${s.id}`} onOpen={() => navigate(`solicitudes/${s.id}`)}>
+                <td>{s.id}</td><td><span className="table-person"><span className="table-person-avatar" aria-hidden="true">{initials(s.estudiante?.nombres_completos ?? "")}</span><span><strong>{s.estudiante?.nombres_completos}</strong><small className="cell-sub">{s.estudiante?.cedula}</small></span></span></td><td>{s.carrera?.nombre ?? '—'}</td><td>{s.procedencia_estudios}</td>
                 {base === '/admin' && <td>{s.coordinador?.nombres_completos ?? '—'}</td>}
                 <td>{formatDate(s.created_at)}</td><td><StatusPill estado={s.estado_actual?.nombre} /></td>
                 <td><a className="row-arrow" href={href(`solicitudes/${s.id}`)} aria-label={`Abrir solicitud ${s.id}`}><ArrowRight size={16} /></a></td>
-              </tr>
+              </NavigableRow>
             ))}</tbody>
           </table></div>
         ) : <Empty>No hay solicitudes que coincidan con los filtros.</Empty>}

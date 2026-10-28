@@ -4,7 +4,7 @@ import { FormEvent, useState } from 'react'
 import { ArrowRight, Plus, BookOpen } from 'lucide-react'
 import { api, download, upload, Paginated } from '@/lib/api'
 import { href, navigate } from '@/lib/router'
-import { Alert, CsvFileInput, CsvInstructions, Empty, Field, fieldError, KeyValue, Loading, PageHeader, Pager, Panel, useAction, useAsync } from '@/components/app/ui'
+import { Alert, CsvFileInput, CsvInstructions, Empty, Field, fieldError, KeyValue, Loading, NavigableRow, PageHeader, Pager, Panel, useAction, useAsync } from '@/components/app/ui'
 import { Asignatura, getCoordinatorCatalogo, Malla } from './catalogo'
 
 function requestContext() {
@@ -70,11 +70,11 @@ export function MallasList() {
           <div className="table-wrap"><table className="data-table">
             <thead><tr><th>Nombre</th><th>Tipo</th><th>Carrera / Estudiante</th><th>Estado</th><th /></tr></thead>
             <tbody>{list.data.data.map((m) => (
-              <tr key={m.id} className="clickable" onClick={() => navigate(`mallas/${m.id}${requestContext() ? `?solicitud=${requestContext()}` : ''}`)}>
+              <NavigableRow key={m.id} label={`Abrir ${m.nombre}`} onOpen={() => navigate(`mallas/${m.id}${requestContext() ? `?solicitud=${requestContext()}` : ''}`)}>
                 <td><strong>{m.nombre}</strong></td><td>{m.tipo === 'institucional' ? 'Institucional' : 'Origen'}</td><td>{m.carrera?.nombre ?? m.estudiante?.nombres_completos ?? '—'}</td>
                 <td><span className={`badge ${m.activa ? 'badge-ok' : 'badge-off'}`}>{m.activa ? 'Activa' : 'Inactiva'}</span></td>
                 <td><a className="row-arrow" href={href(`mallas/${m.id}${requestContext() ? `?solicitud=${requestContext()}` : ''}`)} aria-label={`Abrir ${m.nombre}`}><ArrowRight size={16} /></a></td>
-              </tr>
+              </NavigableRow>
             ))}</tbody>
           </table></div>
         ) : <Empty>No hay mallas registradas.</Empty>}

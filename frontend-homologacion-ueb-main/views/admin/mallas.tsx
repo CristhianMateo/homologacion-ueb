@@ -4,7 +4,7 @@ import { FormEvent, useState } from 'react'
 import { ArrowRight, BookOpen, Check, FileSpreadsheet, Filter, Info, Plus, Search, SlidersHorizontal, X } from 'lucide-react'
 import { api, Paginated } from '@/lib/api'
 import { href, navigate } from '@/lib/router'
-import { Alert, Field, fieldError, Loading, PageHeader, Pager, Panel, useAction, useAsync } from '@/components/app/ui'
+import { Alert, Field, fieldError, Loading, NavigableRow, PageHeader, Pager, Panel, useAction, useAsync } from '@/components/app/ui'
 import { Malla } from '@/views/coordinator/catalogo'
 
 type Faculty = { id: number; nombre: string; activa: boolean }
@@ -104,11 +104,11 @@ export function AdminCurricula() {
       <Alert error={list.error} onRetry={list.reload} />
       {list.loading ? <Loading /> : list.data?.data.length ? <div className="table-wrap"><table className="data-table">
         <thead><tr><th>Malla curricular</th><th>Facultad</th><th>Carrera</th><th>Modalidad</th><th>Estado</th><th /></tr></thead>
-        <tbody>{list.data.data.map(curriculum => <tr key={curriculum.id}>
+        <tbody>{list.data.data.map(curriculum => <NavigableRow key={curriculum.id} label={`Abrir malla ${curriculum.nombre}`} onOpen={() => navigate(`mallas/${curriculum.id}`)}>
           <td><div className="curriculum-name-cell"><span><BookOpen size={18} aria-hidden="true" /></span><div><strong>{curriculum.nombre}</strong><small>Plan institucional</small></div></div></td><td>{curriculum.carrera?.facultad?.nombre ?? 'Sin facultad registrada'}</td><td>{curriculum.carrera?.nombre ?? 'Sin carrera registrada'}</td><td>{curriculum.modalidad?.nombre ?? 'Sin modalidad registrada'}</td>
           <td><span className={`badge ${curriculum.activa ? 'badge-ok' : 'badge-off'}`}>{curriculum.activa ? 'Activa' : 'Inactiva'}</span></td>
           <td><a className="btn btn-ghost" href={href(`mallas/${curriculum.id}`)}>Abrir malla <ArrowRight size={15} /></a></td>
-        </tr>)}</tbody>
+        </NavigableRow>)}</tbody>
       </table></div> : !list.error && <div className="curriculum-empty-state" role="status"><span className="curriculum-empty-icon"><Filter size={25} aria-hidden="true" /></span><strong>No hay mallas para mostrar</strong><span>Prueba con otros filtros o crea una nueva malla institucional.</span></div>}
       <Pager meta={list.data?.meta} onPage={setPage} />
     </Panel>

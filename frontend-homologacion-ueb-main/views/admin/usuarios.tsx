@@ -4,7 +4,7 @@ import { FormEvent, useState } from 'react'
 import { Check, CircleAlert, GraduationCap, Info, Pencil, Plus, Search, Users } from 'lucide-react'
 import { api, ApiError, ApiUser, Paginated } from '@/lib/api'
 import { formatDate } from '@/lib/format'
-import { Alert, Empty, Field, fieldError, Loading, PageHeader, Pager, Panel, useAction, useAsync } from '@/components/app/ui'
+import { Alert, Empty, Field, fieldError, Loading, PageHeader, Pager, Panel, RowActions, useAction, useAsync } from '@/components/app/ui'
 import { roleLabels } from '@/components/app/shell'
 import { href } from '@/lib/router'
 import { identificationError } from '@/lib/cedula'
@@ -159,9 +159,11 @@ export function AdminUsuarios({ me, initialCreate = false }: { me: ApiUser; init
                   <td><span className={`badge ${u.cuenta_activa ? 'badge-ok' : 'badge-off'}`}>{u.cuenta_activa ? 'Activa' : 'Inactiva'}</span>{(u.must_change_password || u.password_temporal) && <small className="cell-sub">Pendiente de establecer contraseña</small>}</td>
                   <td className="row-actions">
                     <button className="btn btn-ghost" onClick={() => setMode({ type: 'edit', user: u })} aria-label="Editar"><Pencil size={14} /></button>
+                    {u.id !== me.id && <RowActions label={`Más acciones para ${u.nombres_completos}`}>
                     {u.id !== me.id && u.cuenta_activa && u.creador?.id === me.id && (u.must_change_password || u.password_temporal) && <button className="btn btn-ghost" disabled={action.busy} onClick={() => {setResending(u); setRemoving(null); action.setError(null); action.setMessage('')}}>Reenviar invitación</button>}
                     {u.id !== me.id && <button className="btn btn-ghost" disabled={action.busy} onClick={() => toggleStatus(u)}>{u.cuenta_activa ? 'Desactivar' : 'Activar'}</button>}
                     {u.id !== me.id && u.puede_eliminar === true && <button className="btn btn-ghost" disabled={action.busy} onClick={() => { setRemoving(u); action.setError(null) }}>Eliminar</button>}
+                    </RowActions>}
                   </td>
                 </tr>
               )

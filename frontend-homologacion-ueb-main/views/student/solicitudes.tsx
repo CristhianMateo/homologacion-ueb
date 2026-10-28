@@ -6,7 +6,7 @@ import { tramiteLabel } from '@/lib/requirements'
 import { api, Paginated, SolicitudEstudiante } from '@/lib/api'
 import { estadoLabels, formatDate } from '@/lib/format'
 import { href, navigate } from '@/lib/router'
-import { Alert, Empty, Loading, PageHeader, Pager, Panel, StatusPill, useAsync } from '@/components/app/ui'
+import { Alert, Empty, Loading, NavigableRow, PageHeader, Pager, Panel, StatusPill, useAsync } from '@/components/app/ui'
 
 export function StudentSolicitudes() {
   const [estado, setEstado] = useState('')
@@ -27,10 +27,10 @@ export function StudentSolicitudes() {
           <div className="table-wrap"><table className="data-table">
             <thead><tr><th>#</th><th>Trámite</th><th>Carrera de destino</th><th>Institución de origen</th><th>Creada</th><th>Estado</th><th /></tr></thead>
             <tbody>{list.data.data.map((s) => (
-              <tr key={s.id} onClick={() => navigate(`solicitudes/${s.id}`)} className="clickable">
+              <NavigableRow key={s.id} onOpen={() => navigate(`solicitudes/${s.id}`)} label={`Abrir solicitud ${s.id}`}>
                 <td>{s.id}</td><td>{s.tramite ? tramiteLabel(s.tramite) : '—'}</td><td>{s.carrera?.nombre ?? '—'}</td><td>{s.procedencia_estudios}</td><td>{formatDate(s.created_at)}</td><td><StatusPill estado={s.estado_actual} /></td>
                 <td><a className="row-arrow" href={href(`solicitudes/${s.id}`)} aria-label={`Abrir solicitud ${s.id}`}><ArrowRight size={16} /></a></td>
-              </tr>
+              </NavigableRow>
             ))}</tbody>
           </table></div>
         ) : <Empty>No hay solicitudes{estado ? ' con ese estado' : ''}.</Empty>}
