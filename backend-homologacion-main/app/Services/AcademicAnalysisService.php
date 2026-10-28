@@ -39,7 +39,7 @@ class AcademicAnalysisService
                 'porcentaje_coincidencia' => $data['porcentaje_coincidencia'],
                 'observacion' => $data['observacion'] ?? null,
                 'calificacion_origen' => $data['calificacion_origen'] ?? null,
-                'calificacion_destino' => $data['calificacion_destino'] ?? null,
+                'calificacion_destino' => $locked->isRecognition() ? ($data['calificacion_origen'] ?? null) : ($data['calificacion_destino'] ?? null),
             ]);
             $comparison->asignaturasOrigen()->sync($origins->modelKeys());
             $this->recalculate($locked, $coordinator);
@@ -63,7 +63,7 @@ class AcademicAnalysisService
                 'porcentaje_coincidencia' => $data['porcentaje_coincidencia'],
                 'observacion' => $data['observacion'] ?? null,
                 'calificacion_origen' => array_key_exists('calificacion_origen', $data) ? $data['calificacion_origen'] : $comparison->calificacion_origen,
-                'calificacion_destino' => array_key_exists('calificacion_destino', $data) ? $data['calificacion_destino'] : $comparison->calificacion_destino,
+                'calificacion_destino' => $solicitud->isRecognition() && array_key_exists('calificacion_origen', $data) ? $data['calificacion_origen'] : (array_key_exists('calificacion_destino', $data) && ! $solicitud->isRecognition() ? $data['calificacion_destino'] : $comparison->calificacion_destino),
             ]);
             $comparison->asignaturasOrigen()->sync($origins->modelKeys());
             $this->recalculate($solicitud, $coordinator);
@@ -95,9 +95,10 @@ class AcademicAnalysisService
         return DB::transaction(function () use ($coordinator, $solicitud, $data): ResultadoSolicitud {
             $locked = $this->access->solicitud($coordinator, $solicitud->id, true);
             abort_unless($this->workflow->currentState($locked) === 'en_proceso' && $this->workflow->requirementsApproved($locked), 409, 'Apruebe los requisitos documentales antes de comparar las mallas.');
-            $origin = $this->access->curriculum($coordinator, $data['malla_origen_id']);
+            $origin = MallaCurricular::query()->findOrFail($data['malla_origen_id']);
             $destination = $this->access->curriculum($coordinator, $data['malla_destino_id']);
-            abort_unless($origin->tipo === 'origen' && $origin->estudiante_id === $locked->estudiante_id, 422, 'La malla de origen debe corresponder al estudiante de esta solicitud.');
+            abort_if($origin->tipo === 'origen' && $origin->estudiante_id !== $locked->estudiante_id, 404);
+            abort_unless($this->isValidOrigin($locked, $origin), 422, 'La malla de origen no corresponde a esta solicitud.');
             abort_unless($destination->tipo === 'institucional' && $destination->carrera_id === $locked->carrera_id, 422, 'Seleccione la malla institucional de la carrera de destino.');
             abort_unless($origin->activa && $destination->activa, 422, 'Las dos mallas deben estar activas.');
             $originSubjects = $origin->asignaturas()->orderBy('id')->lockForUpdate()->get();
@@ -207,12 +208,24 @@ class AcademicAnalysisService
         abort_if($originId === $destinationId, 422, 'Las asignaturas de origen y destino deben ser diferentes.');
         $origin = AsignaturaCredito::query()->with('mallaCurricular')->findOrFail($originId);
         $destination = AsignaturaCredito::query()->with('mallaCurricular')->findOrFail($destinationId);
-        abort_unless($origin->mallaCurricular->tipo === 'origen' && $origin->mallaCurricular->estudiante_id === $solicitud->estudiante_id, 422, 'La asignatura de origen no corresponde al estudiante de la solicitud.');
+        abort_unless($this->isValidOrigin($solicitud, $origin->mallaCurricular), 422, 'La asignatura de origen no corresponde al estudiante de la solicitud.');
         abort_unless($destination->mallaCurricular->tipo === 'institucional', 422, 'La asignatura de destino debe pertenecer a una malla institucional.');
         abort_unless($destination->mallaCurricular->carrera_id === $solicitud->carrera_id, 403, 'La asignatura de destino no corresponde a la carrera autorizada.');
 
         abort_unless($origin->mallaCurricular->activa && $destination->mallaCurricular->activa, 422, 'Las mallas de origen y destino deben estar activas.');
 
         return [$origin, $destination];
+    }
+
+    public function isValidOrigin(Solicitud $solicitud, MallaCurricular $curriculum): bool
+    {
+        if ($curriculum->tipo === 'origen') {
+            return $curriculum->estudiante_id === $solicitud->estudiante_id;
+        }
+
+        return $curriculum->tipo === 'institucional'
+            && $solicitud->procedencia_origen === 'interna'
+            && filled($solicitud->carrera_origen)
+            && $curriculum->carrera()->where('nombre', $solicitud->carrera_origen)->exists();
     }
 }

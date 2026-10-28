@@ -24,6 +24,29 @@ SPEC.loader.exec_module(worker)
 
 
 class PdfSigningTest(unittest.TestCase):
+    def test_two_visible_signatures_cover_the_same_report(self):
+        pdf = PdfFileWriter()
+        for _ in range(2):
+            contents = pdf.add_object(generic.StreamObject(stream_data=b''))
+            pdf.insert_page(PageObject(contents=contents, media_box=(0, 0, 595, 842)))
+        with (self.path / 'original.pdf').open('wb') as original:
+            pdf.write(original)
+        request = self.request()
+        request.update({'position': {'pagina': 1, 'x1': 40, 'y1': 50, 'x2': 300, 'y2': 110}, 'second_position': {'pagina': 2, 'x1': 40, 'y1': 200, 'x2': 300, 'y2': 260}, 'verification_url': 'https://example.test/verify'})
+        evidence = worker.sign_registered(request)
+        self.assertEqual(2, evidence['signature_count'])
+        self.assertTrue(evidence['cryptographic_valid'])
+        from pyhanko.pdf_utils.reader import PdfFileReader
+        with (self.path / 'signed.pdf').open('rb') as source:
+            signatures = PdfFileReader(source).embedded_regular_signatures
+            self.assertEqual(2, len(signatures))
+            self.assertTrue(all('/AP' in s.sig_field for s in signatures))
+            self.assertNotEqual(signatures[0].sig_field.raw_get('/P').reference, signatures[1].sig_field.raw_get('/P').reference)
+        signed = self.path / 'signed.pdf'
+        signed.write_bytes(signed.read_bytes() + b'\ncorrupt')
+        with self.assertRaises(Exception):
+            worker.verify_registered({**request, 'signed': str(signed)})
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix="ueb-signing-test-")
         self.addCleanup(self.directory.cleanup)

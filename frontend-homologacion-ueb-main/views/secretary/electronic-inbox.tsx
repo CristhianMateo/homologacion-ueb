@@ -1,6 +1,6 @@
 'use client'
 
-import { FormEvent, useState } from 'react'
+import { FormEvent, useEffect, useState } from 'react'
 import { ArrowRight, CheckCircle2, FileCheck2, FileText, Inbox, Info, Search, Send, X } from 'lucide-react'
 import { api } from '@/lib/api'
 import { href } from '@/lib/router'
@@ -22,7 +22,13 @@ export function SecretaryElectronicInbox() {
   const [draft, setDraft] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
-  const list = useAsync(() => api<CasePage>('/decanato/expedientes', { query: { search, page } }), [search, page])
+  const list = useAsync(() => api<CasePage>('/decanato/expedientes', { query: { search, page }, fresh: true }), [search, page])
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === 'visible') void list.reload() }
+    const timer = window.setInterval(refresh, 15000)
+    window.addEventListener('focus', refresh)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh) }
+  }, [list.reload])
   function submit(event: FormEvent) { event.preventDefault(); setSearch(draft.trim()); setPage(1) }
 
   return <div className="secretary-electronic-inbox">
@@ -47,6 +53,6 @@ export function SecretaryElectronicInbox() {
       })}</tbody></table></div> : !list.error && <div className="secretary-inbox-empty" role="status"><span><Inbox size={32} aria-hidden="true" /></span><h3>{search ? 'No encontramos expedientes con esa búsqueda' : 'Aún no tienes informes remitidos'}</h3><p>{search ? 'Prueba con el nombre completo, apellidos o identificación del estudiante.' : 'Los expedientes aparecerán cuando el Coordinador firme el informe y lo remita a tu Secretaría.'}</p>{!search && <div><Info size={16} aria-hidden="true" /><span>Si el trámite sigue en recepción o revisión académica, puedes consultarlo en Recepción y seguimiento.</span></div>}<a className="btn btn-outline" href={href('solicitudes')}>Ver recepción y seguimiento <ArrowRight size={15} /></a></div>}
       <Pager meta={list.data ?? undefined} onPage={setPage} />
     </Panel>
-    <p className="secretary-scope-note"><CheckCircle2 size={15} aria-hidden="true" />Solo se muestran los expedientes remitidos a tu cuenta y correspondientes a tus carreras autorizadas.</p>
+    <p className="secretary-scope-note"><CheckCircle2 size={15} aria-hidden="true" />Se muestran los informes remitidos de las carreras autorizadas de tu facultad.</p>
   </div>
 }

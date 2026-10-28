@@ -73,6 +73,45 @@ class SecretaryWorkflowTest extends CoordinatorWorkflowTestCase
         $this->postJson($url)->assertStatus(409);
     }
 
+    public function test_secretary_filters_assigned_students_by_career_cycle_and_search_without_selecting_faculty(): void
+    {
+        $c = $this->scenario();
+        $secretary = $this->secretary($c);
+        $student = $this->register($c, $secretary);
+        $student->update(['ciclo_academico' => 3]);
+        $nextCycle = $student->replicate()->fill(['cedula' => 'CICLO004', 'email' => 'ciclo4@example.test', 'ciclo_academico' => 4]);
+        $nextCycle->save();
+        $withoutCycle = $student->replicate()->fill(['cedula' => 'SINCICLO', 'email' => 'sin-ciclo@example.test', 'ciclo_academico' => null]);
+        $withoutCycle->save();
+        $foreign = $student->replicate()->fill(['cedula' => 'AJENO003', 'email' => 'ajeno@example.test', 'carrera_id' => $c['otherCareer']->id]);
+        $foreign->save();
+
+        $this->getJson('/api/v1/secretary/students')->assertOk()->assertJsonPath('total', 3);
+        $this->getJson('/api/v1/secretary/students?carrera_id='.$c['career']->id.'&ciclo=3&search=AB12345')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $student->id);
+        $this->getJson('/api/v1/secretary/students?ciclo=4')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $nextCycle->id);
+        $this->getJson('/api/v1/secretary/students?sin_ciclo=1')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $withoutCycle->id);
+        $this->getJson('/api/v1/secretary/students?ciclo=3&search=AJENO003')
+            ->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/secretary/students?carrera_id='.$c['otherCareer']->id)
+            ->assertUnprocessable()->assertJsonValidationErrors('carrera_id');
+    }
+
+    public function test_secretary_rejects_invalid_cycle_filters(): void
+    {
+        $c = $this->scenario();
+        $this->secretary($c);
+
+        foreach (['0', '11', 'tercero'] as $cycle) {
+            $this->getJson('/api/v1/secretary/students?ciclo='.$cycle)
+                ->assertUnprocessable()->assertJsonValidationErrors('ciclo');
+        }
+        $this->getJson('/api/v1/secretary/students?sin_ciclo=incorrecto')
+            ->assertUnprocessable()->assertJsonValidationErrors('sin_ciclo');
+    }
+
     public function test_secretary_starts_receives_remits_and_coordinator_validates_with_scope_enforced(): void
     {
         $c = $this->scenario();

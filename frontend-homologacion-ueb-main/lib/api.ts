@@ -237,8 +237,9 @@ export async function api<T = unknown>(path: string, options: RequestOptions = {
   }
   // Verificar autenticaci?n con el servidor; conservar lecturas solo en esta pesta?a.
   const cacheable = method === 'GET' && !!token && !skipAuthRedirect && !/^\/(?:me|auth|login|logout)(?:[/?]|$)/.test(path)
-  if (fresh) invalidateApiCache()
-  return cacheable ? reads.read(token + ':' + url, request) : request()
+  if (!cacheable) return request()
+  const key = token + ':' + url
+  return fresh ? reads.refresh(key, request) : reads.read(key, request)
 }
 
 // ---------------------------------------------------------------------------

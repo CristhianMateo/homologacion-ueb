@@ -5,10 +5,54 @@ namespace Tests\Feature\Coordinator;
 use App\Models\EstadoDocumento;
 use App\Models\MallaCurricular;
 use App\Models\TramiteProceso;
+use App\Services\RecognitionReportPdf;
 use Illuminate\Support\Facades\Storage;
 
 class TechnicalReportTest extends CoordinatorWorkflowTestCase
 {
+    public function test_recognition_report_uses_reference_format_and_registered_data(): void
+    {
+        $context = $this->scenario('revisado');
+        $solicitud = $context['solicitud'];
+        $context['student']->update(['nombres_completos' => 'Estudiante Prueba', 'cedula' => 'ABC123456']);
+        $solicitud->update(['tramite_proceso_id' => TramiteProceso::whereHas('tipoTramite', fn ($query) => $query->where('nombre', 'reconocimiento'))->firstOrFail()->id, 'documentacion_versionada' => true]);
+        $origin = MallaCurricular::create(['nombre' => 'Plan anterior', 'tipo' => 'origen', 'estudiante_id' => $context['student']->id, 'creador_id' => $context['coordinator']->id]);
+        $destination = MallaCurricular::create(['nombre' => 'Plan vigente', 'tipo' => 'institucional', 'carrera_id' => $context['career']->id, 'creador_id' => $context['coordinator']->id]);
+        $source = $origin->asignaturas()->create(['codigo_asignatura' => 'ORI', 'nombre_asignatura' => 'Materia anterior', 'numero_creditos' => 4, 'nivel_ciclo' => 1]);
+        $target = $destination->asignaturas()->create(['codigo_asignatura' => 'DES', 'nombre_asignatura' => 'Materia vigente', 'numero_creditos' => 4, 'nivel_ciclo' => 1]);
+        $destination->asignaturas()->create(['codigo_asignatura' => 'PEN', 'nombre_asignatura' => 'Materia pendiente', 'numero_creditos' => 3, 'nivel_ciclo' => 2]);
+        $solicitud->comparacionesAsignaturas()->create(['asignatura_origen_id' => $source->id, 'asignatura_destino_id' => $target->id, 'porcentaje_coincidencia' => 95, 'calificacion_origen' => 8.5, 'calificacion_destino' => 8.5]);
+        $solicitud->resultado()->create(['coordinador_id' => $context['coordinator']->id, 'malla_origen_id' => $origin->id, 'malla_destino_id' => $destination->id, 'conclusion_general' => 'parcial', 'total_creditos_reconocidos' => 4, 'criterios_aplicados' => ['asignaturas' => [['destino' => 'DES · Materia vigente', 'creditos_reconocidos' => 4]]]]);
+        $html = app(RecognitionReportPdf::class)->html($solicitud->fresh(), '008-RECO');
+        foreach (['008-RECO', 'Estudiante Prueba', 'ABC123456', 'Materia anterior', 'Materia vigente', 'Materia pendiente', '8.50', 'CONCLUSIONES Y RECOMENDACIONES', 'No registrado'] as $value) {
+            $this->assertStringContainsString($value, $html);
+        }
+        $this->assertStringNotContainsString('Angie', $html);
+        $this->assertStringNotContainsString('RPC-SO-13-No.228-2026', $html);
+        $url = '/api/v1/coordinator/solicitudes/'.$solicitud->id.'/technical-report';
+        $this->postJson($url, ['numero_oficio' => '008-RECO'])->assertCreated();
+        $document = $solicitud->documentosGenerados()->firstOrFail();
+        $this->assertSame('reconocimiento_referencia', $document->contenido['formato']);
+        $this->assertStringStartsWith('%PDF-', Storage::disk('local')->get($document->ruta_pdf));
+        $this->postJson($url.'/format', ['numero_oficio' => '009-RECO'])->assertCreated()->assertJsonPath('data.contenido.formato', 'reconocimiento_referencia');
+        $this->assertSame(2, $solicitud->documentosGenerados()->count());
+        Storage::disk('local')->assertExists($document->ruta_pdf);
+    }
+
+    public function test_report_requires_and_contains_the_official_number(): void
+    {
+        $context = $this->scenario('aprobado');
+        $solicitud = $context['solicitud'];
+        $solicitud->resultado()->create(['coordinador_id' => $context['coordinator']->id, 'conclusion_general' => 'total', 'total_creditos_reconocidos' => 0]);
+        $url = '/api/v1/coordinator/solicitudes/'.$solicitud->id.'/technical-report';
+        $this->postJson($url, ['numero_oficio' => ''])->assertUnprocessable()->assertJsonValidationErrors('numero_oficio');
+        $this->postJson($url, ['numero_oficio' => '01-2026-HOM-PAOII-AE'])->assertCreated();
+        $pdf = $this->get($url)->assertOk()->streamedContent();
+        $this->assertStringStartsWith('%PDF-', $pdf);
+        $html = app(RecognitionReportPdf::class)->html($solicitud->fresh(), '01-2026-HOM-PAOII-AE');
+        $this->assertStringContainsString('Oficio No. 01-2026-HOM-PAOII-AE', $html);
+    }
+
     public function test_report_contains_all_pages_long_observations_and_spanish_characters(): void
     {
         $context = $this->scenario('aprobado');

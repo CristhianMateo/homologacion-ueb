@@ -32,7 +32,7 @@ test('resolución automática recorre Secretaría, Decano, Coordinador y panel d
  await until("document.body.textContent.includes('Enviar resolución al Decano')")
  assert.equal(await evaluate("document.querySelector('.workspace-design')!==null"),true)
  const shot=await send('Page.captureScreenshot',{format:'png'});await writeFile(resolve('../backend-homologacion-main/storage/framework/cache/automatic-resolution-desktop.png'),Buffer.from(shot.data,'base64'))
- await evaluate("Array.from(document.querySelectorAll('.data-table tbody tr')).find(row=>row.textContent.includes('Resolución')).querySelector('button').click()")
+ await click('Previsualizar resolución')
  await until("document.querySelector('iframe')")
  await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Cancelar')")
  await click('Cancelar')

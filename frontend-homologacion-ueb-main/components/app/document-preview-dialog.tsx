@@ -9,10 +9,10 @@ import { PdfSignaturePositioner, type SignaturePosition } from './pdf-signature-
 type Authorization = { documento: number; version: number; sha256: string }
 type Texts = { numero: string; antecedentes: string; analisis: string; conclusiones: string; recomendaciones: string }
 type Edit = Authorization & { textos: Texts }
-type Props = { id: number; title: string; previewPath: string; canSign?: boolean; prepareDemo?: boolean; requestId?: number; sendToSecretariat?: boolean; onClose: () => void; onChanged: () => void; onViewed?: () => void }
+type Props = { id: number; title: string; previewPath: string; canSign?: boolean; allowEdit?: boolean; prepareDemo?: boolean; requestId?: number; sendToSecretariat?: boolean; onClose: () => void; onChanged: () => void; onViewed?: () => void }
 const fields: [keyof Texts, string][] = [['numero', 'Número o referencia'], ['antecedentes', 'Antecedentes'], ['analisis', 'Análisis'], ['conclusiones', 'Conclusiones'], ['recomendaciones', 'Recomendaciones']]
 
-export function DocumentPreviewDialog({ id, title, previewPath, canSign = false, prepareDemo = false, requestId, sendToSecretariat = false, onClose, onChanged, onViewed }: Props) {
+export function DocumentPreviewDialog({ id, title, previewPath, canSign = false, allowEdit = true, prepareDemo = false, requestId, sendToSecretariat = false, onClose, onChanged, onViewed }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const changed = useRef(false)
@@ -29,6 +29,7 @@ export function DocumentPreviewDialog({ id, title, previewPath, canSign = false,
   const [authorization, setAuthorization] = useState<Authorization | null>(null)
   const [edit, setEdit] = useState<Edit | null>(null)
   const [position, setPosition] = useState<SignaturePosition | null>(null)
+  const [secondPosition, setSecondPosition] = useState<SignaturePosition | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [password, setPassword] = useState('')
   const [visible, setVisible] = useState(false)
@@ -67,7 +68,7 @@ export function DocumentPreviewDialog({ id, title, previewPath, canSign = false,
       const current = await prepareActionableDocument()
       return api<{ data: Authorization }>(`/document-signatures/${current}/uploaded-certificate`, { fresh: true })
     })
-    if (result) { clearSecrets(); setPosition(null); setAuthorization(result.data); setStep('sign') }
+    if (result) { clearSecrets(); setPosition(null); setSecondPosition(null); setAuthorization(result.data); setStep('sign') }
   }
   async function beginEditing() {
     if (!requestId) return
@@ -87,12 +88,13 @@ export function DocumentPreviewDialog({ id, title, previewPath, canSign = false,
   }
   async function sign(event: FormEvent) {
     event.preventDefault()
-    if (!authorization || !position || !file || authorization.documento !== documentId) return
+    if (!authorization || !position || !file || (sendToSecretariat && !secondPosition) || authorization.documento !== documentId) return
     try {
       const result = await action.run(() => upload(`/document-signatures/${documentId}/uploaded-certificate`, {
         certificado: file, certificado_password: password, version: String(authorization.version), sha256: authorization.sha256, confirmar: '1',
         ...(sendToSecretariat ? { enviar: '1' } : {}),
         ...Object.fromEntries(Object.entries(position).map(([key, value]) => [`posicion[${key}]`, String(value)])),
+        ...(sendToSecretariat && secondPosition ? Object.fromEntries(Object.entries(secondPosition).map(([key, value]) => [`segunda_posicion[${key}]`, String(value)])) : {}),
       }), sendToSecretariat ? 'Informe firmado y enviado a Secretaría.' : 'Documento firmado y disponible para continuar el proceso.')
       if (result) { onChanged(); onClose() }
     } finally { clearSecrets() }
@@ -104,15 +106,17 @@ export function DocumentPreviewDialog({ id, title, previewPath, canSign = false,
       {step === 'preview' && <>{previewError ? <Alert error={previewError} onRetry={() => setPreviewAttempt(value => value + 1)} /> : preview ? <iframe title={title === 'Informe técnico' ? 'Vista previa del informe técnico' : 'Previsualización PDF del expediente'} src={preview} /> : <p role="status">Cargando documento…</p>}</>}
       {step === 'edit' && edit && <form id="document-edit-form" className="document-edit-form" onSubmit={save}><p>Los datos del estudiante y las equivalencias se conservan. Cada guardado crea una nueva versión del informe.</p>{fields.map(([key, label]) => <Field key={key} label={label} error={fieldError(action.error, `textos.${key}`)}>{key === 'numero' ? <input name={`report_${key}`} maxLength={255} disabled={action.busy} value={edit.textos[key] ?? ''} onChange={event => setEdit({ ...edit, textos: { ...edit.textos, [key]: event.target.value } })} /> : <textarea name={`report_${key}`} rows={4} maxLength={10000} disabled={action.busy} value={edit.textos[key] ?? ''} onChange={event => setEdit({ ...edit, textos: { ...edit.textos, [key]: event.target.value } })} />}</Field>)}</form>}
       {step === 'sign' && <form id="document-signature-form" className="uploaded-certificate-form" onSubmit={sign}>
-        <PdfSignaturePositioner id={documentId} disabled={action.busy} onChange={setPosition} />
+        {sendToSecretariat && <h3>Primera firma: oficio</h3>}
+        <PdfSignaturePositioner id={documentId} disabled={action.busy} onChange={setPosition} initialPage={sendToSecretariat ? 'first' : 'last'} />
+        {sendToSecretariat && <><h3>Segunda firma: informe técnico</h3><PdfSignaturePositioner id={documentId} disabled={action.busy} onChange={setSecondPosition} /></>}
         <div className="form-grid document-certificate-fields"><Field label="Archivo de firma (.p12 o .pfx)" required error={fieldError(action.error, 'certificado')}><input ref={fileInput} name="signature_certificate" type="file" accept=".p12,.pfx" required disabled={action.busy} onChange={event => setFile(event.target.files?.[0] ?? null)} /></Field><Field label="Contraseña del certificado" required error={fieldError(action.error, 'certificado_password')}><div className="signature-secret"><input name="signature_certificate_password" type={visible ? 'text' : 'password'} required autoComplete="off" maxLength={255} disabled={action.busy} value={password} onChange={event => setPassword(event.target.value)} /><button type="button" className="btn btn-outline" disabled={action.busy} aria-label={visible ? 'Ocultar contraseña del certificado' : 'Mostrar contraseña del certificado'} onClick={() => setVisible(value => !value)}>{visible ? <EyeOff size={18} /> : <Eye size={18} />}</button></div></Field></div>
         <p className="field-hint">El archivo y su contraseña se usan solo para esta firma. No se guardan.</p>
       </form>}
     </div>
     <footer className="document-dialog-footer">
       <button type="button" className="btn btn-outline" disabled={action.busy} onClick={close}>Cancelar</button>
-      {canSign && requestId && step !== 'edit' && <button type="button" className="btn btn-outline" disabled={action.busy || !preview} onClick={() => void beginEditing()}><Pencil size={16} />Editar</button>}
-      {step === 'edit' ? <><button type="button" className="btn btn-outline" disabled={action.busy} onClick={() => { setEdit(null); setStep('preview') }}>Volver al documento</button><button type="submit" form="document-edit-form" className="btn btn-primary" disabled={action.busy}>Guardar y previsualizar</button></> : canSign && (step === 'sign' ? <button type="submit" form="document-signature-form" className="btn btn-primary" disabled={action.busy || !file || !password || !position}><Send size={17} />{action.busy ? 'Firmando y enviando…' : 'Firmar y enviar'}</button> : <button type="button" className="btn btn-primary" disabled={action.busy || !preview} onClick={() => void beginSigning()}><Send size={17} />{action.busy ? 'Preparando firma…' : 'Firmar y enviar'}</button>)}
+      {canSign && allowEdit && requestId && step !== 'edit' && <button type="button" className="btn btn-outline" disabled={action.busy || !preview} onClick={() => void beginEditing()}><Pencil size={16} />Editar</button>}
+      {step === 'edit' ? <><button type="button" className="btn btn-outline" disabled={action.busy} onClick={() => { setEdit(null); setStep('preview') }}>Volver al documento</button><button type="submit" form="document-edit-form" className="btn btn-primary" disabled={action.busy}>Guardar y previsualizar</button></> : canSign && (step === 'sign' ? <button type="submit" form="document-signature-form" className="btn btn-primary" disabled={action.busy || !file || !password || !position || (sendToSecretariat && !secondPosition)}><Send size={17} />{action.busy ? 'Firmando y enviando…' : 'Firmar y enviar'}</button> : <button type="button" className="btn btn-primary" disabled={action.busy || !preview} onClick={() => void beginSigning()}><Send size={17} />{action.busy ? 'Preparando firma…' : 'Firmar y enviar'}</button>)}
     </footer>
   </dialog>
 }

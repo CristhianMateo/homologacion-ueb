@@ -1,12 +1,11 @@
 // Se utiliza la misma lista en los formularios del coordinador y del estudiante.
 export const academicCycles = Array.from({length: 10}, (_, index) => String(index + 1))
 
-export function signatureLabel(doc: { firmado: boolean; paso_firma_completado?: boolean; firma_estado?: string | null; firma_revocacion_verificada?: boolean | null }) {
-  if (doc.firmado) {
-    if (doc.firma_estado === 'certificado_no_reconocido') return 'Firmado · certificado no reconocido'
-    return doc.firma_revocacion_verificada === false ? 'Firma criptográfica válida' : 'Firma verificada'
-  }
-  return doc.paso_firma_completado ? 'Paso completado' : 'Sin firma verificada'
+type SignatureStatus = { firmado: boolean; paso_firma_completado?: boolean; firma_estado?: string | null; firma_revocacion_verificada?: boolean | null }
+
+export function signatureLabel(doc: SignatureStatus) {
+  if (doc.firmado) return 'Firmado'
+  return doc.paso_firma_completado ? 'Demostración' : 'Pendiente de firma'
 }
 
 export const estadoLabels: Record<string, string> = {

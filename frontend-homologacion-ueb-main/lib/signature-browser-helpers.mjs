@@ -28,18 +28,22 @@ export async function openSignature(browser) {
   await until("document.querySelector('.signature-page canvas')?.width>0&&!document.querySelector('.signature-positioner [role=status]')")
 }
 
-export async function placeSignature(browser, x = 0.5, y = 0.25) {
+export async function placeSignature(browser, x = 0.5, y = 0.25, index = 0) {
   const { evaluate, send, until } = browser
-  const point = await evaluate(`(()=>{const canvas=document.querySelector('.signature-page canvas');canvas.scrollIntoView({block:'start'});const rect=canvas.getBoundingClientRect();return {x:rect.left+rect.width*${x},y:rect.top+rect.height*${y}}})()`)
+  const point = await evaluate(`(()=>{const canvas=document.querySelectorAll('.signature-page canvas')[${index}];canvas.scrollIntoView({block:'start'});const rect=canvas.getBoundingClientRect();return {x:rect.left+rect.width*${x},y:rect.top+rect.height*${y}}})()`)
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: point.x, y: point.y, button: 'left', clickCount: 1 })
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x, y: point.y, button: 'left', clickCount: 1 })
-  await until("document.querySelector('.signature-placement')")
+  await until(`document.querySelectorAll('.signature-positioner')[${index}]?.querySelector('.signature-placement')`)
 }
 
 export async function signWithUploadedCertificate(browser, password = 'TestPassword!') {
   const { file, fill, evaluate, profile } = browser
   await openSignature(browser)
   await placeSignature(browser)
+  if (await evaluate("document.querySelectorAll('.signature-positioner').length === 2")) {
+    await browser.until("document.querySelectorAll('.signature-page canvas')[1]?.width>0&&!document.querySelectorAll('.signature-positioner')[1].querySelector('[role=status]')")
+    await placeSignature(browser, 0.5, 0.25, 1)
+  }
   const path = join(profile, 'certificado.p12')
   await writeFile(path, 'Certificado ficticio exclusivo de la prueba de interfaz')
   await file('input[name=signature_certificate]', path)

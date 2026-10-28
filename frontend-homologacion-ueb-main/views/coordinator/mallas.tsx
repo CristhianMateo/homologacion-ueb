@@ -23,7 +23,7 @@ function NuevaMalla({ onCancel }: { onCancel: () => void }) {
   async function submit(event: FormEvent) {
     event.preventDefault()
     const body = form.tipo === 'institucional'
-      ? { nombre: form.nombre, tipo: form.tipo, carrera_id: Number(form.carrera_id), activa: true }
+      ? { nombre: form.nombre, tipo: form.tipo, carrera_id: Number(catalogo.data?.carreras.length === 1 ? catalogo.data.carreras[0].id : form.carrera_id), activa: true }
       : { nombre: form.nombre, tipo: form.tipo, estudiante_id: Number(form.estudiante_id), activa: true }
     const created = await action.run(() => api<{ data: Malla }>('/coordinator/curricula', { method: 'POST', body }))
     if (created) navigate(`mallas/${created.data.id}${requestContext() ? `?solicitud=${requestContext()}` : ''}`)
@@ -38,7 +38,7 @@ function NuevaMalla({ onCancel }: { onCancel: () => void }) {
           <select value={form.tipo} onChange={(e) => setForm({ ...form, tipo: e.target.value })}><option value="institucional">Institucional (UEB)</option><option value="origen">Origen (del estudiante)</option></select>
         </Field>
         {form.tipo === 'institucional' ? (
-          <Field label="Carrera" error={fieldError(action.error, 'carrera_id')}>
+          catalogo.data?.carreras.length === 1 ? <Field label="Carrera asignada" error={fieldError(action.error, 'carrera_id')}><input readOnly value={catalogo.data.carreras[0].nombre} /></Field> : <Field label="Carrera" error={fieldError(action.error, 'carrera_id')}>
             <select required value={form.carrera_id} onChange={(e) => setForm({ ...form, carrera_id: e.target.value })}><option value="">Selecciona…</option>{catalogo.data?.carreras.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
           </Field>
         ) : (
@@ -55,10 +55,8 @@ function NuevaMalla({ onCancel }: { onCancel: () => void }) {
 export function MallasList() {
   const [creating, setCreating] = useState(false)
   const [tipo, setTipo] = useState('')
-  const [career, setCareer] = useState('')
-  const catalog = useAsync(() => getCoordinatorCatalogo(), [])
   const [page, setPage] = useState(1)
-  const list = useAsync(() => api<Paginated<Malla>>('/coordinator/curricula', { query: { tipo, carrera: career, page } }), [tipo, career, page])
+  const list = useAsync(() => api<Paginated<Malla>>('/coordinator/curricula', { query: { tipo, page } }), [tipo, page])
 
   return (
     <>
@@ -66,10 +64,8 @@ export function MallasList() {
       {requestContext() && <div className="workflow-next"><strong>Estás preparando las mallas del expediente #{requestContext()}.</strong> <a className="btn btn-outline" href={href(`solicitudes/${requestContext()}`)}>Volver al expediente</a></div>}
       <div className="analysis-guide"><strong>1. Crea o abre una malla · 2. Agrega sus materias · 3. Compara en el expediente</strong><p>Institucional: plan de la carrera UEB, reutilizable para sus estudiantes. Origen: plan cursado por un estudiante. En ambos casos puedes agregar materias manualmente o importar todas por CSV.</p></div>
       {creating && <NuevaMalla onCancel={() => setCreating(false)} />}
-      <Panel actions={<select className="compact" value={tipo} onChange={(e) => { setTipo(e.target.value); if(e.target.value!=='institucional')setCareer(''); setPage(1) }} aria-label="Tipo"><option value="">Todos los tipos</option><option value="institucional">Institucionales</option><option value="origen">De origen</option></select>} title="Mallas registradas">
-        <Alert error={list.error??catalog.error} onRetry={()=>{void list.reload();void catalog.reload()}} />
-        <Field label="Carrera institucional" hint="Selecciona una carrera para consultar sus planes UEB. Las mallas de origen se identifican por estudiante."><select aria-label="Filtrar mallas por carrera" value={career} disabled={catalog.loading} onChange={e=>{setCareer(e.target.value);setTipo(e.target.value?'institucional':'');setPage(1)}}><option value="">Todas las carreras autorizadas</option>{catalog.data?.carreras?.map(c=><option key={c.id} value={c.id}>{c.nombre}</option>)}</select></Field>
-        {career&&<div className="comparison-context"><strong>Carrera seleccionada: {catalog.data?.carreras?.find(c=>String(c.id)===career)?.nombre}</strong><p>Compara las versiones de sus mallas sin modificar sus nombres ni sus asignaturas.</p></div>}
+      <Panel actions={<select className="compact" value={tipo} onChange={(e) => { setTipo(e.target.value); setPage(1) }} aria-label="Tipo"><option value="">Todos los tipos</option><option value="institucional">Institucionales</option><option value="origen">De origen</option></select>} title="Mallas registradas">
+        <Alert error={list.error} onRetry={list.reload} />
         {list.loading && !list.data ? <Loading /> : list.data?.data.length ? (
           <div className="table-wrap"><table className="data-table">
             <thead><tr><th>Nombre</th><th>Tipo</th><th>Carrera / Estudiante</th><th>Estado</th><th /></tr></thead>

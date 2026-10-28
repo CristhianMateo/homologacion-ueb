@@ -70,7 +70,7 @@ class WorkflowController extends Controller
     {
         $e = $service->owned($request->user(), $solicitud);
         $doc = $e->documentos()->when($request->user()->hasRole('decano'), fn ($q) => $q->whereNotNull('remitido_at'))->findOrFail($documento);
-        $path = $doc->firma_verificada_at ? $service->signedPath($doc) : $doc->ruta_pdf;
+        $path = ($doc->firma_verificada_at || $doc->demostracion_autorizada_at) ? $service->signedPath($doc) : $doc->ruta_pdf;
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return Storage::disk('local')->download($path, $doc->tipo.'-v'.$doc->version.'.pdf', ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$doc->tipo.'-v'.$doc->version.'.pdf"', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);

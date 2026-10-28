@@ -10,6 +10,12 @@ export class RequestCache {
     this.pending.clear()
   }
 
+  refresh<T>(key: string, loader: () => Promise<T>, ttl = 15000): Promise<T> {
+    this.values.delete(key)
+    this.pending.delete(key)
+    return this.read(key, loader, ttl)
+  }
+
   read<T>(key: string, loader: () => Promise<T>, ttl = 15000): Promise<T> {
     const cached = this.values.get(key)
     if (cached && cached.expires > Date.now()) return Promise.resolve(cached.value as T)
@@ -17,7 +23,7 @@ export class RequestCache {
     if (pending) return pending as Promise<T>
     const generation = this.generation
     const request = Promise.resolve().then(loader).then((value) => {
-      if (generation === this.generation) {
+      if (generation === this.generation && this.pending.get(key) === request) {
         if (this.values.size >= 200) this.values.delete(this.values.keys().next().value!)
         this.values.set(key, { value, expires: Date.now() + ttl })
       }

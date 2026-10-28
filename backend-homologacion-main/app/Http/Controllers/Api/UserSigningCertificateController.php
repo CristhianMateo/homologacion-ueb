@@ -33,6 +33,8 @@ class UserSigningCertificateController extends Controller
     public function sign(Request $request, int $documento, RegisteredCertificateService $service): JsonResponse
     {
         abort_if(app()->isProduction() && ! $request->isSecure(), 400, 'Utiliza HTTPS.');
+        $doc = app(DocumentSigningService::class)->owned($request->user(), $documento, forRegisteredCertificate: true);
+        $twoSignatures = $doc->tipo === 'informe' && $doc->solicitud->circuito_electronico;
         $data = $request->validate([
             'certificado' => ['required', 'file', 'extensions:p12,pfx', 'max:2048'],
             'certificado_password' => ['required', 'string', 'max:255'],
@@ -44,6 +46,12 @@ class UserSigningCertificateController extends Controller
             'posicion.y1' => ['required', 'numeric', 'min:-20000', 'max:20000'],
             'posicion.x2' => ['required', 'numeric', 'gt:posicion.x1', 'max:20000'],
             'posicion.y2' => ['required', 'numeric', 'gt:posicion.y1', 'max:20000'],
+            'segunda_posicion' => [$twoSignatures ? 'required' : 'sometimes', 'array:pagina,x1,y1,x2,y2'],
+            'segunda_posicion.pagina' => ['required_with:segunda_posicion', 'integer', 'min:1'],
+            'segunda_posicion.x1' => ['required_with:segunda_posicion', 'numeric', 'min:-20000', 'max:20000'],
+            'segunda_posicion.y1' => ['required_with:segunda_posicion', 'numeric', 'min:-20000', 'max:20000'],
+            'segunda_posicion.x2' => ['required_with:segunda_posicion', 'numeric', 'gt:segunda_posicion.x1', 'max:20000'],
+            'segunda_posicion.y2' => ['required_with:segunda_posicion', 'numeric', 'gt:segunda_posicion.y1', 'max:20000'],
         ]);
         $doc = $service->sign($request->user(), $documento, $request->file('certificado'), $data);
 

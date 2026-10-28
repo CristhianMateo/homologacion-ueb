@@ -40,3 +40,16 @@ test('los errores no se conservan y permiten reintentar', async () => {
   await assert.rejects(cache.read('catalog', async () => { throw new Error('sin conexión') }))
   assert.equal(await cache.read('catalog', async () => 'recuperado'), 'recuperado')
 })
+
+test('actualizar una consulta conserva las demás y descarta su respuesta anterior', async () => {
+  const cache = new RequestCache()
+  let finish
+  await cache.read('resumen', async () => 'resumen guardado')
+  const old = cache.read('estudiantes', () => new Promise(resolve => { finish = resolve }))
+  await Promise.resolve()
+  assert.equal(await cache.refresh('estudiantes', async () => 'lista actual'), 'lista actual')
+  finish('lista anterior')
+  await old
+  assert.equal(await cache.read('estudiantes', async () => 'incorrecto'), 'lista actual')
+  assert.equal(await cache.read('resumen', async () => 'incorrecto'), 'resumen guardado')
+})

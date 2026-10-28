@@ -62,6 +62,7 @@ class RegisteredCertificateService
                             'action' => 'sign_registered', 'original' => $disk->path($doc->ruta_pdf), 'output' => $disk->path($path),
                             'certificate' => base64_encode(file_get_contents($file->getRealPath())), 'password' => $data['certificado_password'],
                             'position' => $data['posicion'],
+                            ...($doc->tipo === 'informe' && $doc->solicitud->circuito_electronico ? ['second_position' => $data['segunda_posicion']] : []),
                             'verification_url' => route('signature-verifications.show', $uuid),
                         ]));
 

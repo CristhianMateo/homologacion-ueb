@@ -77,11 +77,12 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
           const parsed=new URL(typeof url==='string'?url:url.url,location.origin);const path=parsed.pathname.split('/api/v1')[1];if(!path)return original(url,options);
           if(path==='/me')return Response.json({user:{id:4,nombres_completos:'Coordinador Prueba',roles:['coordinador'],cuenta_activa:true}});
           if(path==='/coordinator/catalogo')return Response.json({data:{carreras:[{id:1,nombre:'Software',activa:true,modalidades:[{id:1,nombre:'Presencial',activa:true}]}],carreras_origen:[],universidad_interna:'UEB',tramites:[{id:1,tipo_tramite:'homologacion',tipo_proceso:'otra_universidad'}]}});
-          if(path==='/coordinator/student-register')return Response.json({data:[{id:5,nombres:'Sofia',apellidos:'Prueba',cedula:'ABC123',email:'sofia@example.test',carrera_id:1}],current_page:1,last_page:1,total:1});
+          if(path==='/coordinator/student-register')return Response.json({data:[{id:5,nombres:'Sofia',apellidos:'Prueba',cedula:'ABC123',email:'sofia@example.test',carrera_id:1,ciclo_academico:1}],current_page:1,last_page:1,total:1});
           if(path==='/coordinator/student-register/catalog')return Response.json({data:{carreras:[{id:1,nombre:'Software',modalidades:[{id:1,nombre:'Presencial',activa:true}]}],coordinaciones:[{id:1,carrera_id:1,coordinador:'Coordinador Prueba'}],carreras_origen:[{id:1,nombre:'Software'}],tramites:[{id:1,tipo_tramite:'reconocimiento',tipo_proceso:'malla_a_malla'}]}});
           if(path==='/coordinator/student-register/solicitudes'){window.__recognition=JSON.parse(options.body);window.__stage='en_proceso';return Response.json({data:{id:40}});}
           if(path==='/coordinator/students')return Response.json({data:[],meta:{current_page:1,last_page:1,total:0}});
-          if(path==='/coordinator/curricula')return Response.json({data:parsed.searchParams.get('tipo')==='origen'?[origin]:[destination],meta:{current_page:1,last_page:1,total:1}});
+          if(path==='/coordinator/curricula')return Response.json({data:parsed.searchParams.get('tipo')==='origen'?[]:[destination],meta:{current_page:1,last_page:1,total:1}});
+          if(path==='/coordinator/solicitudes/40/origin-curricula')return Response.json({data:[{...origin,tipo:'institucional'}]});
           if(path==='/coordinator/curricula/2')return Response.json({data:destination});
           if(path==='/coordinator/curricula/2/subjects/import'){const confirm=options.body.get('confirmar')==='1';window.__confirmed=confirm;return Response.json({data:{filas:[{fila:2,codigo:'CSV-1',nombre:'Nueva asignatura',estado:'nuevo',detalle:'Datos validos'}],nuevos:1,existentes:0,errores:0,confirmado:confirm},message:confirm?'Asignaturas importadas correctamente.':'Archivo validado.'})}
           if(path==='/coordinator/solicitudes/40/documents/checklist'){window.__validated=true;window.__stage='en_proceso';return Response.json({success:true})}
@@ -91,8 +92,9 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
             return Response.json({data:window.__rows});
           }
           if(path==='/coordinator/solicitudes/40/compare-curricula'){window.__finished=true;window.__stage='revisado';return Response.json({success:true})}
-          if(path==='/coordinator/solicitudes/40/technical-report'){window.__stage='pendiente_entrega';return Response.json({success:true})}
-          if(path==='/coordinator/solicitudes/40')return Response.json({data:{id:40,secretaria_id:3,estudiante:{id:5,nombres_completos:'Sofia Prueba'},carrera:{id:1,nombre:'Software'},estado_actual:{nombre:window.__stage},historial_estados:[{id:1,estado:{nombre:'en_recepcion'},observacion:'Solicitud recibida y pendiente de revision',created_at:'2026-10-23T05:00:00Z'}],resultado:window.__rows.length?result():null,created_at:'2026-10-23T05:00:00Z'}});
+          if(path==='/coordinator/solicitudes/40/technical-report'){window.__reportBody=JSON.parse(options.body);window.__stage='pendiente_entrega';return Response.json({success:true})}
+          if(path==='/coordinator/solicitudes/40/academic-documents')return Response.json({data:window.__reportBody?[{id:9,tipo:'informe',version:1,firmado:false}]:[],firma_disponible:true});
+          if(path==='/coordinator/solicitudes/40')return Response.json({data:{id:40,secretaria_id:3,procedencia_origen:'interna',carrera_origen:'Software',estudiante:{id:5,nombres_completos:'Sofia Prueba'},carrera:{id:1,nombre:'Software'},estado_actual:{nombre:window.__stage},historial_estados:[{id:1,estado:{nombre:'en_recepcion'},observacion:'Solicitud recibida y pendiente de revision',created_at:'2026-10-23T05:00:00Z'}],resultado:window.__rows.length?result():null,created_at:'2026-10-23T05:00:00Z'}});
           return Response.json({data:[],meta:{current_page:1,last_page:1,total:0}});
         };
       }
@@ -109,12 +111,8 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
     await click('Confirmar y guardar checklist')
     await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Continuar a comparar mallas')")
     await click('Continuar a comparar mallas')
-    await until("document.body.textContent.includes('Continuar a equivalencias')")
-    assert.equal(await evaluate("document.querySelector('.manual-comparison-form')===null"),true,'La selección de mallas es el primer paso')
-    await setSelect('Malla de origen','1')
-    await setSelect('Malla de destino UEB','2')
-    await click('Continuar a equivalencias')
     await until("document.querySelector('.manual-comparison-form')")
+    assert.equal(await evaluate("document.body.textContent.includes('Cargar malla de origen')"),false)
     if(process.env.UEB_UI_SCREENSHOT_DIR) {
       await mkdir(process.env.UEB_UI_SCREENSHOT_DIR,{recursive:true})
       await evaluate("document.getElementById('review-analysis').scrollIntoView({block:'start'})")
@@ -136,8 +134,12 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
     assert.equal(await evaluate('window.__finished'),undefined,'Finalizar requiere confirmación explícita')
     await click('Confirmar y finalizar análisis')
     await until("document.body.textContent.includes('Generar informe académico')")
+    assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Generar informe académico')).disabled"),true)
+    await evaluate("(()=>{const el=Array.from(document.querySelectorAll('label.field')).find(l=>l.textContent.includes('Número de oficio')).querySelector('input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'01-2026-HOM-PAOII-AE');el.dispatchEvent(new Event('input',{bubbles:true}));})()")
     await click('Generar informe académico')
     await until("document.body.textContent.includes('Pendiente de entrega del resultado')")
+    assert.equal(await evaluate('window.__reportBody.numero_oficio'),'01-2026-HOM-PAOII-AE')
+    await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Firmar informe')")
     await send('Page.navigate',{url:`${base}/#/mallas/2?solicitud=40`})
     await until("document.body.textContent.includes('Importar asignaturas por CSV')")
     assert.equal(await evaluate("document.body.textContent.includes('Volver al expediente #40')"),true,'Conserva el regreso al expediente')
@@ -167,12 +169,14 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
     assert.equal(await evaluate("document.querySelector('input[value=homologacion]')===null"),true,'Coordinador no puede elegir Homologación en el inicio')
     assert.equal(await evaluate("document.querySelector('input[type=email]')===null"),true,'Seleccionar del padrón evita volver a registrar datos personales')
     await setSelect('Modalidad de destino','1')
-    await setSelect('Ciclo o semestre cursado','1')
+    assert.equal(await evaluate("document.querySelector('select[name=periodo_cursado]')"),null)
+    assert.equal(await evaluate("document.querySelector('select[name=coordinador_carrera_id]')"),null)
     await setSelect('Carrera de origen en la UEB','1')
     await click('Crear reconocimiento y continuar')
     await until('window.__recognition')
     assert.equal(await evaluate('window.__recognition.registro_id'),5)
     assert.equal(await evaluate('window.__recognition.coordinador_carrera_id'),1)
+    assert.equal(await evaluate('window.__recognition.periodo_cursado'),'1')
   } finally {
     socket?.close()
     if (browser.exitCode === null && browser.signalCode === null) {

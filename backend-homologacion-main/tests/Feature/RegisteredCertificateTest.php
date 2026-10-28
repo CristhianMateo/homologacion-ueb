@@ -47,7 +47,7 @@ class RegisteredCertificateTest extends CoordinatorWorkflowTestCase
 
     private function body(array $c): array
     {
-        return ['certificado' => UploadedFile::fake()->createWithContent('firma.p12', $c['p12']), 'certificado_password' => 'TestPassword!', 'version' => (string) $c['doc']->version, 'sha256' => $c['doc']->sha256, 'confirmar' => '1', 'posicion' => ['pagina' => '1', 'x1' => '40', 'y1' => '50', 'x2' => '300', 'y2' => '100']];
+        return ['certificado' => UploadedFile::fake()->createWithContent('firma.p12', $c['p12']), 'certificado_password' => 'TestPassword!', 'version' => (string) $c['doc']->version, 'sha256' => $c['doc']->sha256, 'confirmar' => '1', 'posicion' => ['pagina' => '1', 'x1' => '40', 'y1' => '50', 'x2' => '300', 'y2' => '100'], 'segunda_posicion' => ['pagina' => '1', 'x1' => '40', 'y1' => '200', 'x2' => '300', 'y2' => '250']];
     }
 
     public function test_each_signature_requires_file_and_only_certificate_password_and_never_stores_credentials(): void
@@ -301,8 +301,22 @@ class RegisteredCertificateTest extends CoordinatorWorkflowTestCase
         $c['solicitud']->update(['tramite_proceso_id' => TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->firstOrFail()->id, 'secretaria_id' => $secretary->id, 'circuito_electronico' => true]);
         $workflow = app(DecanatoWorkflowService::class);
         $expediente = $workflow->begin($c['coordinator'], $c['solicitud']);
+        $incomplete = $this->body($c);
+        unset($incomplete['segunda_posicion']);
+        $this->postJson('/api/v1/document-signatures/'.$c['doc']->id.'/uploaded-certificate', [...$incomplete, 'enviar' => '1'])->assertUnprocessable()->assertJsonValidationErrors('segunda_posicion');
+        $overlap = $this->body($c);
+        $overlap['segunda_posicion'] = $overlap['posicion'];
+        $this->postJson('/api/v1/document-signatures/'.$c['doc']->id.'/uploaded-certificate', [...$overlap, 'enviar' => '1'])->assertUnprocessable()->assertJsonPath('code', 'SIGN_POSITION_INVALID');
+        $this->assertNull($c['doc']->fresh()->firma_verificada_at);
         $this->postJson('/api/v1/document-signatures/'.$c['doc']->id.'/uploaded-certificate', [...$this->body($c), 'enviar' => '1'])->assertOk()->assertJsonPath('data.enviado', true);
         $this->assertSame('informe_enviado', $expediente->fresh()->estado);
+        $signed = $c['doc']->fresh();
+        $this->assertSame(2, $signed->firma_evidencia['signature_count']);
+        $this->asUser($secretary);
+        $received = $this->get('/api/v1/secretary/solicitudes/'.$c['solicitud']->id.'/files/informe')->assertOk()->streamedContent();
+        $this->assertSame(Storage::disk('local')->get($signed->ruta_firmado), $received);
+        $this->assertNotSame($c['pdf'], $received);
+        $this->asUser($c['coordinator']);
         $workflow->receiveReport($secretary, $c['solicitud']->id);
         $resolution = $workflow->generateResolution($secretary, $c['solicitud']->id);
         $workflow->sendResolution($secretary, $c['solicitud']->id);

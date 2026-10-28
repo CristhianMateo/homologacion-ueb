@@ -25,7 +25,7 @@ class DecanatoWorkflowService
             return $q->whereHas('solicitud', fn ($s) => $s->where('coordinador_id', $actor->id));
         }
         if ($actor->hasRole('secretaria')) {
-            return $q->where('secretaria_id', $actor->id)->whereHas('solicitud', fn ($s) => $s->whereIn('carrera_id', $actor->carrerasSecretaria()->pluck('carreras.id')))->whereNotNull('informe_enviado_at');
+            return $q->whereHas('solicitud', fn ($s) => $s->whereIn('carrera_id', app(SecretaryService::class)->careerIds($actor)))->whereNotNull('informe_enviado_at');
         }
         if ($actor->hasRole('decano')) {
             return $q->where('decano_id', $actor->id)->whereIn('facultad_id', $actor->facultadesDecano()->where('activa', true)->pluck('facultades.id'));
@@ -123,8 +123,8 @@ class DecanatoWorkflowService
             abort_if($doc->version < $e->informe_version_minima, 409, 'El informe fue devuelto. Genere y firme una nueva versión.');
             $this->signedPath($doc);
             abort_unless(($doc->firmante_id === $actor->id || (app(DemonstrationSignatureService::class)->completed($doc) && $doc->demostracion_usuario_id === $actor->id)), 409, 'El informe debe estar firmado por el Coordinador responsable.');
-            $secretary = User::lockForUpdate()->findOrFail($e->secretaria_id);
-            abort_unless($secretary->cuenta_activa && $secretary->hasRole('secretaria') && $secretary->carrerasSecretaria()->whereKey($e->solicitud->carrera_id)->exists(), 409, 'La Secretaría responsable no está disponible para recibir el informe.');
+            $available = User::role('secretaria')->where('cuenta_activa', true)->whereHas('carrerasSecretaria', fn ($q) => $q->whereKey($e->solicitud->carrera_id)->where('activa', true)->whereHas('facultad', fn ($f) => $f->where('activa', true)))->lockForUpdate()->exists();
+            abort_unless($available, 409, 'No hay una Secretaría activa y autorizada para recibir el informe de esta carrera.');
             $e->update(['informe_enviado_at' => now()]);
             $doc->update(['remitido_at' => now()]);
             $this->event($e, $actor, 'informe_enviado', 'Informe técnico firmado enviado electrónicamente a Secretaría del Decanato.');
@@ -333,7 +333,7 @@ class DecanatoWorkflowService
         }
         DB::table('movimientos_expediente')->insert(['solicitud_id' => $e->solicitud_id, 'usuario_id' => $actor->id, 'tipo' => 'decanato', 'observacion' => $message, 'created_at' => now(), 'updated_at' => now()]);
         $recipients = match ($state) {
-            'informe_enviado', 'resolucion_devuelta', 'resolucion_firmada' => [$e->secretaria_id],
+            'informe_enviado', 'resolucion_devuelta', 'resolucion_firmada' => User::role('secretaria')->where('cuenta_activa', true)->whereHas('carrerasSecretaria', fn ($q) => $q->whereKey($e->solicitud->carrera_id)->where('activa', true)->whereHas('facultad', fn ($f) => $f->where('activa', true)))->pluck('id')->all(),
             'informe_recibido', 'informe_pendiente_firma' => [$e->solicitud->coordinador_id],
             'resolucion_enviada' => [$e->decano_id],
             default => $parentState === 'cerrado' ? [$e->solicitud->coordinador_id] : [],

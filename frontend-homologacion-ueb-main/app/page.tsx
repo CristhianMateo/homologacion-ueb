@@ -1,13 +1,5 @@
 'use client'
 
-import { InstitutionalTemplates } from '@/views/admin/institutional-templates'
-import { SignatureConfiguration } from '@/views/admin/signature-configuration'
-import { DecanatoInbox, DecanatoDetail } from '@/views/decanato'
-import { AdminStudentImport } from '@/views/admin/importar-estudiantes'
-import { AdminDashboardView, AdminImportHistory, AdminStudentsView } from '@/views/admin/dashboard'
-import { SecretaryModule } from '@/views/secretary/module'
-import { SecretaryStudents, SecretaryRequests, SecretaryDetail } from '@/views/secretary/workflow'
-
 import dynamic from 'next/dynamic'
 import { FormEvent, useEffect, useState } from 'react'
 import { ArrowRight, Eye, EyeOff, GraduationCap, ShieldCheck } from 'lucide-react'
@@ -18,6 +10,18 @@ import { AppShell } from '@/components/app/shell'
 import { Loading, PageHeader } from '@/components/app/ui'
 
 // Descargar cada secci?n cuando se abre, evitando cargar todos los paneles al iniciar.
+const InstitutionalTemplates = dynamic(() => import('@/views/admin/institutional-templates').then(module => module.InstitutionalTemplates), { loading: () => <Loading /> })
+const SignatureConfiguration = dynamic(() => import('@/views/admin/signature-configuration').then(module => module.SignatureConfiguration), { loading: () => <Loading /> })
+const DecanatoInbox = dynamic(() => import('@/views/decanato').then(module => module.DecanatoInbox), { loading: () => <Loading /> })
+const DecanatoDetail = dynamic(() => import('@/views/decanato').then(module => module.DecanatoDetail), { loading: () => <Loading /> })
+const AdminStudentImport = dynamic(() => import('@/views/admin/importar-estudiantes').then(module => module.AdminStudentImport), { loading: () => <Loading /> })
+const AdminDashboardView = dynamic(() => import('@/views/admin/dashboard').then(module => module.AdminDashboardView), { loading: () => <Loading /> })
+const AdminImportHistory = dynamic(() => import('@/views/admin/dashboard').then(module => module.AdminImportHistory), { loading: () => <Loading /> })
+const AdminStudentsView = dynamic(() => import('@/views/admin/dashboard').then(module => module.AdminStudentsView), { loading: () => <Loading /> })
+const SecretaryModule = dynamic(() => import('@/views/secretary/module').then(module => module.SecretaryModule), { loading: () => <Loading /> })
+const SecretaryStudents = dynamic(() => import('@/views/secretary/workflow').then(module => module.SecretaryStudents), { loading: () => <Loading /> })
+const SecretaryRequests = dynamic(() => import('@/views/secretary/workflow').then(module => module.SecretaryRequests), { loading: () => <Loading /> })
+const SecretaryDetail = dynamic(() => import('@/views/secretary/workflow').then(module => module.SecretaryDetail), { loading: () => <Loading /> })
 const AdminCatalogos = dynamic(() => import('@/views/admin/catalogos').then((module) => module.AdminCatalogos), { loading: () => <Loading text="Cargando secci?n?" /> })
 const AdminCurricula = dynamic(() => import('@/views/admin/mallas').then(module => module.AdminCurricula), { loading: () => <Loading /> })
 const CoordinatorStudents = dynamic(() => import('@/views/coordinator/estudiantes').then((module) => module.CoordinatorStudents), { loading: () => <Loading text="Cargando secci?n?" /> })

@@ -41,6 +41,11 @@ const fixture = `
 test('organiza estudiantes sin ciclo, confirma la asignación y abre el reconocimiento correcto', { timeout: 60000 }, async () => {
   await withBrowser(fixture, 'reconocimiento', async ({ until, evaluate, fill, send }) => {
     await until("document.querySelectorAll('.recognition-register-table tbody tr').length===2")
+    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.recognition-register-table thead th')).slice(1).map(th=>th.textContent.trim())"), ['Nombre del estudiante', 'Identificación', 'Ciclo', 'Acción'])
+    assert.equal(await evaluate("document.querySelector('.recognition-register-table tbody tr td:nth-child(3)').textContent.includes('STUDENT001')"), true)
+    assert.equal(await evaluate("document.querySelector('select[aria-label=\"Facultad del padrón\"]')"), null)
+    assert.equal(await evaluate("document.querySelector('select[aria-label=\"Carrera del padrón\"]')"), null)
+    assert.equal(await evaluate("window.__requests.some(query => new URLSearchParams(query).has('facultad_id') || new URLSearchParams(query).has('carrera_id'))"), false)
     assert.equal(await evaluate("document.querySelector('button[data-cycle=\"9\"]')"), null)
     await evaluate("document.querySelector('button[data-cycle=\"none\"]').click()")
     await until("document.querySelectorAll('.recognition-register-table tbody tr').length===1 && document.querySelector('.recognition-register-table').textContent.includes('Bruno')")
@@ -66,9 +71,14 @@ test('organiza estudiantes sin ciclo, confirma la asignación y abre el reconoci
     await writeFile(resolve('../backend-homologacion-main/storage/framework/cache/recognition-cycles-mobile.png'), Buffer.from(mobile.data, 'base64'))
     await evaluate("Array.from(document.querySelectorAll('.recognition-register-table a')).find(a=>a.textContent.includes('Iniciar reconocimiento')).click()")
     await until("document.querySelector('form.secretary-start-form') && document.body.textContent.includes('Bruno Ríos')")
+    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.intake-form-section h3')).map(heading=>heading.textContent)"), ['Datos del trámite', 'Estudios de origen'])
+    assert.equal(await evaluate("document.querySelector('.intake-start-footer').textContent.includes('comparación de materias')"), true)
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1'), true)
     assert.equal(await evaluate("new URLSearchParams(location.hash.split('?')[1]).get('registro')"), '6')
-    assert.equal(await evaluate("Array.from(document.querySelectorAll('label.field')).find(label=>label.textContent.includes('Ciclo o semestre cursado')).querySelector('select').value"), '3')
-    await evaluate("Array.from(document.querySelectorAll('button')).find(button=>button.textContent==='Volver a estudiantes').click()")
+    assert.equal(await evaluate("document.querySelector('select[name=periodo_cursado]')"), null)
+    assert.equal(await evaluate("document.querySelector('select[name=coordinador_carrera_id]')"), null)
+    assert.equal(await evaluate("document.querySelector('.intake-student-summary').textContent.includes('Ciclo 3')"), true)
+    await evaluate("Array.from(document.querySelectorAll('button')).find(button=>button.textContent.trim()==='Volver a estudiantes').click()")
     await until("document.querySelector('button[data-cycle=\"3\"]')?.getAttribute('aria-pressed')==='true' && document.querySelectorAll('.recognition-register-table tbody tr').length===2")
   })
 })
@@ -84,5 +94,14 @@ test('al cambiar de ciclo oculta los estudiantes anteriores y descarta respuesta
     await evaluate('window.__resolveCycle2();new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
     assert.equal(await evaluate("document.querySelector('.recognition-register-table').textContent.includes('Respuesta anterior')"), false)
     assert.equal(await evaluate("document.querySelector('button[data-cycle=\"3\"]').getAttribute('aria-pressed')"), 'true')
+  })
+})
+
+test('solicita asignar un ciclo antes de iniciar reconocimiento', { timeout: 60000 }, async () => {
+  await withBrowser(fixture, 'iniciar-reconocimiento?registro=6', async ({ until, evaluate }) => {
+    await until("document.querySelector('.intake-start-form') && document.querySelector('.intake-student-summary').textContent.includes('Bruno')")
+    assert.equal(await evaluate("document.querySelector('[role=alert]').textContent.includes('Asígnale un ciclo')"), true)
+    assert.equal(await evaluate("document.querySelector('.intake-start-footer button').disabled"), true)
+    assert.equal(await evaluate("document.querySelector('[role=alert] a').getAttribute('href')"), '#/reconocimiento')
   })
 })

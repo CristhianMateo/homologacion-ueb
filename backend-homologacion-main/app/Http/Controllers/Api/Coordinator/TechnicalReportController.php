@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Coordinator;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\AnalysisResultResource;
+use App\Services\AcademicDocumentService;
 use App\Services\CoordinatorAccessService;
 use App\Services\TechnicalReportService;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +17,8 @@ class TechnicalReportController extends Controller
     public function store(Request $request, int $solicitud, CoordinatorAccessService $access, TechnicalReportService $reports): JsonResponse
     {
         $record = $access->solicitud($request->user(), $solicitud);
-        $reports->generate($request->user(), $record);
+        $data = $request->validate(['numero_oficio' => ['sometimes', 'required', 'string', 'max:255']]);
+        $reports->generate($request->user(), $record, $data['numero_oficio'] ?? null);
 
         return response()->json([
             'success' => true,
@@ -34,5 +36,13 @@ class TechnicalReportController extends Controller
         return Storage::disk('local')->download($result->ruta_informe_tecnico, 'informe-tecnico-'.$record->id.'.pdf', [
             'Content-Type' => 'application/pdf', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    public function updateFormat(Request $request, int $solicitud, AcademicDocumentService $documents): JsonResponse
+    {
+        $data = $request->validate(['numero_oficio' => ['required', 'string', 'max:255']]);
+        $document = $documents->updateReportFormat($request->user(), $solicitud, trim($data['numero_oficio']));
+
+        return response()->json(['success' => true, 'data' => $document], 201);
     }
 }

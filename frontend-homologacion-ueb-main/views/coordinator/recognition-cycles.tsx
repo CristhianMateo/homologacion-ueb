@@ -1,6 +1,6 @@
 'use client'
 import { FormEvent, useEffect, useState } from 'react'
-import { ArrowRight, Check, FolderOpen, GraduationCap, Layers, RotateCcw, Search, Users, X } from 'lucide-react'
+import { ArrowRight, Check, GraduationCap, Layers, RotateCcw, Search, Users, X } from 'lucide-react'
 import { api } from '@/lib/api'
 import { href } from '@/lib/router'
 import { Alert, Empty, Loading, Panel, Pager, useAction, useAsync } from '@/components/app/ui'
@@ -16,8 +16,6 @@ function initialFilter(name: string) {
 
 export function RecognitionCycles() {
   const [cycle, setCycle] = useState(() => /^(?:[1-9]|10|none)$/.test(initialFilter('ciclo')) ? initialFilter('ciclo') : 'all')
-  const [career, setCareer] = useState(() => /^\d+$/.test(initialFilter('carrera')) ? initialFilter('carrera') : '')
-  const [faculty,setFaculty]=useState('')
   const [search, setSearch] = useState('')
   const [draft, setDraft] = useState('')
   const [page, setPage] = useState(1)
@@ -27,15 +25,16 @@ export function RecognitionCycles() {
   const [target, setTarget] = useState('')
   const [confirming, setConfirming] = useState(false)
   const action = useAction()
-  const catalog = useAsync(() => api<{data: {carreras: Career[];facultades?:{id:number;nombre:string}[]}}>('/coordinator/student-register/catalog').then(result => result.data), [])
+  const catalog = useAsync(() => api<{data: {carreras: Career[]}}>('/coordinator/student-register/catalog').then(result => result.data), [])
   const careers = catalog.data?.carreras ?? []
-  useEffect(()=>{if(career&&!faculty){const id=careers.find(item=>item.id===Number(career))?.facultad_id;if(id)setFaculty(String(id))}},[careers,career,faculty])
-  const visibleCareers = career ? careers.filter(item => item.id === Number(career)) : faculty ? careers.filter(item=>item.facultad_id===Number(faculty)) : careers
-  const cycleCount = Math.max(1, ...(visibleCareers.length ? visibleCareers.map(item => item.numero_ciclos ?? 10) : [10]))
-  const summaryKey = JSON.stringify([faculty,career, search, revision])
-  const queryKey = JSON.stringify([faculty,cycle, career, search, page, pageSize, revision])
-  const summary = useAsync(() => api<{data: CycleSummary}>('/coordinator/student-register/cycle-summary', { query: { facultad_id:faculty,carrera_id: career, search }, fresh: true }).then(result => ({ key: summaryKey, result: result.data })), [faculty,career, search, revision])
-  const students = useAsync(() => api<StudentPage>('/coordinator/student-register', { query: { ciclo: cycle === 'all' || cycle === 'none' ? undefined : cycle, sin_ciclo: cycle === 'none' ? 1 : undefined, facultad_id:faculty,carrera_id: career, search, page, per_page: pageSize }, fresh: true }).then(result => ({ key: queryKey, result })), [faculty,cycle, career, search, page, pageSize, revision])
+  const cycleCount = Math.max(0, ...careers.map(item => item.numero_ciclos ?? 10))
+  useEffect(() => {
+    if (catalog.data && Number(cycle) > cycleCount) setCycle('all')
+  }, [catalog.data, cycle, cycleCount])
+  const summaryKey = JSON.stringify([search, revision])
+  const queryKey = JSON.stringify([cycle, search, page, pageSize, revision])
+  const summary = useAsync(() => api<{data: CycleSummary}>('/coordinator/student-register/cycle-summary', { query: { search }, fresh: true }).then(result => ({ key: summaryKey, result: result.data })), [search, revision])
+  const students = useAsync(() => api<StudentPage>('/coordinator/student-register', { query: { ciclo: cycle === 'all' || cycle === 'none' ? undefined : cycle, sin_ciclo: cycle === 'none' ? 1 : undefined, search, page, per_page: pageSize }, fresh: true }).then(result => ({ key: queryKey, result })), [cycle, search, page, pageSize, revision])
   const totals = summary.data?.key === summaryKey ? summary.data.result : null
   const current = students.data?.key === queryKey ? students.data.result : null
   const loading = students.loading || students.refreshing || (!current && !students.error)
@@ -77,8 +76,6 @@ export function RecognitionCycles() {
     <Alert error={catalog.error ?? summary.error} onRetry={() => { void catalog.reload(); setRevision(value => value + 1) }} />
     <form className="recognition-filters" onSubmit={find}>
       <div className="search-input"><Search size={18} aria-hidden="true" /><input aria-label="Buscar estudiantes del padrón" type="search" maxLength={120} placeholder="Buscar por nombre, identificación o correo" value={draft} disabled={action.busy} onChange={event => setDraft(event.target.value)} /></div>
-      <select aria-label="Facultad del padrón" value={faculty} disabled={action.busy||catalog.loading} onChange={event=>{setFaculty(event.target.value);setCareer('');setCycle('all');setPage(1);clearSelection()}}><option value="">Selecciona primero una facultad</option>{catalog.data?.facultades?.map(item=><option key={item.id} value={item.id}>{item.nombre}</option>)}</select>
-      <select aria-label="Carrera del padrón" value={career} disabled={action.busy || catalog.loading || !faculty} onChange={event => { const value = event.target.value; setCareer(value); setPage(1); clearSelection(); if (value && Number(cycle) > (careers.find(item => item.id === Number(value))?.numero_ciclos ?? 10)) setCycle('all') }}><option value="">Todas las carreras de esta facultad</option>{careers.filter(item=>item.facultad_id===Number(faculty)).map(item => <option key={item.id} value={item.id}>{item.nombre}</option>)}</select>
       <button className="btn btn-primary" disabled={action.busy}>Buscar estudiantes</button>
       {(search || draft) && <button type="button" className="btn btn-ghost" disabled={action.busy} onClick={() => { setDraft(''); setSearch(''); setPage(1); clearSelection() }}>Limpiar búsqueda</button>}
     </form>
@@ -102,12 +99,12 @@ export function RecognitionCycles() {
         </form>}
         <Alert error={students.error} onRetry={() => { clearSelection(); setRevision(value => value + 1) }} />
         {!loading && rows.length > 0 && <label className="recognition-mobile-select-page"><input type="checkbox" aria-label="Seleccionar página de estudiantes" checked={allOnPage} disabled={action.busy} onChange={togglePage} /> Seleccionar los {rows.length} de esta página</label>}
-        {loading ? <Loading text="Cargando estudiantes del ciclo…" /> : students.error ? null : rows.length ? <div className="table-wrap"><table className="data-table recognition-register-table"><thead><tr><th><input type="checkbox" aria-label="Seleccionar todos los estudiantes de esta página" checked={allOnPage} disabled={action.busy} onChange={togglePage} /></th><th>Estudiante</th><th>Ciclo</th><th>Reconocimiento</th><th><span className="sr-only">Continuar trámite</span></th></tr></thead><tbody>{rows.map(student => <tr key={student.id} className={selected[student.id] ? 'is-selected' : ''}>
+        {loading ? <Loading text="Cargando estudiantes del ciclo…" /> : students.error ? null : rows.length ? <div className="table-wrap"><table className="data-table recognition-register-table"><thead><tr><th><input type="checkbox" aria-label="Seleccionar todos los estudiantes de esta página" checked={allOnPage} disabled={action.busy} onChange={togglePage} /></th><th>Nombre del estudiante</th><th>Identificación</th><th>Ciclo</th><th>Acción</th></tr></thead><tbody>{rows.map(student => <tr key={student.id} className={selected[student.id] ? 'is-selected' : ''}>
           <td><input type="checkbox" aria-label={`Seleccionar a ${student.nombres} ${student.apellidos}`} checked={!!selected[student.id]} disabled={action.busy} onChange={() => toggle(student)} /></td>
-          <td><strong className="recognition-student-name">{student.apellidos} {student.nombres}</strong><span className="recognition-student-detail">{student.cedula} · {student.carrera?.nombre}</span><span className="recognition-student-email">{student.email}</span></td>
+          <td><strong className="recognition-student-name">{student.apellidos} {student.nombres}</strong></td>
+          <td className="recognition-student-identification"><span className="sr-only">Identificación: </span>{student.cedula}</td>
           <td><span className={`recognition-cycle-badge ${student.ciclo_academico ? '' : 'is-pending'}`}>{student.ciclo_academico ? `Ciclo ${student.ciclo_academico}` : 'Sin ciclo'}</span></td>
-          <td><span className={`recognition-process-state ${student.reconocimiento_activo_id ? 'is-active' : ''}`}>{student.reconocimiento_activo_id ? <><FolderOpen size={15} aria-hidden="true" /> En curso</> : 'Por iniciar'}</span></td>
-          <td><a className={`btn ${student.reconocimiento_activo_id ? 'btn-primary' : 'btn-outline'}`} href={href(student.reconocimiento_activo_id ? `solicitudes/${student.reconocimiento_activo_id}` : `iniciar-reconocimiento?registro=${student.id}&ciclo=${encodeURIComponent(cycle)}&carrera=${encodeURIComponent(career)}`)}>{student.reconocimiento_activo_id ? 'Continuar reconocimiento' : 'Iniciar reconocimiento'}<ArrowRight size={15} aria-hidden="true" /></a></td>
+          <td><a className={`btn ${student.reconocimiento_activo_id ? 'btn-primary' : 'btn-outline'}`} href={href(student.reconocimiento_activo_id ? `solicitudes/${student.reconocimiento_activo_id}` : `iniciar-reconocimiento?registro=${student.id}&ciclo=${encodeURIComponent(cycle)}`)}>{student.reconocimiento_activo_id ? 'Continuar reconocimiento' : 'Iniciar reconocimiento'}<ArrowRight size={15} aria-hidden="true" /></a></td>
         </tr>)}</tbody></table></div> : <Empty><strong>{search ? 'No se encontraron estudiantes con esa búsqueda.' : cycle === 'none' ? 'Todos los estudiantes tienen un ciclo confirmado.' : 'No hay estudiantes registrados en este ciclo.'}</strong><p>{cycle === 'all' ? 'Carga el padrón de tus carreras para comenzar.' : 'Puedes cambiar de ciclo o revisar los estudiantes sin ciclo confirmado.'}</p>{cycle !== 'all' && <button className="btn btn-outline" onClick={() => changeCycle(totals?.sin_ciclo ? 'none' : 'all')}>{totals?.sin_ciclo ? 'Ver estudiantes sin ciclo' : 'Ver todos los estudiantes'}</button>}</Empty>}
         {!loading && !students.error && <Pager meta={current ?? undefined} onPage={value => { setPage(value); setConfirming(false) }} />}
       </div>

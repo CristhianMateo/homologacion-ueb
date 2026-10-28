@@ -24,6 +24,7 @@ class AcademicReportPdf
     /** Memorando académico A4; los datos ausentes no se sustituyen por información ficticia. */
     public function render(Solicitud $solicitud, array $texts = []): string
     {
+        $hasReportNumber = filled($texts['numero'] ?? null);
         $texts = $this->editableTexts($solicitud, $texts);
         $this->footerLabel = 'Informe académico';
         $this->pages = [];
@@ -61,7 +62,7 @@ class AcademicReportPdf
         unset($row);
         $recognized = array_values(array_filter($rows, fn ($row) => $row['creditos_reconocidos'] > 0));
         $pending = array_values(array_filter($rows, fn ($row) => $row['creditos_reconocidos'] <= 0));
-        $this->paragraph('Memorando No. '.$texts['numero'], 10);
+        $this->paragraph(($hasReportNumber ? 'Oficio No. ' : 'Memorando No. ').$texts['numero'], 10);
         $this->paragraph('Guaranda, '.now()->locale('es')->translatedFormat('j \d\e F \d\e Y'), 10);
         $this->y -= 12;
         $this->paragraph('Señor/a Decano/a', 11);

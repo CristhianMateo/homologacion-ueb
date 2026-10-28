@@ -13,6 +13,7 @@ use App\Models\Facultad;
 use App\Models\StudentRegister;
 use App\Models\TramiteProceso;
 use App\Models\User;
+use App\Services\DecanatoWorkflowService;
 use App\Services\SecretaryService;
 use App\Services\SolicitudWorkflowService;
 use App\Services\StudentSolicitudService;
@@ -47,6 +48,10 @@ class WorkflowController extends Controller
         $q = StudentRegister::with('account:id,creador_id,cuenta_activa')->whereIn('carrera_id', $s->careerIds($r->user()));
         $q->when($data['facultad_id'] ?? null, fn ($q, $faculty) => $q->whereHas('carrera', fn ($c) => $c->where('facultad_id', $faculty)));
         $q->when($data['carrera_id'] ?? null, fn ($q, $career) => $q->where('carrera_id', $career));
+        $q->when($data['ciclo'] ?? null, fn ($q, $cycle) => $q->where('ciclo_academico', $cycle));
+        if ($r->boolean('sin_ciclo')) {
+            $q->whereNull('ciclo_academico');
+        }
         if ($term = $data['search'] ?? null) {
             $q->where(fn ($q) => $q->whereLike('nombres', '%'.$term.'%')->orWhereLike('apellidos', '%'.$term.'%')->orWhereLike('cedula', '%'.$term.'%')->orWhereLike('email', '%'.$term.'%'));
         }
@@ -157,6 +162,14 @@ class WorkflowController extends Controller
         $record = $s->solicitud($r->user(), $solicitud);
         abort_unless(in_array($kind, ['informe', 'resolucion'], true), 404);
         $path = $kind === 'informe' ? $record->resultado?->ruta_informe_tecnico : $record->resolucion?->ruta_archivo;
+        if ($kind === 'informe' && $record->circuito_electronico) {
+            $expediente = $record->decanatoExpediente;
+            abort_unless($expediente && $expediente->informe_enviado_at, 409, 'El informe firmado todavía no ha sido remitido a Secretaría.');
+            $workflow = app(DecanatoWorkflowService::class);
+            $document = $workflow->latest($expediente, 'informe');
+            abort_unless($document->remitido_at, 409, 'El informe firmado todavía no ha sido remitido a Secretaría.');
+            $path = $workflow->signedPath($document);
+        }
         abort_unless($path && Storage::disk('local')->exists($path), 404);
 
         return Storage::disk('local')->download($path, $kind.'-'.$solicitud.'.pdf', ['Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store']);

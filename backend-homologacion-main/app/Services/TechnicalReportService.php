@@ -13,11 +13,11 @@ class TechnicalReportService
 {
     public function __construct(private CoordinatorAccessService $access, private SolicitudWorkflowService $workflow, private AcademicReportPdf $renderer) {}
 
-    public function generate(User $coordinator, Solicitud $solicitud): string
+    public function generate(User $coordinator, Solicitud $solicitud, ?string $reportNumber = null): string
     {
         $newPath = null;
         try {
-            return DB::transaction(function () use ($coordinator, $solicitud, &$newPath): string {
+            return DB::transaction(function () use ($coordinator, $solicitud, $reportNumber, &$newPath): string {
                 $locked = $this->access->solicitud($coordinator, $solicitud->id, true);
                 $locked->load([
                     'estudiante.antecedentesAcademicos', 'carrera.facultad', 'tramiteProceso.tipoTramite', 'tramiteProceso.tipoProceso',
@@ -40,7 +40,14 @@ class TechnicalReportService
                 abort_unless(in_array($this->workflow->currentState($locked), ['revisado', 'aprobado'], true), 409, 'Complete el análisis académico antes de generar el informe.');
 
                 $path = $newPath = 'informes-tecnicos/solicitud-'.$locked->id.'-'.bin2hex(random_bytes(8)).'.pdf';
-                $stored = Storage::disk('local')->put($path, $this->renderer->render($locked));
+                $texts = $reportNumber !== null ? ['numero' => trim($reportNumber)] : [];
+                $referenceFormat = $reportNumber !== null ? ($locked->isRecognition() ? 'reconocimiento_referencia' : 'homologacion_referencia') : null;
+                $bytes = match ($referenceFormat) {
+                    'reconocimiento_referencia' => app(RecognitionReportPdf::class)->render($locked, trim($reportNumber)),
+                    'homologacion_referencia' => app(HomologationReportPdf::class)->render($locked, trim($reportNumber)),
+                    default => $this->renderer->render($locked, $texts),
+                };
+                $stored = Storage::disk('local')->put($path, $bytes);
                 if (! $stored) {
                     throw new RuntimeException('No fue posible almacenar el informe técnico.');
                 }
@@ -54,6 +61,13 @@ class TechnicalReportService
                     app(AcademicDocumentService::class)->prepareLegacyDraft($coordinator, $locked);
                 } elseif (in_array($this->workflow->currentState($locked), ['revisado', 'aprobado'], true)) {
                     $this->workflow->transition($locked, $locked->secretaria_id ? 'pendiente_entrega' : 'terminado', $coordinator, $locked->secretaria_id ? 'Informe académico generado. Pendiente de entrega y cierre por Secretaría.' : 'Informe académico generado. Proceso terminado automáticamente.');
+                }
+
+                if ($texts !== []) {
+                    $document = $locked->documentosGenerados()->where('tipo', 'informe')->orderByDesc('version')->first();
+                    if ($document) {
+                        $document->update(['contenido' => [...($document->contenido ?? []), ...$texts, ...($referenceFormat ? ['formato' => $referenceFormat] : [])]]);
+                    }
                 }
 
                 return $path;

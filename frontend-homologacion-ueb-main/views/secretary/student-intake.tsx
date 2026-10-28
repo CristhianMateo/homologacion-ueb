@@ -1,12 +1,12 @@
 'use client'
 
 import { FormEvent, useState } from 'react'
-import { ArrowRight, GraduationCap } from 'lucide-react'
+import { ArrowLeft, ArrowRight, GraduationCap, UserRound } from 'lucide-react'
 import { api } from '@/lib/api'
 import { href, navigate } from '@/lib/router'
 import { academicCycles } from '@/lib/format'
 import { ProcessSelector } from '@/components/app/process-selector'
-import { Alert, Empty, Field, KeyValue, Loading, PageHeader, Pager, Panel, fieldError, useAction, useAsync } from '@/components/app/ui'
+import { Alert, Empty, Field, Loading, PageHeader, Pager, Panel, fieldError, useAction, useAsync } from '@/components/app/ui'
 
 type Student = { id: number; nombres: string; apellidos: string; cedula: string; email: string; carrera_id: number; ciclo_academico?: number | null; reconocimiento_activo_id?: number | null; puede_reenviar_credenciales?: boolean }
 type Catalog = { facultades?: {id: number; nombre: string}[]; carreras: {id: number; nombre: string; facultad_id?: number | null; numero_ciclos?: number; modalidades: {id: number; nombre: string; activa: boolean}[]}[]; coordinaciones: {id: number; carrera_id: number; coordinador: string}[]; carreras_origen: {id: number; nombre: string}[]; tramites: {id: number; tipo_tramite: string; tipo_proceso: string}[] }
@@ -16,31 +16,33 @@ export function SecretaryStudents({base = '/secretary'}: {base?: '/secretary' | 
   const recognition = base === '/coordinator'
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
-  const [faculty, setFaculty] = useState('')
   const [career, setCareer] = useState('')
+  const [cycle, setCycle] = useState('')
   const [selected, setSelected] = useState<Student | null>(null)
   const credentials = useAction()
   const query = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.hash.split('?')[1] ?? '')
   const requested = recognition ? query.get('registro') : null
   const catalog = useAsync(() => api<{data: Catalog}>(recognition ? '/coordinator/student-register/catalog' : '/secretary/catalog').then(result => result.data), [base])
-  const canBrowse = recognition || !!faculty
-  const key = JSON.stringify([base, search, page, faculty, career, requested])
-  const list = useAsync(() => (canBrowse ? api<StudentPage>(recognition ? '/coordinator/student-register' : '/secretary/students', {query: {search, page, registro: requested, facultad_id: faculty, carrera_id: career}, fresh: true}) : Promise.resolve({data: [], current_page: 1, last_page: 1, total: 0})).then(result => ({key, result})), [base, search, page, faculty, career, requested])
+  const canBrowse = recognition || !!catalog.data?.carreras.length
+  const key = JSON.stringify([base, search, page, career, cycle, requested, canBrowse])
+  const list = useAsync(() => (canBrowse ? api<StudentPage>(recognition ? '/coordinator/student-register' : '/secretary/students', {query: {search, page, registro: requested, carrera_id: recognition ? undefined : career, ciclo: cycle && cycle !== 'none' ? cycle : undefined, sin_ciclo: cycle === 'none' ? 1 : undefined}, fresh: true}) : Promise.resolve({data: [], current_page: 1, last_page: 1, total: 0})).then(result => ({key, result})), [base, search, page, career, cycle, requested, canBrowse])
   const current = list.data?.key === key ? list.data.result : null
+  const cycleCount = career ? catalog.data?.carreras.find(item => item.id === Number(career))?.numero_ciclos ?? 10 : Math.max(0, ...(catalog.data?.carreras.map(item => item.numero_ciclos ?? 10) ?? []))
   const chosen = selected ?? current?.data.find(student => student.id === Number(requested))
-  const returnPath = `reconocimiento?ciclo=${encodeURIComponent(query.get('ciclo') ?? 'all')}&carrera=${encodeURIComponent(query.get('carrera') ?? '')}`
+  const returnPath = `reconocimiento?ciclo=${encodeURIComponent(query.get('ciclo') ?? 'all')}`
   if (chosen && recognition && chosen.reconocimiento_activo_id) return <><PageHeader title="Continuar reconocimiento" subtitle={`${chosen.nombres} ${chosen.apellidos}`} /><Panel title="El estudiante ya tiene un reconocimiento en curso"><div className="form-actions"><a className="btn btn-primary" href={href(`solicitudes/${chosen.reconocimiento_activo_id}`)}>Continuar reconocimiento <ArrowRight size={15}/></a><a className="btn btn-outline" href={href(returnPath)}>Volver a los ciclos</a></div></Panel></>
   if (chosen && catalog.data) return <StartForm key={chosen.id} base={base} student={chosen} catalog={catalog.data} cancel={() => requested ? navigate(returnPath) : setSelected(null)} />
   return <>
-    <PageHeader icon={GraduationCap} kicker={recognition ? 'COORDINACIÓN' : 'SECRETARÍA DEL DECANATO'} title={recognition ? 'Iniciar reconocimiento' : 'Registrar homologación'} subtitle="Selecciona la facultad, filtra su carrera y elige un estudiante del padrón." />
+    <PageHeader icon={GraduationCap} kicker={recognition ? 'COORDINACIÓN' : 'SECRETARÍA DEL DECANATO'} title={recognition ? 'Iniciar reconocimiento' : 'Registrar homologación'} subtitle={recognition ? 'Filtra por ciclo o busca al estudiante para iniciar su trámite.' : 'Elige una carrera, filtra por ciclo o busca al estudiante para iniciar su trámite.'} />
     <Panel title="Estudiantes de tus carreras">
       <Alert error={list.error ?? catalog.error ?? credentials.error} message={credentials.message} />
       <div className="form-grid intake-filters">
-        <Field label="Facultad"><select aria-label="Facultad del estudiante" value={faculty} onChange={event => {setFaculty(event.target.value); setCareer(''); setPage(1); setSelected(null)}}><option value="">Selecciona primero una facultad</option>{catalog.data?.facultades?.map(item => <option key={item.id} value={item.id}>{item.nombre}</option>)}</select></Field>
-        <Field label="Carrera"><select aria-label="Carrera del estudiante" disabled={!faculty} value={career} onChange={event => {setCareer(event.target.value); setPage(1); setSelected(null)}}><option value="">Todas las carreras de esta facultad</option>{catalog.data?.carreras.filter(item => item.facultad_id === Number(faculty)).map(item => <option key={item.id} value={item.id}>{item.nombre}</option>)}</select></Field>
-        <Field label="Buscar por apellidos, nombres, identificación o correo"><input type="search" aria-label="Buscar estudiante para iniciar trámite" disabled={!canBrowse} value={search} onChange={event => {setSearch(event.target.value); setPage(1)}} /></Field>
+        {!recognition && <Field label="Carrera"><select aria-label="Carrera del estudiante" disabled={!canBrowse} value={career} onChange={event => {setCareer(event.target.value); setCycle(''); setPage(1); setSelected(null)}}><option value="">Todas mis carreras</option>{catalog.data?.carreras.map(item => <option key={item.id} value={item.id}>{item.nombre}</option>)}</select></Field>}
+        <Field label="Ciclo académico"><select aria-label="Ciclo del estudiante" disabled={!canBrowse} value={cycle} onChange={event => {setCycle(event.target.value); setPage(1); setSelected(null)}}><option value="">Todos los ciclos</option>{academicCycles.slice(0, cycleCount).map(item => <option key={item} value={item}>Ciclo {item}</option>)}<option value="none">Sin ciclo asignado</option></select></Field>
+        <Field label="Buscar estudiante" hint="Por apellidos, nombres, identificación o correo."><input type="search" aria-label="Buscar estudiante para iniciar trámite" placeholder="Escribe un nombre, identificación o correo" maxLength={120} disabled={!canBrowse} value={search} onChange={event => {setSearch(event.target.value); setPage(1)}} /></Field>
       </div>
-      {!canBrowse ? <Empty>Selecciona una facultad para consultar los estudiantes de sus carreras autorizadas.</Empty> : list.loading || list.refreshing || !current ? <Loading /> : current.data.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>Estudiante</th><th>Identificación</th><th>Carrera del padrón</th><th>Trámite</th></tr></thead><tbody>{current.data.map(student => <tr key={student.id}><td>{student.nombres} {student.apellidos}<small className="cell-sub">{student.email}</small></td><td>{student.cedula}</td><td>{catalog.data?.carreras.find(item => item.id === student.carrera_id)?.nombre ?? 'Carrera asignada'}</td><td><button className="btn btn-primary" disabled={!catalog.data} onClick={() => recognition && student.reconocimiento_activo_id ? navigate(`solicitudes/${student.reconocimiento_activo_id}`) : setSelected(student)}>{recognition && student.reconocimiento_activo_id ? 'Continuar reconocimiento' : 'Iniciar trámite'} <ArrowRight size={14}/></button>{!recognition && student.puede_reenviar_credenciales && <button className="btn btn-outline" disabled={credentials.busy} onClick={() => void credentials.run(() => api<{message: string}>(`/secretary/students/${student.id}/credentials`, {method: 'POST'})).then(result => {if (result) credentials.setMessage(result.message)})}>Reenviar credenciales</button>}</td></tr>)}</tbody></table></div> : <Empty>No se encontraron estudiantes. Revisa los filtros o solicita la carga del padrón de esta carrera.</Empty>}
+      <div className="intake-results" aria-live="polite"><span>{canBrowse && current && !list.loading && !list.refreshing ? `${current.total} ${current.total === 1 ? 'estudiante encontrado' : 'estudiantes encontrados'}` : 'Estudiantes del padrón de tus carreras asignadas'}</span>{(career || cycle || search) && <button className="btn btn-ghost" onClick={() => {setCareer(''); setCycle(''); setSearch(''); setPage(1); setSelected(null)}}>Limpiar filtros</button>}</div>
+      {catalog.loading ? <Loading /> : !canBrowse ? <Empty>No tienes carreras activas asignadas. Solicita al administrador que revise tu asignación.</Empty> : list.loading || list.refreshing || !current ? <Loading /> : current.data.length ? <div className="table-wrap"><table className="data-table intake-students-table"><thead><tr><th>Estudiante</th><th>Identificación</th><th>Carrera del padrón</th><th>Ciclo</th><th>Trámite</th></tr></thead><tbody>{current.data.map(student => <tr key={student.id}><td><strong>{student.nombres} {student.apellidos}</strong><small className="cell-sub">{student.email}</small></td><td>{student.cedula}</td><td>{catalog.data?.carreras.find(item => item.id === student.carrera_id)?.nombre ?? 'Carrera asignada'}</td><td>{student.ciclo_academico ? `Ciclo ${student.ciclo_academico}` : 'Sin asignar'}</td><td><div className="intake-student-actions"><button className="btn btn-primary" disabled={!catalog.data} onClick={() => recognition && student.reconocimiento_activo_id ? navigate(`solicitudes/${student.reconocimiento_activo_id}`) : setSelected(student)}>{recognition && student.reconocimiento_activo_id ? 'Continuar reconocimiento' : 'Iniciar trámite'} <ArrowRight size={14}/></button>{!recognition && student.puede_reenviar_credenciales && <button className="btn btn-outline" disabled={credentials.busy} onClick={() => void credentials.run(() => api<{message: string}>(`/secretary/students/${student.id}/credentials`, {method: 'POST'})).then(result => {if (result) credentials.setMessage(result.message)})}>Reenviar credenciales</button>}</div></td></tr>)}</tbody></table></div> : <Empty>No se encontraron estudiantes. Revisa los filtros o solicita la carga del padrón de esta carrera.</Empty>}
       {canBrowse && current && <Pager meta={current} onPage={setPage} />}
     </Panel>
   </>
@@ -49,8 +51,11 @@ export function SecretaryStudents({base = '/secretary'}: {base?: '/secretary' | 
 function StartForm({student, catalog, cancel, base}: {student: Student; catalog: Catalog; cancel: () => void; base: '/secretary' | '/coordinator'}) {
   const recognition = base === '/coordinator'
   const career = catalog.carreras.find(item => item.id === student.carrera_id)
+  const coordinations = catalog.coordinaciones.filter(item => item.carrera_id === student.carrera_id)
+  const singleCoordination = coordinations.length === 1 ? coordinations[0] : undefined
+  const hasRecognitionCycle = !!career && !!student.ciclo_academico && student.ciclo_academico >= 1 && student.ciclo_academico <= (career.numero_ciclos ?? 10)
   const action = useAction()
-  const [form, setForm] = useState({coordinador_carrera_id: recognition ? String(catalog.coordinaciones.find(item => item.carrera_id === student.carrera_id)?.id ?? '') : '', tramite_proceso_id: recognition ? String(catalog.tramites[0]?.id ?? '') : '', modalidad_id: '', carrera_origen_id: '', universidad_origen: '', carrera_origen: '', tipo_institucion: 'publica', periodo_cursado: String(student.ciclo_academico ?? '')})
+  const [form, setForm] = useState({coordinador_carrera_id: String(singleCoordination?.id ?? ''), tramite_proceso_id: recognition ? String(catalog.tramites[0]?.id ?? '') : '', modalidad_id: '', carrera_origen_id: '', universidad_origen: '', carrera_origen: '', tipo_institucion: 'publica', periodo_cursado: String(student.ciclo_academico ?? '')})
   const selectedProcess = catalog.tramites.find(item => item.id === Number(form.tramite_proceso_id))
   const origin = recognition || selectedProcess?.tipo_proceso === 'carreras_facultad' ? 'interna' : selectedProcess?.tipo_proceso === 'otra_universidad' ? 'externa' : ''
   const change = (field: keyof typeof form, value: string) => {setForm(previous => ({...previous, [field]: value})); action.setError(null)}
@@ -67,24 +72,39 @@ function StartForm({student, catalog, cancel, base}: {student: Student; catalog:
     if (result) navigate(`solicitudes/${result.data.id}`)
   }
   return <>
-    <PageHeader kicker={recognition ? 'COORDINACIÓN' : 'SECRETARÍA DEL DECANATO'} title={recognition ? 'Registrar reconocimiento' : 'Registrar homologación'} subtitle="Completa los datos del trámite del estudiante seleccionado." />
-    <Panel title={`${student.nombres} ${student.apellidos}`} actions={<button className="btn btn-outline" onClick={cancel}>Volver a estudiantes</button>}>
-      <KeyValue items={[["Identificación", student.cedula], ["Correo", student.email], ["Carrera de destino", career?.nombre]]} />
-      <Alert error={action.error} inlineFields />
-      <p className="api-info">{recognition ? 'Reconocimiento se realiza únicamente dentro de la UEB y en tus carreras autorizadas. Continuarás al análisis académico.' : 'Secretaría registra Homologación, recibe los documentos requeridos y remite el expediente a Coordinación.'}</p>
+    <PageHeader kicker={recognition ? 'COORDINACIÓN' : 'SECRETARÍA DEL DECANATO'} title={recognition ? 'Registrar reconocimiento' : 'Registrar homologación'} subtitle="Revisa al estudiante y completa los datos para iniciar su trámite." />
+    <Panel className="intake-start-panel" title="Datos del trámite" actions={<button type="button" className="btn btn-outline" disabled={action.busy} onClick={cancel}><ArrowLeft size={15} aria-hidden="true" /> Volver a estudiantes</button>}>
+      <section className="intake-student-summary" aria-labelledby="intake-student-heading">
+        <span className="intake-student-icon"><UserRound size={21} aria-hidden="true" /></span>
+        <div className="intake-student-overview"><span>ESTUDIANTE SELECCIONADO</span><h3 id="intake-student-heading">{student.nombres} {student.apellidos}</h3><dl><div><dt>Identificación</dt><dd>{student.cedula}</dd></div><div><dt>Correo</dt><dd>{student.email}</dd></div><div><dt>Carrera de destino</dt><dd>{career?.nombre ?? 'No disponible'}</dd></div>{recognition && <div><dt>Ciclo registrado</dt><dd>{hasRecognitionCycle ? `Ciclo ${student.ciclo_academico}` : 'Sin ciclo válido'}</dd></div>}</dl></div>
+      </section>
+      <Alert error={action.error} />
       {!recognition && !career?.facultad_id && <p className="api-alert" role="alert">La carrera de destino necesita una facultad activa antes de iniciar Homologación.</p>}
-      <form onSubmit={submit} className="form-grid secretary-start-form">
-        <div className="secretary-full"><ProcessSelector procedures={catalog.tramites} value={form.tramite_proceso_id} onChange={changeProcess} error={fieldError(action.error, 'tramite_proceso_id')} /></div>
-        <Field label="Coordinador responsable" required error={fieldError(action.error, 'coordinador_carrera_id')}><select name="coordinador_carrera_id" required value={form.coordinador_carrera_id} onChange={event => change('coordinador_carrera_id', event.target.value)}><option value="">Selecciona la coordinación</option>{catalog.coordinaciones.filter(item => item.carrera_id === student.carrera_id).map(item => <option key={item.id} value={item.id}>{item.coordinador}</option>)}</select></Field>
+      {recognition && !hasRecognitionCycle && <div className="api-alert" role="alert">El estudiante no tiene un ciclo válido. Asígnale un ciclo antes de iniciar el reconocimiento. <a href={href('reconocimiento')}>Ir al padrón por ciclos</a></div>}
+      {!coordinations.length && <p className="api-alert" role="alert">No hay una coordinación asignada a esta carrera. Solicita al administrador que revise la asignación.</p>}
+      {recognition && coordinations.length > 1 && <p className="api-alert" role="alert">Hay más de una coordinación asignada a esta carrera. Solicita al administrador que revise la asignación.</p>}
+      <form onSubmit={submit} className="secretary-start-form intake-start-form">
+        <p className="intake-required-note">Los campos con <span aria-hidden="true">*</span> son obligatorios.</p>
+        <section className="intake-form-section" aria-labelledby="intake-destination-heading">
+        <div className="intake-section-heading"><span aria-hidden="true">1</span><div><h3 id="intake-destination-heading">Datos del trámite</h3><p>{recognition ? 'Confirma el proceso y la modalidad de destino.' : 'Selecciona el tipo de homologación y los datos de destino.'}</p></div></div>
+        <div className="intake-section-fields">
+        <div className="intake-field-full"><ProcessSelector procedures={catalog.tramites} value={form.tramite_proceso_id} onChange={changeProcess} error={fieldError(action.error, 'tramite_proceso_id')} /></div>
+        {!recognition && coordinations.length > 1 && <Field label="Coordinador responsable" required error={fieldError(action.error, 'coordinador_carrera_id')}><select name="coordinador_carrera_id" required value={form.coordinador_carrera_id} onChange={event => change('coordinador_carrera_id', event.target.value)}><option value="">Selecciona la coordinación</option>{coordinations.map(item => <option key={item.id} value={item.id}>{item.coordinador}</option>)}</select></Field>}
         <Field label="Modalidad de destino" required error={fieldError(action.error, 'modalidad_id')}><select name="modalidad_id" required value={form.modalidad_id} onChange={event => change('modalidad_id', event.target.value)}><option value="">Selecciona la modalidad</option>{career?.modalidades.filter(item => item.activa).map(item => <option key={item.id} value={item.id}>{item.nombre}</option>)}</select></Field>
-        {recognition && <div className="api-info">Institución de origen: Universidad Estatal de Bolívar.</div>}
-        <Field label="Ciclo o semestre cursado" required error={fieldError(action.error, 'periodo_cursado')}><select name="periodo_cursado" required value={form.periodo_cursado} onChange={event => change('periodo_cursado', event.target.value)}><option value="">Selecciona el período</option>{academicCycles.slice(0, recognition ? career?.numero_ciclos ?? 10 : 10).map(cycle => <option key={cycle}>{cycle}</option>)}</select></Field>
+        </div></section>
+        <section className="intake-form-section" aria-labelledby="intake-origin-heading">
+        <div className="intake-section-heading"><span aria-hidden="true">2</span><div><h3 id="intake-origin-heading">Estudios de origen</h3><p>{recognition ? 'Indica la carrera que cursó el estudiante en la UEB.' : 'Indica dónde estudió el estudiante y el ciclo cursado.'}</p></div></div>
+        {recognition && <p className="intake-origin-note">Institución de origen <strong>Universidad Estatal de Bolívar</strong></p>}
+        {!origin && <p className="intake-origin-note">Selecciona primero el tipo de homologación para completar los estudios de origen.</p>}
+        <div className="intake-section-fields">
         {origin === 'interna' ? <Field label="Carrera de origen en la UEB" required error={fieldError(action.error, 'carrera_origen_id')}><select name="carrera_origen_id" required value={form.carrera_origen_id} onChange={event => change('carrera_origen_id', event.target.value)}><option value="">Selecciona la carrera de origen</option>{catalog.carreras_origen.map(item => <option key={item.id} value={item.id}>{item.nombre}</option>)}</select></Field> : origin === 'externa' && !recognition ? <>
           <Field label="Institución de origen" required error={fieldError(action.error, 'universidad_origen')}><input name="universidad_origen" required maxLength={255} value={form.universidad_origen} onChange={event => change('universidad_origen', event.target.value)} /></Field>
           <Field label="Carrera de origen" required error={fieldError(action.error, 'carrera_origen')}><input name="carrera_origen" required maxLength={255} value={form.carrera_origen} onChange={event => change('carrera_origen', event.target.value)} /></Field>
           <Field label="Tipo de institución" error={fieldError(action.error, 'tipo_institucion')}><select name="tipo_institucion" value={form.tipo_institucion} onChange={event => change('tipo_institucion', event.target.value)}><option value="publica">Pública</option><option value="privada">Privada</option><option value="instituto">Instituto</option></select></Field>
         </> : null}
-        <div className="form-actions"><button className="btn btn-primary" disabled={action.busy || !form.tramite_proceso_id || !origin || (!recognition && !career?.facultad_id)}>{action.busy ? 'Registrando…' : recognition ? 'Crear reconocimiento y continuar' : 'Crear solicitud e iniciar recepción'}</button></div>
+        {!recognition && <Field label="Ciclo o semestre cursado" required error={fieldError(action.error, 'periodo_cursado')} hint="Confirma el ciclo correspondiente a los estudios de origen."><select name="periodo_cursado" required value={form.periodo_cursado} onChange={event => change('periodo_cursado', event.target.value)}><option value="">Selecciona el ciclo</option>{academicCycles.map(cycle => <option key={cycle}>{cycle}</option>)}</select></Field>}
+        </div></section>
+        <div className="intake-start-footer"><p><strong>¿Qué sigue?</strong><span>{recognition ? 'Continuarás al análisis y la comparación de materias.' : 'Continuarás a la recepción de los documentos del estudiante.'}</span></p><button className="btn btn-primary" disabled={action.busy || !form.tramite_proceso_id || !origin || !form.coordinador_carrera_id || (recognition && !hasRecognitionCycle) || (!recognition && !career?.facultad_id)}>{action.busy ? 'Registrando…' : recognition ? 'Crear reconocimiento y continuar' : 'Crear solicitud e iniciar recepción'} <ArrowRight size={16} aria-hidden="true" /></button></div>
       </form>
     </Panel>
   </>

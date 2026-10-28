@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { withBrowser } from './browser-harness.mjs'
 
-const mock = `window.__requests=[];
+const mock = `window.__requests=[];window.__newReport=false;
 const original=window.fetch.bind(window);
 window.fetch=async(url,options={})=>{
   const parsed=new URL(typeof url==='string'?url:url.url,location.origin),path=parsed.pathname.split('/api/v1')[1];
@@ -12,7 +12,7 @@ window.fetch=async(url,options={})=>{
   window.__requests.push(path+parsed.search);
   if(path==='/me')return Response.json({user:{id:3,nombres_completos:'María Dolores López Vargas',roles:['secretaria'],cuenta_activa:true}});
   if(path==='/secretary/solicitudes')return Response.json({data:[{id:40,estudiante:{nombres_completos:'Ana Pérez',cedula:'ADMIN001'},carrera:{nombre:'Contabilidad'},ultimo_historial_estado:{estado_solicitud:{nombre:'en_recepcion'}}}],current_page:1,last_page:1,total:parsed.searchParams.get('estado')==='en_recepcion'?4:23});
-  if(path==='/decanato/expedientes')return Response.json({data:parsed.searchParams.get('search')?[{id:7,solicitud_id:40,estado:'informe_enviado',solicitud:{estudiante:{nombres_completos:'Ana Pérez',cedula:'ADMIN001'},carrera:{nombre:'Contabilidad'}}}]:[],current_page:1,last_page:1,total:parsed.searchParams.get('search')?1:0});
+  if(path==='/decanato/expedientes'){const available=parsed.searchParams.get('search')||window.__newReport;return Response.json({data:available?[{id:7,solicitud_id:40,estado:'informe_enviado',solicitud:{estudiante:{nombres_completos:'Ana Pérez',cedula:'ADMIN001'},carrera:{nombre:'Contabilidad'}}}]:[],current_page:1,last_page:1,total:available?1:0})};
   if(path==='/decanato/solicitudes/40')return Response.json({data:{id:7,solicitud_id:40,estado:'informe_enviado',consejo_resultado:null,solicitud:{estudiante:{nombres_completos:'Ana Pérez',cedula:'ADMIN001'},carrera:{nombre:'Contabilidad'}}},documentos:[{id:1,tipo:'informe',version:1,firmado:true,pdf_disponible:true}],eventos:[],decanos:[],firma_disponible:true});
   if(path==='/secretary/catalog')return Response.json({data:{facultades:[{id:1,nombre:'Administración'}],carreras:[{id:1,facultad_id:1,nombre:'Contabilidad',modalidades:[]}],coordinaciones:[],carreras_origen:[],tramites:[]}});
   return Response.json({data:[],sin_leer:0});
@@ -34,13 +34,16 @@ window.fetch=async(url,options={})=>{
 for (const origin of ['interna', 'externa']) {
   test(`el tipo de homologación determina la procedencia ${origin} sin selector ni datos del otro origen`, { timeout: 60000 }, async () => {
     await withBrowser(intakeMock, 'estudiantes', async ({ until, evaluate, fill }) => {
-      await until("document.querySelector('select[aria-label=\"Facultad del estudiante\"] option[value=\"1\"]')")
-      await fill('select[aria-label="Facultad del estudiante"]', '1')
+      await until("document.querySelector('select[aria-label=\"Carrera del estudiante\"] option[value=\"1\"]')")
+      await fill('select[aria-label="Carrera del estudiante"]', '1')
       await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('Iniciar trámite'))")
       await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Iniciar trámite')).click()")
       await until("document.querySelector('.secretary-start-form')")
+      assert.equal(await evaluate("document.querySelector('#intake-student-heading').textContent"), 'Mateo Pérez')
+      assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.intake-form-section h3')).map(heading=>heading.textContent)"), ['Datos del trámite', 'Estudios de origen'])
+      assert.equal(await evaluate("document.querySelector('.intake-start-footer').textContent.includes('recepción de los documentos')"), true)
       assert.equal(await evaluate("document.body.textContent.includes('Procedencia de los estudios')"), false)
-      await fill('select[name=coordinador_carrera_id]', '1')
+      assert.equal(await evaluate("document.querySelector('select[name=coordinador_carrera_id]')"), null)
       await fill('select[name=modalidad_id]', '1')
       await fill('select[name=tramite_proceso_id]', '2')
       await fill('input[name=universidad_origen]', 'Universidad de Cuenca')
@@ -66,6 +69,7 @@ for (const origin of ['interna', 'externa']) {
       assert.equal(await evaluate('window.__created.procedencia'), origin)
       assert.equal(await evaluate('window.__created.tramite_proceso_id'), origin === 'interna' ? 1 : 2)
       assert.equal(await evaluate('window.__created.periodo_cursado'), '4')
+      assert.equal(await evaluate('window.__created.coordinador_carrera_id'), 1)
       if (origin === 'interna') {
         assert.equal(await evaluate('window.__created.carrera_origen_id'), 2)
         assert.equal(await evaluate("'universidad_origen' in window.__created || 'carrera_origen' in window.__created || 'tipo_institucion' in window.__created"), false)
@@ -115,6 +119,8 @@ test('la bandeja explica el estado vacío, busca informes y abre la recepción a
     await writeFile(resolve('../backend-homologacion-main/storage/framework/cache/secretary-inbox-mobile.png'), Buffer.from(mobile.data, 'base64'))
     await evaluate("document.querySelector('.secretary-electronic-table a').click()")
     await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Confirmar recepción del informe')")
+    assert.equal(await evaluate("document.querySelector('.page-head').textContent.includes('Informe por recibir')"), true)
+    assert.equal(await evaluate("document.body.textContent.includes('Siguiente paso: revisa el informe y confirma su recepción.')"), true)
     assert.equal(await evaluate("document.querySelector('.sidebar a[aria-current=page]').getAttribute('href')"), '#/decanato')
     assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Firmar resolución')"), false)
     assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'), true)
@@ -122,5 +128,14 @@ test('la bandeja explica el estado vacío, busca informes y abre la recepción a
     await until("document.querySelector('.secretary-inbox-empty')")
     await evaluate("document.querySelector('.secretary-inbox-empty a').click()")
     await until("location.hash==='#/solicitudes'&&document.querySelector('input[aria-label=\"Buscar expediente\"]')")
+  })
+})
+
+test('la bandeja consulta informes nuevos al volver a la ventana', { timeout: 60000 }, async () => {
+  await withBrowser(mock, 'decanato', async ({ until, evaluate }) => {
+    await until("document.querySelector('.secretary-inbox-empty')")
+    await evaluate("window.__newReport=true;window.dispatchEvent(new Event('focus'))")
+    await until("document.querySelector('.secretary-electronic-table')")
+    assert.equal(await evaluate("document.querySelector('.secretary-stage').textContent"), 'Informe por recibir')
   })
 })

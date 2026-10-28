@@ -21,9 +21,6 @@ return Response.json({data:[],meta:{current_page:1,last_page:1,total:0},sin_leer
 
 for(const theme of ['light','dark'])test(`comparacion ${theme}: conserva materias entre ciclos, guarda dos por una y respeta el par de mallas`,{timeout:60000},async()=>{
  await withBrowser(`localStorage.setItem('ueb-workspace-preferences',JSON.stringify({theme:'${theme}'}));${fixture}`,'solicitudes/40',async({until,evaluate,fill,send})=>{
-  await until("document.querySelector('.analysis-stage select')")
-  await fill('.analysis-stage select','1');await fill('.analysis-stage .field:nth-child(2) select','2')
-  await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Continuar a equivalencias').click()")
   await until("document.querySelector('select[aria-label=\"Ciclo de origen\"]')")
   assert.equal(await evaluate("document.querySelector('select[aria-label=\"Ciclo de origen\"]').value"),'4')
   await evaluate("document.querySelector('.curriculum-side input[type=checkbox]').click()")
@@ -55,15 +52,13 @@ for(const theme of ['light','dark'])test(`comparacion ${theme}: conserva materia
  })
 })
 
-test('navegacion: separa carga y consulta y filtra las mallas institucionales por carrera',{timeout:60000},async()=>{
+test('navegacion: separa carga y consulta y muestra las mallas autorizadas',{timeout:60000},async()=>{
  await withBrowser(fixture,'mallas',async({until,evaluate,fill})=>{
-  await until("document.querySelector('select[aria-label=\"Filtrar mallas por carrera\"] option[value=\"1\"]')")
+  await until("document.querySelector('select[aria-label=Tipo]')")
   assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.sidebar nav a')).map(a=>a.getAttribute('href'))"),['#/','#/importar-estudiantes','#/estudiantes','#/mallas','#/homologacion','#/reconocimiento','#/decanato','#/notificaciones'])
-  await fill('select[aria-label="Filtrar mallas por carrera"]','1')
-  await until("window.__queries.some(q=>q.includes('carrera=1')&&q.includes('tipo=institucional'))")
-  assert.equal(await evaluate("document.querySelector('.comparison-context').textContent.includes('Software')"),true)
+  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Filtrar mallas por carrera\"]')"),null)
   await fill('select[aria-label=Tipo]','origen')
-  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Filtrar mallas por carrera\"]').value"),'')
+  await until("window.__queries.some(q=>q.includes('/coordinator/curricula')&&q.includes('tipo=origen'))")
   await evaluate("location.hash='/importar-estudiantes'")
   await until("document.querySelector('.csv-import-panel')")
   assert.equal(await evaluate("document.body.textContent.includes('Estudiantes del padrón')"),false)

@@ -6,6 +6,37 @@ import { resolve } from 'node:path'
 
 const catalog = {facultades:[{id:1,nombre:'Ingeniería',activa:true},{id:2,nombre:'Administración',activa:true}],carreras:[{id:1,nombre:'Software',activa:true,facultad_id:1,numero_ciclos:8,modalidades:[{id:1,nombre:'Presencial',activa:true}]},{id:2,nombre:'Contabilidad',activa:true,facultad_id:2,numero_ciclos:10,modalidades:[]}]}
 
+test('catálogos muestra solo activos, permite consultar el historial y registrar otra facultad', {timeout:60000},async()=>{
+  await withBrowser(`
+    const catalog={facultades:[{id:1,nombre:'Ciencias Administrativas',activa:true},{id:2,nombre:'Salud histórica',activa:false}],carreras:[{id:1,nombre:'Contabilidad',activa:true},{id:2,nombre:'Enfermería histórica',activa:false}],modalidades:[{id:1,nombre:'Presencial',activa:true}],tramites:[]};
+    const original=window.fetch.bind(window);window.fetch=async(url,options={})=>{
+      const path=new URL(typeof url==='string'?url:url.url,location.origin).pathname.split('/api/v1')[1];
+      if(!path)return original(url,options);
+      if(path==='/me')return Response.json({user:{id:1,nombres_completos:'Administrador',roles:['administrador'],cuenta_activa:true}});
+      if(path==='/admin/catalogs/facultades'&&options.method==='POST'){
+        const record={id:3,...JSON.parse(options.body)};catalog.facultades.push(record);return Response.json({data:record},{status:201});
+      }
+      if(path==='/admin/catalogs')return Response.json({data:catalog});
+      return Response.json({data:[],sin_leer:0});
+    };
+  `,'catalogos',async({until,evaluate,fill})=>{
+    await until("document.querySelector('.data-table tbody tr')")
+    const rows=()=>evaluate("Array.from(document.querySelectorAll('.data-table tbody tr td:first-child')).map(e=>e.textContent)")
+    assert.deepEqual(await rows(),['Ciencias Administrativas'])
+    await evaluate("document.querySelector('.panel input[type=checkbox]').click()")
+    assert.deepEqual(await rows(),['Ciencias Administrativas','Salud histórica'])
+    await evaluate("document.querySelector('.panel input[type=checkbox]').click()")
+    await evaluate("Array.from(document.querySelectorAll('.catalog-tabs button')).find(b=>b.textContent.includes('Carreras')).click()")
+    assert.deepEqual(await rows(),['Contabilidad'])
+    await evaluate("Array.from(document.querySelectorAll('.catalog-tabs button')).find(b=>b.textContent.includes('Facultades')).click()")
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Nueva facultad')).click()")
+    await fill('form input[maxlength="150"]','Nueva Facultad de Ingeniería')
+    await evaluate("document.querySelector('form').requestSubmit()")
+    await until("Array.from(document.querySelectorAll('.data-table tbody tr')).some(e=>e.textContent.includes('Nueva Facultad de Ingeniería'))")
+    assert.deepEqual(await rows(),['Ciencias Administrativas','Nueva Facultad de Ingeniería'])
+  })
+})
+
 test('compara mallas lado a lado y guarda grupos de origen sin elegir modalidad', {timeout:60000},async()=>{
   await withBrowser(`
     window.__rows=[];window.__bodies=[];window.__requests=[];
@@ -18,12 +49,12 @@ test('compara mallas lado a lado y guarda grupos de origen sin elegir modalidad'
       if(path==='/coordinator/solicitudes/40')return Response.json({data:{id:40,estudiante:{id:5,nombres_completos:'Ana Perez'},carrera:{id:1,nombre:'Contabilidad'},tramite:{id:1,tipo_tramite:{nombre:'reconocimiento'},tipo_proceso:{nombre:'malla_a_malla'}},estado_actual:{nombre:'en_proceso'},created_at:'2026-10-26T12:00:00Z'}});
       if(path==='/coordinator/curricula')return Response.json({data:parsed.searchParams.get('tipo')==='origen'?[origin]:[destination],meta:{current_page:1,last_page:1,total:1}});
       if(path==='/coordinator/solicitudes/40/comparisons'||path==='/coordinator/comparisons/1'){
-        if(options.method==='POST'||options.method==='PUT'){const body=JSON.parse(options.body);window.__bodies.push(body);window.__rows=[{id:1,asignatura_origen:ref(origin.asignaturas[0],origin),asignaturas_origen:origin.asignaturas.filter(a=>body.asignaturas_origen_ids.includes(a.id)).map(a=>ref(a,origin)),asignatura_destino:ref(destination.asignaturas[0],destination),porcentaje_coincidencia:90,calificacion_origen:7.1,calificacion_destino:7.1,observacion:null}]}
+        if(options.method==='POST'||options.method==='PUT'){const body=JSON.parse(options.body);window.__bodies.push(body);window.__rows=[{id:1,asignatura_origen:ref(origin.asignaturas[0],origin),asignaturas_origen:origin.asignaturas.filter(a=>body.asignaturas_origen_ids.includes(a.id)).map(a=>ref(a,origin)),asignatura_destino:ref(destination.asignaturas[0],destination),porcentaje_coincidencia:90,calificacion_origen:body.calificacion_origen,calificacion_destino:body.calificacion_origen,observacion:null}]}
         return Response.json({data:window.__rows});
       }return Response.json({data:[],sin_leer:0});
     };
   `,'solicitudes/40',async({until,evaluate,fill,send})=>{
-    await until("document.querySelector('.analysis-stage select')")
+    await until("document.querySelector('.manual-comparison-form')")
     assert.equal(await evaluate("(()=>{const button=document.querySelector('.comparison-preview-trigger'),head=button.closest('.panel-head');return !!button.querySelector('svg')&&button.getBoundingClientRect().left>head.getBoundingClientRect().left+head.clientWidth/2})()"),true)
     await evaluate("document.querySelector('.comparison-preview-trigger').click()")
     await until("document.querySelector('dialog:modal .comparison-preview-empty')")
@@ -31,8 +62,8 @@ test('compara mallas lado a lado y guarda grupos de origen sin elegir modalidad'
     await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
     await until("!document.querySelector('.comparison-preview-dialog')")
     await until("document.activeElement===document.querySelector('.comparison-preview-trigger')")
-    await fill('.analysis-stage select','1')
-    await fill('.analysis-stage .field:nth-child(2) select','2')
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='1. Elegir mallas').click()")
+    await until("document.querySelector('.analysis-stage select')")
     await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Continuar a equivalencias').click()")
     await until("document.querySelectorAll('.curriculum-side').length===2")
     assert.equal(await evaluate("(()=>{const [a,b]=document.querySelectorAll('.curriculum-side');const left=a.getBoundingClientRect(),right=b.getBoundingClientRect();return Math.abs(left.top-right.top)<5&&left.right<=right.left})()"),true)
@@ -42,12 +73,14 @@ test('compara mallas lado a lado y guarda grupos de origen sin elegir modalidad'
     assert.equal(await evaluate("document.querySelectorAll('.curriculum-side input[type=checkbox]')[2].disabled"),true)
     await evaluate("document.querySelector('input[name=comparison-destination]').click()")
     await fill('.manual-comparison-form input[type=number]','90')
-    assert.equal(await evaluate("document.querySelector('input[name=calificacion_origen],input[name=calificacion_destino]')"),null)
+    await fill('input[name=calificacion_origen]','7.1')
+    assert.equal(await evaluate("document.querySelector('input[name=calificacion_destino]')"),null)
     await evaluate("document.querySelector('.manual-comparison-form').requestSubmit()")
     await until('window.__bodies.length===1')
     assert.deepEqual(await evaluate('window.__bodies[0].asignaturas_origen_ids'),[11,12])
     assert.equal(await evaluate("'comparison_mode' in window.__bodies[0]"),false)
-    assert.equal(await evaluate("'calificacion_origen' in window.__bodies[0] || 'calificacion_destino' in window.__bodies[0]"),false)
+    assert.equal(await evaluate("window.__bodies[0].calificacion_origen"),7.1)
+    assert.equal(await evaluate("'calificacion_destino' in window.__bodies[0]"),false)
     await until("document.querySelector('.correspondence-table')")
     assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.correspondence-table thead tr:last-child th')).map(th=>th.textContent)"),['No.','Ciclo','Asignatura','Calif.','Ciclo','Asignatura','Calif.','Resultado','Similitud'])
     assert.equal(await evaluate("document.querySelector('.correspondence-table tbody td:nth-child(4)').textContent"),'7,1')
@@ -65,16 +98,24 @@ test('compara mallas lado a lado y guarda grupos de origen sin elegir modalidad'
     assert.equal(await evaluate("document.body.textContent.includes('Solicita al Administrador cargar y validar el Formato V')"),false)
     await evaluate("document.querySelector('[aria-label=\"Cerrar vista previa\"]').click()")
     assert.equal(await evaluate("document.querySelector('.correspondence-table tbody td:nth-child(3)').textContent.includes('Práctica contable')"),true)
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Continuar a revisión final').click()")
+    await until("!document.querySelector('.manual-comparison-form')")
+    await evaluate("document.querySelector('.correspondence-table').scrollIntoView({block:'end'})")
     await evaluate("Array.from(document.querySelectorAll('.correspondence-table button')).find(b=>b.textContent==='Editar').click()")
     await until("document.querySelectorAll('.curriculum-side input[type=checkbox]:checked').length===2")
+    await until("document.activeElement===document.querySelector('.manual-comparison-form')")
+    assert.equal(await evaluate("document.querySelector('input[name=calificacion_origen]').value"),'7.1')
+    await until("Math.abs(document.querySelector('.manual-comparison-form').getBoundingClientRect().top)<100")
     await evaluate("document.querySelector('.equivalence-summary').scrollIntoView({block:'center'})")
     const capture=await send('Page.captureScreenshot',{format:'png'})
     await writeFile(resolve('../backend-homologacion-main/storage/framework/cache/review-comparison-desktop.png'),Buffer.from(capture.data,'base64'))
     await evaluate("document.querySelectorAll('.curriculum-side input[type=checkbox]')[1].click()")
+    await fill('input[name=calificacion_origen]','8.5')
     await evaluate("document.querySelector('.manual-comparison-form').requestSubmit()")
     await until('window.__bodies.length===2')
     assert.deepEqual(await evaluate('window.__bodies[1].asignaturas_origen_ids'),[11])
-    assert.equal(await evaluate("'calificacion_origen' in window.__bodies[1] || 'calificacion_destino' in window.__bodies[1]"),false)
+    assert.equal(await evaluate("window.__bodies[1].calificacion_origen"),8.5)
+    assert.equal(await evaluate("'calificacion_destino' in window.__bodies[1]"),false)
     await send('Emulation.setDeviceMetricsOverride',{width:390,height:1000,deviceScaleFactor:1,mobile:true})
     assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true)
     await evaluate("document.querySelector('.comparison-preview-trigger').click()")
@@ -114,25 +155,44 @@ test('registro manual filtra las carreras por facultad y exige confirmar antes d
   })
 })
 
-test('Secretaría agrupa Homologación y filtra estudiantes por facultad antes de iniciar', {timeout:60000},async()=>{
+test('Secretaría inicia sin selector de facultad y filtra por carrera, ciclo y búsqueda', {timeout:60000},async()=>{
   await withBrowser(`
     window.__queries=[];const original=window.fetch.bind(window);window.fetch=async(url,options={})=>{const parsed=new URL(typeof url==='string'?url:url.url,location.origin),path=parsed.pathname.split('/api/v1')[1];if(!path)return original(url,options);
       if(path==='/me')return Response.json({user:{id:8,nombres_completos:'Secretaría',roles:['secretaria'],cuenta_activa:true}});
       if(path==='/secretary/catalog')return Response.json({data:{...${JSON.stringify(catalog)},coordinaciones:[{id:4,carrera_id:1,coordinador:'Coordinador'}],carreras_origen:[{id:1,nombre:'Software'}],tramites:[{id:2,tipo_tramite:'homologacion',tipo_proceso:'carreras_facultad'}]}});
       if(path==='/secretary/students'){window.__queries.push(parsed.search);return Response.json({data:[{id:7,nombres:'Ana',apellidos:'Perez',cedula:'TEST001',email:'student@example.test',carrera_id:1,ciclo_academico:3}],current_page:1,last_page:1,total:1})}return Response.json({data:[],sin_leer:0});
     };
-  `,'',async({until,evaluate,fill})=>{
+  `,'',async({until,evaluate,fill,send})=>{
     await until("document.querySelector('.secretary-home')")
     assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.sidebar nav a')).map(a=>a.textContent.trim())"),['Inicio','Registrar homologación','Recepción y seguimiento','Informes y resoluciones'])
     await evaluate("location.hash='#/estudiantes'")
-    await until("document.querySelector('select[aria-label=\"Facultad del estudiante\"]')")
-    assert.equal(await evaluate('window.__queries.length'),0)
-    assert.equal(await evaluate("document.querySelector('select[aria-label=\"Carrera del estudiante\"]').disabled"),true)
-    await fill('select[aria-label="Facultad del estudiante"]','1')
+    await until("document.querySelector('select[aria-label=\"Carrera del estudiante\"] option[value=\"1\"]')")
+    assert.equal(await evaluate("document.querySelector('select[aria-label=\"Facultad del estudiante\"]')"),null)
+    assert.equal(await evaluate("document.querySelector('select[aria-label=\"Carrera del estudiante\"]').disabled"),false)
     await until('window.__queries.length>0')
-    assert.equal(await evaluate("new URLSearchParams(window.__queries.at(-1)).get('facultad_id')"),'1')
-    assert.deepEqual(await evaluate("Array.from(document.querySelector('select[aria-label=\"Carrera del estudiante\"]').options).map(o=>o.value)"),['','1'])
+    assert.equal(await evaluate("new URLSearchParams(window.__queries.at(-1)).has('facultad_id')"),false)
+    assert.deepEqual(await evaluate("Array.from(document.querySelector('select[aria-label=\"Carrera del estudiante\"]').options).map(o=>o.value)"),['','1','2'])
+    await fill('select[aria-label="Carrera del estudiante"]','1')
+    await fill('select[aria-label="Ciclo del estudiante"]','3')
+    await fill('input[aria-label="Buscar estudiante para iniciar trámite"]','Ana')
+    await until("new URLSearchParams(window.__queries.at(-1)).get('search')==='Ana'")
+    assert.deepEqual(await evaluate("Object.fromEntries(['carrera_id','ciclo','search'].map(k=>[k,new URLSearchParams(window.__queries.at(-1)).get(k)]))"),{carrera_id:'1',ciclo:'3',search:'Ana'})
+    assert.equal(await evaluate("document.querySelector('select[aria-label=\"Ciclo del estudiante\"] option[value=\"9\"]')"),null)
+    await fill('select[aria-label="Ciclo del estudiante"]','none')
+    await until("new URLSearchParams(window.__queries.at(-1)).get('sin_ciclo')==='1'")
+    assert.equal(await evaluate("new URLSearchParams(window.__queries.at(-1)).has('ciclo')"),false)
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Limpiar filtros').click()")
+    await until("document.querySelector('select[aria-label=\"Carrera del estudiante\"]').value==='' && new URLSearchParams(window.__queries.at(-1)).get('search')===null")
     await until("document.body.textContent.includes('Ana Perez')")
+    assert.equal(await evaluate("document.querySelector('.intake-students-table').textContent.includes('Ciclo 3')"),true)
+    const desktop=await send('Page.captureScreenshot',{format:'png'})
+    await writeFile(resolve('../backend-homologacion-main/storage/framework/cache/secretary-student-filters-desktop.png'),Buffer.from(desktop.data,'base64'))
+    await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true})
+    await until("document.querySelector('.sidebar').getBoundingClientRect().right<=0")
+    assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true)
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.intake-filters')).gridTemplateColumns.split(' ').length"),1)
+    const mobile=await send('Page.captureScreenshot',{format:'png'})
+    await writeFile(resolve('../backend-homologacion-main/storage/framework/cache/secretary-student-filters-mobile.png'),Buffer.from(mobile.data,'base64'))
     await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Iniciar trámite')).click()")
     await until("document.querySelector('.secretary-start-form')")
     assert.equal(await evaluate("document.querySelector('.process-choice-menu')"),null)

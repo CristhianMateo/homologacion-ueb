@@ -14,6 +14,38 @@ use Illuminate\Support\Str;
 
 class AcademicDocumentService
 {
+    public function updateReportFormat(User $actor, int $requestId, string $number): ExpedienteDocumento
+    {
+        $path = null;
+        try {
+            return DB::transaction(function () use ($actor, $requestId, $number, &$path): ExpedienteDocumento {
+                $s = $this->owned($actor, $requestId, true);
+                abort_unless($actor->hasRole('coordinador') && $s->resultado, 409, 'El expediente no tiene un informe académico disponible.');
+                $previous = $s->documentosGenerados()->where('tipo', 'informe')->orderByDesc('version')->firstOrFail();
+                $previous = app(DocumentSigningService::class)->owned($actor, $previous->id, forRegisteredCertificate: true);
+                app(DocumentSigningService::class)->original($previous);
+                $format = $s->isRecognition() ? 'reconocimiento_referencia' : 'homologacion_referencia';
+                $bytes = $s->isRecognition() ? app(RecognitionReportPdf::class)->render($s, $number) : app(HomologationReportPdf::class)->render($s, $number);
+                $path = 'documentos-generados/'.$s->id.'-'.Str::uuid().'.pdf';
+                abort_unless(Storage::disk('local')->put($path, $bytes), 500, 'No se pudo guardar el informe actualizado.');
+                $document = $s->documentosGenerados()->create([
+                    'expediente_id' => $previous->expediente_id, 'tipo' => 'informe', 'version' => $previous->version + 1,
+                    'autor_id' => $actor->id, 'ruta_pdf' => $path, 'sha256' => hash('sha256', $bytes),
+                    'contenido' => ['numero' => $number, 'formato' => $format, 'generada_automaticamente' => true],
+                ]);
+                $s->resultado->update(['ruta_informe_tecnico' => $path, 'informe_generado_at' => now()]);
+                DB::table('movimientos_expediente')->insert(['solicitud_id' => $s->id, 'usuario_id' => $actor->id, 'tipo' => 'documento', 'observacion' => 'Formato del informe actualizado. Se conserva la versión '.$previous->version.'.', 'created_at' => now(), 'updated_at' => now()]);
+
+                return $document;
+            });
+        } catch (\Throwable $exception) {
+            if ($path) {
+                Storage::disk('local')->delete($path);
+            }
+            throw $exception;
+        }
+    }
+
     public function canPrepareRealSignature(User $actor, Solicitud $s, ExpedienteDocumento $doc): bool
     {
         if (! $actor->hasRole('coordinador') || ! $actor->cuenta_activa || (int) $s->coordinador_id !== $actor->id || $doc->tipo !== 'informe' || ! $doc->demostracion_autorizada_at || $doc->firma_verificada_at) {
@@ -76,17 +108,19 @@ class AcademicDocumentService
                 abort_unless($actor->hasRole('coordinador'), 403);
                 $doc = app(DocumentSigningService::class)->owned($actor, $documentId, forRegisteredCertificate: true);
                 abort_unless($doc->solicitud_id === $s->id && $doc->tipo === 'informe', 404);
+                abort_if(($doc->contenido['formato'] ?? null) === 'reconocimiento_referencia', 409, 'El informe de reconocimiento se genera con los datos del expediente. Para cambiar el número, actualiza el formato del informe.');
                 abort_unless($doc->version === (int) $data['version'] && hash_equals($doc->sha256, $data['sha256']), 409, 'El informe cambió. Abre la versión actual antes de editarlo.');
                 app(DocumentSigningService::class)->original($doc);
                 abort_unless($s->resultado, 409, 'El informe no tiene un resultado académico registrado.');
                 $texts = app(AcademicReportPdf::class)->editableTexts($s, $data['textos']);
                 $path = 'documentos-generados/'.$s->id.'-'.Str::uuid().'.pdf';
-                $bytes = app(AcademicReportPdf::class)->render($s, $texts);
+                $referenceFormat = ($doc->contenido['formato'] ?? null) === 'homologacion_referencia';
+                $bytes = $referenceFormat ? app(HomologationReportPdf::class)->render($s, $texts['numero'], $texts) : app(AcademicReportPdf::class)->render($s, $texts);
                 abort_unless(Storage::disk('local')->put($path, $bytes), 500, 'No se pudo guardar el informe editado.');
                 $next = $s->documentosGenerados()->create([
                     'expediente_id' => $doc->expediente_id, 'tipo' => 'informe', 'version' => $doc->version + 1,
                     'autor_id' => $actor->id, 'plantilla_id' => null, 'ruta_pdf' => $path, 'sha256' => hash('sha256', $bytes),
-                    'contenido' => [...$texts, 'plantilla_provisional' => true, 'generada_automaticamente' => true],
+                    'contenido' => [...$texts, 'plantilla_provisional' => true, 'generada_automaticamente' => true, ...($referenceFormat ? ['formato' => 'homologacion_referencia'] : [])],
                 ]);
                 $s->resultado->update(['ruta_informe_tecnico' => $path, 'informe_generado_at' => now()]);
                 DB::table('movimientos_expediente')->insert(['solicitud_id' => $s->id, 'usuario_id' => $actor->id, 'tipo' => 'documento', 'observacion' => 'Informe editado. Nueva versión '.$next->version.'. Se conserva la versión '.$doc->version.'.', 'created_at' => now(), 'updated_at' => now()]);

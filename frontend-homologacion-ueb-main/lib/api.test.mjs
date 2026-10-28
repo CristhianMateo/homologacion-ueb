@@ -40,6 +40,21 @@ test('cliente: deduplicación, escrituras, recarga explícita, archivos y cambio
   assert.equal(calls, 9)
 })
 
+test('una recarga explícita no invalida otras consultas', async (t) => {
+  const previousWindow = globalThis.window
+  const previousFetch = globalThis.fetch
+  globalThis.window = { sessionStorage: makeStorage(), localStorage: makeStorage() }
+  t.after(() => { clearToken(); globalThis.window = previousWindow; globalThis.fetch = previousFetch })
+  const calls = []
+  globalThis.fetch = async url => { calls.push(new URL(url).pathname); return Response.json({ calls: calls.length }) }
+  setToken('sesion', false)
+  await api('/resumen')
+  await api('/estudiantes')
+  await api('/estudiantes', { fresh: true })
+  await api('/resumen')
+  assert.deepEqual(calls, ['/api/v1/resumen', '/api/v1/estudiantes', '/api/v1/estudiantes'])
+})
+
 test('un 401 de una sesión anterior no cierra la sesión nueva', async (t) => {
   const previousWindow = globalThis.window
   const previousFetch = globalThis.fetch

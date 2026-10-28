@@ -1142,6 +1142,7 @@ input.csv-file-input:disabled::file-selector-button { cursor: not-allowed; }
   .recognition-register-table td { padding: 0; border: 0; min-width: 0; }
   .recognition-register-table td:first-child { width: auto; padding: 0; grid-row: 1 / 4; }
   .recognition-register-table td:nth-child(n+3) { grid-column: 2; }
+  .recognition-student-identification::before { content: 'Identificación: '; color: #647894; }
   .recognition-register-table td:last-child { margin-top: 8px; }
   .recognition-register-table td:last-child .btn { width: 100%; }
   .recognition-mobile-select-page { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 12px; color: #405d80; }
@@ -1363,8 +1364,15 @@ input.csv-file-input:disabled::file-selector-button { cursor: not-allowed; }
 .secretary-shell .secretary-workspace .btn { min-height:39px; font-size:12px; border-radius:8px; gap:8px; }
 .secretary-shell .secretary-workspace .form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:18px; }
 .secretary-shell .secretary-workspace .form-grid>:is(.api-info,.form-actions,.secretary-full,p),.secretary-shell .secretary-workspace .form-grid>.field:has(textarea) { grid-column:1/-1; }
-.secretary-shell .secretary-workspace .intake-filters { background:#f7f9fc; border:1px solid #e4ebf3; padding:18px; border-radius:10px; margin-bottom:20px; }
-.secretary-shell .secretary-workspace .intake-filters>.field:last-child { grid-column:1/-1; }
+.secretary-shell .secretary-workspace .intake-filters { grid-template-columns:minmax(0,1fr) minmax(0,.65fr) minmax(0,1.35fr); background:#f7f9fc; border:1px solid #e4ebf3; padding:18px; border-radius:10px; margin-bottom:12px; }
+.intake-results { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:16px; font-size:12px; color:var(--muted); }
+.intake-student-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.intake-student-actions .btn { white-space:nowrap; }
+.intake-students-table td:nth-child(4) { white-space:nowrap; }
+@media(max-width:1150px) {
+  .secretary-shell .secretary-workspace .intake-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .secretary-shell .secretary-workspace .intake-filters>.field:last-child { grid-column:1/-1; }
+}
 .secretary-shell .secretary-workspace .toolbar { border:1px solid #e4ebf3; background:#f7f9fc; padding:16px; border-radius:10px; margin-bottom:18px; }
 .secretary-shell .secretary-workspace .toolbar>input { flex:1 1 280px; }
 .secretary-shell .secretary-workspace .toolbar>select { width:auto; flex:0 1 260px; }
@@ -1475,6 +1483,7 @@ input.csv-file-input:disabled::file-selector-button { cursor: not-allowed; }
 .decanato-workspace .signature-status { display:inline-flex; align-items:center; gap:6px; max-width:100%; padding:6px 9px; border-radius:8px; font-size:11px; font-weight:650; white-space:nowrap; }
 .decanato-workspace .signature-status.verified { background:#e6f6ed; color:#19704e; }
 .decanato-workspace .signature-status.pending { background:#fff4dc; color:#8a5a08; }
+.decanato-workspace .signature-status.sent { background:#e4f0ff; color:#195392; }
 .decanato-workspace .signature-status.unsigned { background:#fff0ee; color:#a83232; }
 .decanato-workspace .row-actions { display:flex; justify-content:flex-start; gap:7px; text-align:left; }
 .decanato-workspace .row-actions .btn { min-height:36px; }
@@ -1669,6 +1678,7 @@ html[data-theme=dark] .admin-header-account span { color:#b3c2d5; }
   html[data-theme=dark] .dashboard-shell .dashboard-content :is(.badge-ok,.admin-role-estudiante,.status.approved,.status.received,.secretary-stage-green,.signature-status.verified) { background:#174438; color:var(--night-green); }
   html[data-theme=dark] .dashboard-shell .dashboard-content :is(.badge-off,.admin-badge-warning,.status.rejected,.secretary-stage-red,.signature-status.unsigned) { background:#44232e; color:#ffc3cc; }
   html[data-theme=dark] .dashboard-shell .dashboard-content :is(.admin-role-secretaria,.status.pending,.secretary-stage-amber,.signature-status.pending,.recognition-cycle-badge.is-pending) { background:#40351f; color:var(--night-amber); }
+  html[data-theme=dark] .dashboard-shell .dashboard-content .signature-status.sent { background:#173b61; color:#c4defe; }
   html[data-theme=dark] .dashboard-shell .dashboard-content :is(.admin-role-decano,.secretary-stage-purple) { background:#3c2c55; color:#dfc8ff; }
   html[data-theme=dark] .dashboard-shell .dashboard-content :is(.api-info,.workflow-next,.secretary-inbox-explainer,.checklist-summary,.student-checklist .checklist-summary) { background:#1b3049; color:#d4e5fb; border-color:#6486aa; }
   html[data-theme=dark] .dashboard-shell .dashboard-content :is(.api-success,.curriculum-import-note,.csv-guidance,.student-checklist .document-step.validated) { background:#17392f; color:var(--night-green); border-color:#568f75; }
@@ -1841,6 +1851,7 @@ html[data-theme=dark] .workspace-design .admin-tone-green { --admin-accent:#a6e5
 html[data-theme=dark] .workspace-design .admin-tone-purple { --admin-accent:#f0b9c1; --admin-soft:#39242e; --admin-icon:#583442; --admin-border:#7a4d5b; }
 html[data-theme=dark] .workspace-design .admin-tone-amber { --admin-accent:#f4d594; --admin-soft:#3a301e; --admin-icon:#594820; --admin-border:#897340; }
 html[data-theme=dark] .workspace-design .page-title, html[data-theme=dark] .workspace-design .panel .panel-head h3 { color: #e0e9f5; }
+html[data-theme=dark] .workspace-design .data-table thead th { background:var(--night-raised); color:var(--night-text); border-color:var(--night-line); }
 
 /* Vidrio translúcido en la pantalla de acceso. */
 .ueb-login { background: radial-gradient(circle at 82% 19%, #cbe9ef 0, transparent 31%), radial-gradient(circle at 58% 83%, #d6e0ed 0, transparent 39%), #edf3f7; }
@@ -1862,3 +1873,40 @@ html[data-theme=dark] .ueb-login-main .ueb-welcome-card::before { background: ra
 html[data-theme=dark] .ueb-login-main .ueb-welcome-body { background: linear-gradient(145deg, #253a50db, #1b3045b8); border-color: #ffffff38; box-shadow: inset 0 1px #ffffff35, 0 18px 55px #0005; }
 html[data-theme=dark] .ueb-login-main .ueb-welcome-body input[type=email], html[data-theme=dark] .ueb-login-main .ueb-welcome-body .password-field input { background: #102235b8; border-color: #6783979c; color: #e4edf8; }
 @media (max-width: 600px) { .ueb-login-main .ueb-welcome-body { width: calc(100% - 28px); margin: 20px 14px 30px; border-radius: 20px; } }
+.intake-start-panel .panel-body { padding: 26px; }
+.intake-student-summary { display: flex; gap: 16px; padding: 20px 22px; border: 1px solid #dce8f3; border-radius: 12px; background: #f6f9fd; }
+.intake-student-icon { flex: 0 0 42px; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 11px; background: #e4effb; color: #1d5ca8; }
+.intake-student-overview { min-width: 0; flex: 1; }
+.intake-student-overview > span { display: block; font-size: 10px; letter-spacing: .08em; font-weight: 700; color: #56718d; }
+.intake-student-overview h3 { margin: 5px 0 15px; font-size: 18px; color: #103454; }
+.intake-student-overview dl { display: flex; flex-wrap: wrap; gap: 12px 40px; margin: 0; }
+.intake-student-overview dl div { min-width: 140px; }
+.intake-student-overview dt { font-size: 11px; color: #6a7d91; }
+.intake-student-overview dd { margin: 3px 0 0; font-size: 13px; color: #193c64; overflow-wrap: anywhere; }
+.intake-start-form { display: block; margin: 0; }
+.intake-required-note { margin: 22px 0 0; color: #60748b; font-size: 12px; }
+.intake-required-note span { color: #c12943; }
+.intake-form-section { padding: 24px 0; border-bottom: 1px solid #e5edf5; }
+.intake-section-heading { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
+.intake-section-heading > span { display: grid; place-items: center; flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; color: #1d5ca8; background: #e8f1fc; font-size: 13px; font-weight: 700; }
+.intake-section-heading h3 { margin: 1px 0 3px; color: #173a5d; font-size: 16px; }
+.intake-section-heading p { margin: 0; color: #61758b; font-size: 13px; line-height: 1.5; }
+.intake-section-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.intake-field-full { grid-column: 1 / -1; }
+.intake-origin-note { margin: 0 0 18px; padding: 12px 15px; border-radius: 9px; background: #f5f8fc; color: #536b84; font-size: 13px; }
+.intake-origin-note strong { margin-left: 8px; color: #173a5d; }
+.intake-start-footer { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding-top: 22px; }
+.intake-start-footer p { display: grid; gap: 4px; margin: 0; color: #61758b; font-size: 12px; line-height: 1.5; }
+.intake-start-footer p strong { color: #173a5d; font-size: 13px; }
+.intake-start-footer .btn { flex-shrink: 0; }
+@media (max-width: 700px) {
+  .intake-start-panel .panel-body { padding: 18px; }
+  .intake-student-summary { padding: 16px; }
+  .intake-student-overview dl { display: grid; gap: 10px; }
+  .intake-section-fields { grid-template-columns: minmax(0, 1fr); }
+  .intake-start-footer { align-items: stretch; flex-direction: column; }
+  .intake-start-footer .btn { width: 100%; }
+}
+html[data-theme=dark] .dashboard-shell .dashboard-content :is(.intake-student-summary,.intake-origin-note) { background: #1b3049; border-color: #486382; color: #d4e5fb; }
+html[data-theme=dark] .dashboard-shell .dashboard-content :is(.intake-student-overview dd,.intake-origin-note strong) { color: #e4edf8; }
+html[data-theme=dark] .dashboard-shell .dashboard-content .intake-form-section { border-color: #486382; }

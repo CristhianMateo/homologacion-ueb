@@ -39,7 +39,7 @@ test('al cerrar sesión desaparecen las preferencias y el acceso queda claro', {
   await evaluate("Array.from(document.querySelectorAll('.theme-options button')).find(b=>b.textContent==='Oscuro').click()")
   await until("document.documentElement.dataset.theme==='dark'")
   await evaluate("document.querySelector('.logout').click()")
-  await until("document.querySelector('.login-content')")
+  await until("document.querySelector('.ueb-welcome-body')")
   assert.equal(await evaluate("document.querySelector('.accessibility-preferences')===null"),true)
   assert.equal(await evaluate("document.documentElement.dataset.theme??'light'"),'light')
  })

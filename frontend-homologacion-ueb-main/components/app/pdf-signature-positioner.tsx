@@ -9,7 +9,7 @@ export type SignaturePosition = { pagina: number; x1: number; y1: number; x2: nu
 type Viewport = ReturnType<PDFPageProxy['getViewport']>
 type Placement = { left: number; top: number }
 
-export function PdfSignaturePositioner({ id, disabled, onChange }: { id: number; disabled: boolean; onChange: (position: SignaturePosition | null) => void }) {
+export function PdfSignaturePositioner({ id, disabled, onChange, initialPage = 'last' }: { id: number; disabled: boolean; onChange: (position: SignaturePosition | null) => void; initialPage?: 'first' | 'last' }) {
   const container = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const dragging = useRef(false)
@@ -37,10 +37,10 @@ export function PdfSignaturePositioner({ id, disabled, onChange }: { id: number;
       pdfjs.GlobalWorkerOptions.workerSrc = `/pdfjs/pdf.worker.min.mjs?v=${pdfjs.version}`
       loading = pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), standardFontDataUrl: '/pdfjs/standard_fonts/', cMapUrl: '/pdfjs/cmaps/', cMapPacked: true, wasmUrl: '/pdfjs/wasm/' })
       const pdf = await loading.promise
-      if (!disposed) { setDocument(pdf); setPage(pdf.numPages) }
+      if (!disposed) { setDocument(pdf); setPage(initialPage === 'first' ? 1 : pdf.numPages) }
     })().catch(reason => { if (!disposed) setError(reason instanceof Error ? reason.message : 'No se pudo abrir el PDF.') })
     return () => { disposed = true; void loading?.destroy() }
-  }, [id, attempt, onChange])
+  }, [id, attempt, onChange, initialPage])
   useEffect(() => {
     if (!document || !canvas.current) return
     let disposed = false

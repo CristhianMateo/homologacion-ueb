@@ -19,6 +19,67 @@ use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
 class DecanatoWorkflowTest extends CoordinatorWorkflowTestCase
 {
+    public function test_authorized_secretaries_share_sent_reports_and_can_continue_the_workflow(): void
+    {
+        $c = $this->setupCase();
+        $colleague = User::factory()->create();
+        $colleague->assignRole('secretaria');
+        $colleague->carrerasSecretaria()->attach($c['career']);
+        $unrelated = User::factory()->create();
+        $unrelated->assignRole('secretaria');
+        $unrelated->carrerasSecretaria()->attach($c['otherCareer']);
+        $url = '/api/v1/decanato/solicitudes/'.$c['solicitud']->id;
+        $this->asUser($colleague);
+        $this->getJson('/api/v1/decanato/expedientes')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson($url)->assertNotFound();
+        $this->signed($c['coordinator'], $c['expediente']->documentos()->sole());
+        $c['secretary']->update(['cuenta_activa' => false]);
+        $this->asUser($c['coordinator']);
+        $this->postJson($url.'/remitir-informe')->assertOk();
+        Notification::assertSentTo($colleague, SolicitudActivityNotification::class);
+        $this->asUser($unrelated);
+        $this->getJson('/api/v1/decanato/expedientes')->assertOk()->assertJsonCount(0, 'data');
+        $this->postJson($url.'/recibir-informe')->assertNotFound();
+        $this->asUser($colleague);
+        $this->getJson('/api/v1/decanato/expedientes')->assertOk()->assertJsonPath('data.0.solicitud_id', $c['solicitud']->id);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.estado', 'informe_enviado');
+        $this->postJson($url.'/recibir-informe')->assertOk();
+        $this->postJson($url.'/generar-resolucion')->assertOk();
+        $this->postJson($url.'/remitir-decano')->assertOk();
+        $c['career']->update(['activa' => false]);
+        $this->getJson($url)->assertNotFound();
+    }
+
+    public function test_generating_homologation_report_prepares_reference_format_for_signing(): void
+    {
+        $c = $this->setupCase(false);
+        $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id;
+        $this->postJson($url.'/technical-report', ['numero_oficio' => '01-2026-HOM-PAOII-AE'])->assertCreated();
+        $document = $c['solicitud']->documentosGenerados()->where('tipo', 'informe')->sole();
+        $this->assertSame('homologacion_referencia', $document->contenido['formato']);
+        $this->assertSame('01-2026-HOM-PAOII-AE', $document->contenido['numero']);
+        $this->get('/api/v1/document-signatures/'.$document->id.'/signature-source')->assertOk()->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_reference_report_is_available_for_signature_and_previous_unsigned_version_can_be_updated(): void
+    {
+        $c = $this->setupCase();
+        $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id;
+        $previous = $c['expediente']->documentos()->sole();
+        $this->postJson($url.'/technical-report/format', ['numero_oficio' => '01-2026-HOM-PAOII-AE'])->assertCreated()->assertJsonPath('data.version', 2)->assertJsonPath('data.contenido.numero', '01-2026-HOM-PAOII-AE');
+        $document = $c['expediente']->documentos()->orderByDesc('version')->firstOrFail();
+        $this->assertSame('homologacion_referencia', $document->contenido['formato']);
+        Storage::disk('local')->assertExists($previous->ruta_pdf);
+        Storage::disk('local')->assertExists($document->ruta_pdf);
+        $this->assertStringStartsWith('%PDF-', Storage::disk('local')->get($document->ruta_pdf));
+        $this->get('/api/v1/document-signatures/'.$document->id.'/signature-source')->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->asUser($c['otherCoordinator']);
+        $this->postJson($url.'/technical-report/format', ['numero_oficio' => 'OTRO'])->assertNotFound();
+        $this->asUser($c['coordinator']);
+        $document->update(['firma_verificada_at' => now()]);
+        $this->postJson($url.'/technical-report/format', ['numero_oficio' => 'OTRO'])->assertStatus(409);
+    }
+
     public function test_new_electronic_homologation_stops_at_signature_instead_of_finishing(): void
     {
         $c = $this->setupCase(false);

@@ -34,6 +34,8 @@ class StudentRegisterFilterRequest extends FormRequest
             'search' => ['nullable', 'string', 'max:120'], 'page' => ['nullable', 'integer', 'min:1'],
             'facultad_id' => ['nullable', 'integer', Rule::exists('facultades', 'id')->where('activa', true)->whereIn('id', Carrera::whereIn('id', $ids)->whereNotNull('facultad_id')->pluck('facultad_id')->all())],
             'carrera_id' => ['nullable', 'integer', $career],
+            'ciclo' => ['nullable', 'integer', 'between:1,10'],
+            'sin_ciclo' => ['nullable', 'boolean'],
         ];
     }
 }

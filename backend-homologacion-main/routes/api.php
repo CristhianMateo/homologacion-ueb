@@ -239,6 +239,7 @@ Route::prefix('v1')->group(function (): void {
 
             Route::get('/solicitudes', [CoordinatorSolicitudController::class, 'index'])->name('solicitudes.index');
             Route::get('/solicitudes/{solicitud}', [CoordinatorSolicitudController::class, 'show'])->whereNumber('solicitud')->name('solicitudes.show');
+            Route::get('/solicitudes/{solicitud}/origin-curricula', [CoordinatorSolicitudController::class, 'originCurricula'])->whereNumber('solicitud');
             Route::get('/solicitudes/{solicitud}/documents', [CoordinatorDocumentController::class, 'index'])->whereNumber('solicitud')->name('solicitudes.documents.index');
             Route::put('/solicitudes/{solicitud}/documents/checklist', [CoordinatorDocumentController::class, 'saveChecklist'])->whereNumber('solicitud')->middleware('throttle:20,1');
             Route::get('/documents/{documento}', [CoordinatorDocumentController::class, 'show'])->whereNumber('documento')->name('documents.show');
@@ -270,6 +271,7 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/solicitudes/{solicitud}/result', [CoordinatorAnalysisResultController::class, 'show'])->whereNumber('solicitud')->name('solicitudes.result.show');
             Route::post('/solicitudes/{solicitud}/result', [CoordinatorAnalysisResultController::class, 'store'])->whereNumber('solicitud')->name('solicitudes.result.store');
             Route::post('/solicitudes/{solicitud}/technical-report', [CoordinatorTechnicalReportController::class, 'store'])->whereNumber('solicitud')->name('solicitudes.technical_report.store');
+            Route::post('/solicitudes/{solicitud}/technical-report/format', [CoordinatorTechnicalReportController::class, 'updateFormat'])->whereNumber('solicitud');
             Route::get('/solicitudes/{solicitud}/technical-report', [CoordinatorTechnicalReportController::class, 'download'])->whereNumber('solicitud')->name('solicitudes.technical_report.download');
             Route::post('/solicitudes/{solicitud}/state', [CoordinatorSolicitudStateController::class, 'store'])->whereNumber('solicitud')->name('solicitudes.state.store');
             Route::post('/solicitudes/{solicitud}/resolution', [CoordinatorResolutionController::class, 'store'])->whereNumber('solicitud')->name('solicitudes.resolucion.store');

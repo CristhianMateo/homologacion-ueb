@@ -17,18 +17,16 @@ class UebAcademicCatalogSeederTest extends TestCase
     {
         $this->seed(UebAcademicCatalogSeeder::class);
 
-        $this->assertDatabaseCount('facultades', 6);
-        $this->assertDatabaseCount('carreras', 26);
+        $this->assertDatabaseCount('facultades', 1);
+        $this->assertDatabaseCount('carreras', 9);
         $this->assertDatabaseCount('modalidades', 3);
-        $this->assertDatabaseCount('carrera_modalidad', 28);
+        $this->assertDatabaseCount('carrera_modalidad', 11);
         $administration = Carrera::where('nombre', 'Administración de Empresas')->firstOrFail();
         $this->assertSame('Facultad de Ciencias Administrativas, Gestión Empresarial e Informática', $administration->facultad->nombre);
         $this->assertSame(['En línea', 'Presencial'], $administration->modalidades()->orderBy('nombre')->pluck('nombre')->all());
-        $criminalistics = Carrera::where('nombre', 'Criminalística')->firstOrFail();
-        $this->assertSame('Extensión Universitaria de San Miguel', $criminalistics->facultad->nombre);
-        $this->assertSame('Híbrida', $criminalistics->modalidades()->sole()->nombre);
-        $this->assertSame('En línea', Carrera::where('nombre', 'Educación Intercultural Bilingüe')->firstOrFail()->modalidades()->sole()->nombre);
-        $this->assertSame('Presencial', Carrera::where('nombre', 'Enfermería')->firstOrFail()->modalidades()->sole()->nombre);
+        $this->assertSame('Híbrida', Carrera::where('nombre', 'Comunicación')->firstOrFail()->modalidades()->sole()->nombre);
+        $this->assertSame('En línea', Carrera::where('nombre', 'Marketing Digital')->firstOrFail()->modalidades()->sole()->nombre);
+        $this->assertSame('Presencial', Carrera::where('nombre', 'Software')->firstOrFail()->modalidades()->sole()->nombre);
     }
 
     public function test_repeated_loads_preserve_ids_disabled_records_and_custom_catalog_data(): void
@@ -44,10 +42,10 @@ class UebAcademicCatalogSeederTest extends TestCase
         $this->seed(UebAcademicCatalogSeeder::class);
         $this->seed(UebAcademicCatalogSeeder::class);
 
-        $this->assertDatabaseCount('facultades', 6);
-        $this->assertDatabaseCount('carreras', 27);
+        $this->assertDatabaseCount('facultades', 1);
+        $this->assertDatabaseCount('carreras', 10);
         $this->assertDatabaseCount('modalidades', 4);
-        $this->assertDatabaseCount('carrera_modalidad', 29);
+        $this->assertDatabaseCount('carrera_modalidad', 12);
         $this->assertSame($faculty->id, $career->refresh()->facultad_id);
         $this->assertFalse($career->activa);
         $this->assertFalse($faculty->refresh()->activa);

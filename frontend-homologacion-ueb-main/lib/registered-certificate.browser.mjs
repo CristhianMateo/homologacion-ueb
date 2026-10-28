@@ -12,9 +12,9 @@ if(path==='/me')return Response.json({user:{id:4,nombres_completos:'Coordinador 
 if(path==='/signing-certificate'){window.__storageCalls++;return Response.json({}, {status:404})}
 if(path==='/coordinator/solicitudes/40')return Response.json({data:{id:40,estudiante:{id:5,nombres_completos:'Ana de prueba'},carrera:{id:1,nombre:'Software'},tramite:{tipo_tramite:{nombre:'reconocimiento'},tipo_proceso:{nombre:'malla_a_malla'}},estado_actual:{nombre:window.__signed?'terminado':'informe_pendiente_firma'},resultado:{conclusion_general:'total',total_creditos_reconocidos:4,informe_tecnico_disponible:true}}});
 if(path==='/coordinator/solicitudes/40/academic-documents')return Response.json({data:[{id:window.__documentId,tipo:'informe',version:window.__version,plantilla_id:null,paso_firma_completado:window.__legacyDemo,puede_preparar_firma_real:window.__legacyDemo,firmado:window.__signed,firma_estado:window.__signed?'certificado_no_reconocido':null,firma_revocacion_verificada:false,firma_verificada_at:window.__signed?'2026-10-27T12:00:00Z':null}],firma_disponible:true});
-if(path==='/decanato/solicitudes/40')return Response.json({data:{id:2,solicitud_id:40,estado:window.__legacyDemo?'informe_recibido':window.__sent?'informe_enviado':'informe_pendiente_firma',solicitud:{estudiante:{nombres_completos:'Ana de prueba'},carrera:{nombre:'Software'}}},documentos:[{id:window.__documentId,tipo:'informe',version:window.__version,paso_firma_completado:window.__legacyDemo,puede_preparar_firma_real:window.__legacyDemo,firmado:window.__signed,pdf_disponible:true}],eventos:[],decanos:[],firma_disponible:false});
+if(path==='/decanato/solicitudes/40')return Response.json({data:{id:2,solicitud_id:40,estado:window.__legacyDemo?'informe_recibido':window.__sent?'informe_enviado':'informe_pendiente_firma',solicitud:{estudiante:{nombres_completos:'Ana de prueba'},carrera:{nombre:'Software'}}},documentos:[{id:window.__documentId,tipo:'informe',version:window.__version,paso_firma_completado:window.__legacyDemo,puede_preparar_firma_real:window.__legacyDemo,firmado:window.__signed,firma_estado:window.__signed?'certificado_no_reconocido':null,firma_revocacion_verificada:false,pdf_disponible:true}],eventos:[],decanos:[],firma_disponible:false});
 if(path.startsWith('/document-signatures/')&&path.endsWith('/uploaded-certificate')){
- if(options.method==='POST'){const body=options.body;window.__signature={enviar:body.get('enviar'),file:body.get('certificado').name,version:body.get('version'),accountPassword:body.has('current_password'),page:body.get('posicion[pagina]'),x1:Number(body.get('posicion[x1]')),y1:Number(body.get('posicion[y1]'))};if(body.get('certificado_password')!=='TestPassword!')return Response.json({message:'Contraseña incorrecta del certificado.',code:'SIGN_CERTIFICATE_OPEN_FAILED'},{status:422});window.__signed=true;window.__sent=body.get('enviar')==='1';return Response.json({data:{firma_estado:'certificado_no_reconocido',revocacion_verificada:false}})}
+ if(options.method==='POST'){const body=options.body;window.__secondSignature={page:body.get('segunda_posicion[pagina]'),y1:body.get('segunda_posicion[y1]')};window.__signature={enviar:body.get('enviar'),file:body.get('certificado').name,version:body.get('version'),accountPassword:body.has('current_password'),page:body.get('posicion[pagina]'),x1:Number(body.get('posicion[x1]')),y1:Number(body.get('posicion[y1]'))};if(body.get('certificado_password')!=='TestPassword!')return Response.json({message:'Contraseña incorrecta del certificado.',code:'SIGN_CERTIFICATE_OPEN_FAILED'},{status:422});window.__signed=true;window.__sent=body.get('enviar')==='1';return Response.json({data:{firma_estado:'certificado_no_reconocido',revocacion_verificada:false}})}
  return Response.json({data:{documento:window.__documentId,version:window.__version,sha256:'a'.repeat(64)}})
 }
 if(path.endsWith('/prepare-real-signature')){window.__legacyDemo=false;window.__prepared++;window.__documentId=53;window.__version=3;return Response.json({data:{id:53,version:3}},{status:201})}
@@ -27,6 +27,37 @@ async function review(browser) {
   await browser.until("document.querySelector('.technical-report-review .panel-actions button')")
   await browser.evaluate("document.querySelector('.technical-report-review .panel-actions button').click()")
 }
+
+for (const role of ['coordinador', 'secretaria', 'decano']) test(`documentos disponibles para ${role}`, {timeout:60000}, async()=>{
+ const roleMock = mock.replace("roles:['coordinador']", `roles:['${role}']`) + 'window.__signed=true;'
+ await withBrowser(roleMock,'decanato/40',async({until,evaluate})=>{
+  await until("document.querySelector('.signature-status')")
+  assert.equal(await evaluate("document.querySelector('.signature-status').textContent"),'Disponible')
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.data-table thead th')).map(th=>th.textContent)"),['Documento','Disponibilidad','Última actualización','Acciones'])
+  assert.equal(await evaluate("document.querySelector('.signature-status').classList.contains('verified')"),true)
+ })
+})
+
+test('un documento sin archivo se muestra como no disponible', {timeout:60000}, async()=>{
+ await withBrowser(mock.replace('pdf_disponible:true','pdf_disponible:false'),'decanato/40',async({until,evaluate})=>{
+  await until("document.querySelector('.signature-status')")
+  assert.equal(await evaluate("document.querySelector('.signature-status').textContent"),'No disponible')
+  assert.equal(await evaluate("document.querySelector('.signature-status').classList.contains('pending')"),true)
+  assert.equal(await evaluate("document.querySelector('.data-table tbody button').disabled"),true)
+ })
+})
+
+test('muestra el documento actual y permite consultar el anterior', {timeout:60000}, async()=>{
+ const historyMock = mock.replace("documentos:[{id:window.__documentId", "documentos:[{id:51,tipo:'informe',version:1,firmado:false,pdf_disponible:true},{id:window.__documentId")
+ await withBrowser(historyMock,'decanato/40',async({until,evaluate})=>{
+  await until("document.querySelector('.decanato-workspace details.workflow-secondary summary')")
+  assert.equal(await evaluate("document.querySelectorAll('.data-table tbody tr').length"),2)
+  assert.equal(await evaluate("document.querySelector('details.workflow-secondary').open"),false)
+  await evaluate("document.querySelector('details.workflow-secondary summary').click()")
+  assert.equal(await evaluate("document.querySelector('details.workflow-secondary').open"),true)
+  assert.equal(await evaluate("document.querySelector('details.workflow-secondary tbody').textContent.includes('Documento anterior')"),true)
+ })
+})
 
 test('selecciona archivo en cada firma, ubica el sello con el mouse y no pide contraseña de cuenta', {timeout:60000}, async()=>{
  await withBrowser(mock,'solicitudes/40',async browser=>{
@@ -52,7 +83,8 @@ test('selecciona archivo en cada firma, ubica el sello con el mouse y no pide co
   await file('input[name=signature_certificate]',path)
   await fill('input[name=signature_certificate_password]','TestPassword!')
   await evaluate("document.querySelector('.uploaded-certificate-form').requestSubmit()")
-  await until("document.body.textContent.includes('Firmado · certificado no reconocido')")
+  await until("document.querySelector('.technical-report-review').textContent.includes('Firmado')")
+  assert.equal(await evaluate("document.querySelector('.technical-report-review').textContent.includes('emisor sin verificar')"),false)
   assert.equal(await evaluate('window.__signature.accountPassword'),false)
   assert.equal(await evaluate('window.__signature.file'),'certificado.p12')
   assert.equal(await evaluate('window.__signature.page'),'2')
@@ -117,6 +149,8 @@ test('Firmar y enviar remite el informe a Secretaría con una única solicitud d
   await signWithUploadedCertificate(browser)
   await browser.until('window.__sent')
   assert.equal(await browser.evaluate('window.__signature.enviar'),'1')
+  assert.notEqual(await browser.evaluate('window.__secondSignature.page'),null)
+  assert.notEqual(await browser.evaluate('window.__secondSignature.page'),await browser.evaluate('window.__signature.page'))
   assert.equal(await browser.evaluate("document.querySelector('dialog[open]')"),null)
  })
 })

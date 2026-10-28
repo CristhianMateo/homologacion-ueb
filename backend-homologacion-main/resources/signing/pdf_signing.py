@@ -154,7 +154,7 @@ def check_identity(certificate, expected):
         raise SignatureFailure('SIGN_IDENTITY_MISMATCH', {'account': mask(expected), 'certificate': mask(number), 'source': source})
 
 
-def inspect_external_signature(signed_path, original_path, expected=None):
+def inspect_external_signature(signed_path, original_path, expected=None, expected_count=1):
     """Cryptography and PDF correspondence only; NEVER establishes CA trust.
 
     The internal FirmaEC adapter combines this with an authenticated validation
@@ -168,9 +168,17 @@ def inspect_external_signature(signed_path, original_path, expected=None):
         reader = PdfFileReader(source, strict=True)
         original_reader = PdfFileReader(original_source, strict=True)
         signatures = reader.embedded_regular_signatures
-        if original_reader.embedded_regular_signatures or len(signatures) != 1:
+        if original_reader.embedded_regular_signatures or len(signatures) != expected_count:
             raise SignatureFailure('SIGN_PDF_INTEGRITY')
-        signature = signatures[0]
+        signature = signatures[-1]
+        if expected_count == 2:
+            if {s.field_name for s in signatures} != {'FirmaUEB', 'FirmaUEB2'}:
+                raise SignatureFailure('SIGN_PDF_INTEGRITY')
+            if signatures[0].signer_cert.dump() != signature.signer_cert.dump():
+                raise SignatureFailure('SIGN_PDF_INTEGRITY')
+            first_status = validate_pdf_signature(signatures[0], ValidationContext(trust_roots=[], allow_fetching=False))
+            if not first_status.intact or not first_status.valid or not first_status.docmdp_ok or first_status.coverage != SignatureCoverageLevel.ENTIRE_REVISION:
+                raise SignatureFailure('SIGN_PDF_INTEGRITY')
         if expected is not None:
             identity(signature.signer_cert, expected)
         certificate = x509.load_der_x509_certificate(signature.signer_cert.dump())
@@ -196,7 +204,7 @@ def inspect_external_signature(signed_path, original_path, expected=None):
                 empty_form[generic.pdf_name('/SigFlags')] = flags
             base.root['/AcroForm'] = empty_form
         permissions = reader.root.get('/Perms')
-        if permissions is not None and (not isinstance(permissions, generic.DictionaryObject) or set(permissions) != {'/DocMDP'} or permissions['/DocMDP'] is not signature.sig_object):
+        if permissions is not None and (not isinstance(permissions, generic.DictionaryObject) or set(permissions) != {'/DocMDP'} or permissions['/DocMDP'] is not signatures[0].sig_object):
             raise SignatureFailure('SIGN_PDF_INTEGRITY')
         rules = DEFAULT_DIFF_POLICY.global_rules
         policy = StandardDiffPolicy(global_rules=[CatalogModificationRule(ignored_keys=rules[0].ignored_keys | {'/Perms'}), *rules[1:]], form_rule=DEFAULT_DIFF_POLICY.form_rule)
@@ -204,7 +212,7 @@ def inspect_external_signature(signed_path, original_path, expected=None):
             differences = policy.review_file(reader, base)
         except Exception as exception:
             raise SignatureFailure('SIGN_PDF_INTEGRITY') from exception
-        if not isinstance(differences, DiffResult) or differences.modification_level > ModificationLevel.FORM_FILLING or not differences.changed_form_fields.issubset({signature.field_name}):
+        if not isinstance(differences, DiffResult) or differences.modification_level > ModificationLevel.FORM_FILLING or not differences.changed_form_fields.issubset({s.field_name for s in signatures}):
             raise SignatureFailure('SIGN_PDF_INTEGRITY')
         return {
             'certificate_fingerprint': hashlib.sha256(signature.signer_cert.dump()).hexdigest(),
@@ -314,10 +322,16 @@ def certificate_details(certificate):
 
 
 def verify_registered(request):
-    evidence = inspect_external_signature(request['signed'], request['original'], request.get('identity'))
+    with open(request['signed'], 'rb') as source:
+        count = len(PdfFileReader(source).embedded_regular_signatures)
+    if count not in (1, 2):
+        raise SignatureFailure('SIGN_PDF_INTEGRITY')
+    evidence = inspect_external_signature(request['signed'], request['original'], request.get('identity'), count)
     with open(request['signed'], 'rb') as source:
         reader = PdfFileReader(source)
-        signature = reader.embedded_regular_signatures[0]
+        signature = reader.embedded_regular_signatures[-1]
+        if any('/AP' not in item.sig_field or len(item.sig_field.get('/Rect', [])) != 4 for item in reader.embedded_regular_signatures):
+            raise SignatureFailure('SIGN_PDF_INTEGRITY')
         rectangle = signature.sig_field.get('/Rect', [])
         evidence['visible_stamp'] = bool(len(rectangle) == 4 and rectangle[2] > rectangle[0] and rectangle[3] > rectangle[1] and '/AP' in signature.sig_field)
         evidence['digest_algorithm'] = signature.md_algorithm
@@ -325,6 +339,7 @@ def verify_registered(request):
         evidence['stamp_rectangle'] = [float(value) for value in rectangle]
         page_reference = signature.sig_field.raw_get('/P').reference
         evidence['stamp_page'] = next(index + 1 for index in range(int(reader.root['/Pages']['/Count'])) if reader.find_page_for_modification(index)[0].reference == page_reference)
+        evidence['signature_count'] = count
     trusted = False
     if request.get('roots'):
         try:
@@ -345,13 +360,52 @@ def verify_registered(request):
 def sign_registered(request):
     signer = run_stage('certificate', lambda: registered_signer(request))
     details = certificate_details(signer.signing_cert)
+    second_position = request.get('second_position')
     metadata = signers.PdfSignatureMetadata(field_name='FirmaUEB', md_algorithm='sha512',
-        subfilter=SigSeedSubFilter.PADES, certify=True, docmdp_permissions=MDPPerm.NO_CHANGES)
+        subfilter=SigSeedSubFilter.PADES, certify=True, docmdp_permissions=MDPPerm.FILL_FORMS if second_position else MDPPerm.NO_CHANGES)
     style = QRStampStyle(stamp_text='Firmado electronicamente por:\n%(firmante)s\nFecha: %(ts)s',
         border_width=1, text_box_style=TextBoxStyle(font_size=7), qr_inner_size=32)
     with open(request['original'], 'rb') as source, open(request['output'], 'wb') as output:
         writer = IncrementalPdfFileWriter(source)
+        def validate_position(position):
+            page_index = int(position['pagina']) - 1
+            if not 0 <= page_index < int(writer.root['/Pages']['/Count']):
+                raise SignatureFailure('SIGN_POSITION_INVALID')
+            page = writer.find_page_for_modification(page_index)[0].get_object()
+            inherited = page
+            while '/MediaBox' not in inherited and '/Parent' in inherited:
+                inherited = inherited['/Parent']
+            media = [float(value) for value in inherited['/MediaBox']]
+            cropped = page
+            while '/CropBox' not in cropped and '/Parent' in cropped:
+                cropped = cropped['/Parent']
+            crop = [float(value) for value in cropped.get('/CropBox', media)]
+            bounds = (max(media[0], crop[0]), max(media[1], crop[1]), min(media[2], crop[2]), min(media[3], crop[3]))
+            box = tuple(float(position[key]) for key in ('x1', 'y1', 'x2', 'y2'))
+            if not (bounds[0] - 0.001 <= box[0] < box[2] <= bounds[2] + 0.001 and bounds[1] - 0.001 <= box[1] < box[3] <= bounds[3] + 0.001 and max(box[2] - box[0], box[3] - box[1]) >= 100 and min(box[2] - box[0], box[3] - box[1]) >= 32):
+                raise SignatureFailure('SIGN_POSITION_INVALID')
+            return page_index, (max(box[0], bounds[0]), max(box[1], bounds[1]), min(box[2], bounds[2]), min(box[3], bounds[3]))
         position = request['position']
+        if second_position:
+            from pyhanko.sign.fields import append_signature_field
+            first_page, first_box = validate_position(position)
+            second_page, second_box = validate_position(second_position)
+            if first_page == second_page and first_box[0] < second_box[2] and second_box[0] < first_box[2] and first_box[1] < second_box[3] and second_box[1] < first_box[3]:
+                raise SignatureFailure('SIGN_POSITION_INVALID')
+            append_signature_field(writer, SigFieldSpec('FirmaUEB', on_page=first_page, box=first_box))
+            append_signature_field(writer, SigFieldSpec('FirmaUEB2', on_page=second_page, box=second_box))
+            first = io.BytesIO()
+            pdf_signer = signers.PdfSigner(metadata, signer=signer, stamp_style=style)
+            run_stage('pdf_sign', lambda: pdf_signer.sign_pdf(writer, output=first, appearance_text_params={'firmante': details['titular'], 'url': request['verification_url']}))
+            first.seek(0)
+            second_metadata = signers.PdfSignatureMetadata(field_name='FirmaUEB2', md_algorithm='sha512', subfilter=SigSeedSubFilter.PADES)
+            second_signer = signers.PdfSigner(second_metadata, signer=signer, stamp_style=style)
+            run_stage('pdf_sign', lambda: second_signer.sign_pdf(IncrementalPdfFileWriter(first), output=output, appearance_text_params={'firmante': details['titular'], 'url': request['verification_url']}))
+            output.flush()
+            evidence = run_stage('pdf_verify', lambda: verify_registered({**request, 'signed': request['output']}))
+            if evidence['signature_count'] != 2:
+                raise SignatureFailure('SIGN_PDF_INTEGRITY')
+            return evidence
         page_index = int(position['pagina']) - 1
         if not 0 <= page_index < int(writer.root['/Pages']['/Count']):
             raise SignatureFailure('SIGN_POSITION_INVALID')

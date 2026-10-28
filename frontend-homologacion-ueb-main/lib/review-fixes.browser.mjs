@@ -124,15 +124,15 @@ test('formularios, checklist y panel conservan controles en móvil y escritorio'
       assert.equal(await evaluate("document.querySelector('.quick-actions-grid') === null"), true)
     }
     await send('Page.navigate', {url: `${base}/?student=1#/solicitudes/40`})
-    await until("document.querySelector('.login-content')")
+    await until("document.querySelector('.ueb-welcome-body')")
     await evaluate(`(() => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
       const email = document.querySelector('input[type=email]'), password = document.querySelector('input[type=password]');
       setter.call(email, 'estudiante@example.test'); email.dispatchEvent(new Event('input', {bubbles: true}));
       setter.call(password, 'ClaveDePrueba!'); password.dispatchEvent(new Event('input', {bubbles: true}));
     })()`)
-    await evaluate("document.querySelector('.login-content form').requestSubmit()")
-    await until("document.querySelector('.login-content') === null")
+    await evaluate("document.querySelector('.ueb-welcome-body form').requestSubmit()")
+    await until("document.querySelector('.ueb-welcome-body') === null")
     assert.equal(await evaluate('location.hash'), '#/solicitudes/40', 'El inicio de sesión conserva el destino del correo')
   } finally {
     socket?.close()

@@ -15,7 +15,8 @@ class UebAcademicCatalogSeeder extends Seeder
      * https://ueb.edu.ec/pregrado?mode=presencial
      * https://ueb.edu.ec/pregrado?mode=hibrida
      * https://ueb.edu.ec/pregrado?mode=online
-     * San Miguel es una extensión; conserva su nombre en el catálogo de unidades académicas.
+     * Catálogo inicial limitado a Ciencias Administrativas, Gestión Empresarial e Informática.
+     * Las demás facultades y carreras se registran desde Administración.
      */
     public function run(): void
     {
@@ -34,7 +35,7 @@ class UebAcademicCatalogSeeder extends Seeder
             }
         });
 
-        $this->command?->info('Catálogo oficial UEB: 5 facultades, Extensión San Miguel, 26 carreras y 3 modalidades.');
+        $this->command?->info('Catálogo inicial UEB: Ciencias Administrativas, Gestión Empresarial e Informática, 9 carreras y 3 modalidades.');
     }
 
     /** @return array<string, array<string, list<string>>> */
@@ -51,33 +52,6 @@ class UebAcademicCatalogSeeder extends Seeder
                 'Turismo y Hotelería' => ['Híbrida'],
                 'Emprendimiento e Innovación Social' => ['En línea'],
                 'Marketing Digital' => ['En línea'],
-            ],
-            'Facultad de Jurisprudencia, Ciencias Sociales y Políticas' => [
-                'Derecho' => ['Presencial'],
-                'Sociología' => ['Presencial'],
-            ],
-            'Facultad de Ciencias de la Educación, Sociales, Filosóficas y Humanísticas' => [
-                'Educación Básica' => ['Presencial'],
-                'Educación Inicial' => ['Presencial'],
-                'Pedagogía de los Idiomas Nacionales y Extranjeros' => ['Híbrida'],
-                'Pedagogía de la Matemática y la Física' => ['Híbrida'],
-                'Educación Intercultural Bilingüe' => ['En línea'],
-                'Pedagogía de las Ciencias Experimentales – Informática' => ['En línea'],
-            ],
-            'Facultad de Ciencias Agropecuarias, Recursos Naturales y del Ambiente' => [
-                'Agroindustrias' => ['Presencial'],
-                'Agronomía' => ['Presencial'],
-                'Medicina Veterinaria' => ['Presencial'],
-            ],
-            'Facultad de Ciencias de la Salud y del Ser Humano' => [
-                'Enfermería' => ['Presencial'],
-                'Ingeniería en Riesgos de Desastres' => ['Presencial'],
-                'Psicología' => ['Presencial'],
-                'Terapia Física' => ['Presencial'],
-            ],
-            'Extensión Universitaria de San Miguel' => [
-                'Gestión del Talento Humano' => ['Presencial'],
-                'Criminalística' => ['Híbrida'],
             ],
         ];
     }

@@ -11,6 +11,40 @@ use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
 class ManualAcademicAnalysisTest extends CoordinatorWorkflowTestCase
 {
+    public function test_recognition_copies_origin_grade_to_destination_when_created_updated_or_cleared(): void
+    {
+        $c = $this->scenario('en_proceso');
+        $process = TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'reconocimiento'))->firstOrFail();
+        $c['solicitud']->update(['tramite_proceso_id' => $process->id]);
+        [, , $first, $second, $target] = $this->pair($c);
+        $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/comparisons';
+        $body = ['asignaturas_origen_ids' => [$first->id, $second->id], 'asignatura_destino_id' => $target->id, 'porcentaje_coincidencia' => 90];
+        $this->postJson($url, [...$body, 'calificacion_origen' => 10.01])->assertUnprocessable()->assertJsonValidationErrors('calificacion_origen');
+        $id = $this->postJson($url, [...$body, 'calificacion_origen' => 0, 'calificacion_destino' => 9])->assertCreated()->assertJsonPath('data.calificacion_origen', '0.00')->assertJsonPath('data.calificacion_destino', '0.00')->json('data.id');
+        $this->putJson('/api/v1/coordinator/comparisons/'.$id, [...$body, 'calificacion_origen' => 8.75])->assertOk()->assertJsonPath('data.calificacion_origen', '8.75')->assertJsonPath('data.calificacion_destino', '8.75');
+        $comparison = $c['solicitud']->fresh()->resultado->criterios_aplicados['asignaturas'][0];
+        $this->assertEquals(8.75, $comparison['calificacion_origen']);
+        $this->assertEquals(8.75, $comparison['calificacion_destino']);
+        $this->putJson('/api/v1/coordinator/comparisons/'.$id, [...$body, 'calificacion_origen' => null])->assertOk()->assertJsonPath('data.calificacion_origen', null)->assertJsonPath('data.calificacion_destino', null);
+    }
+
+    public function test_internal_origin_uses_preloaded_curricula_for_the_recorded_career(): void
+    {
+        $c = $this->scenario();
+        $c['solicitud']->update(['procedencia_origen' => 'interna', 'carrera_origen' => $c['otherCareer']->nombre]);
+        $this->patchJson('/api/v1/coordinator/documents/'.$c['solicitud']->documentos()->first()->id.'/review', ['estado' => 'aprobado'])->assertOk();
+        [, $destination, , , $target] = $this->pair($c);
+        $origin = MallaCurricular::query()->create(['nombre' => 'Plan anterior', 'tipo' => 'institucional', 'carrera_id' => $c['otherCareer']->id, 'creador_id' => $c['otherCoordinator']->id, 'activa' => true]);
+        $subject = $origin->asignaturas()->create(['codigo_asignatura' => 'ORI-X', 'nombre_asignatura' => 'Materia de origen', 'numero_creditos' => 4, 'nivel_ciclo' => 'primero']);
+        $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id;
+        $this->getJson($url.'/origin-curricula')->assertOk()->assertJsonFragment(['id' => $origin->id, 'nombre' => 'Plan anterior']);
+        $this->postJson($url.'/comparisons', ['asignaturas_origen_ids' => [$target->id], 'asignatura_destino_id' => $subject->id, 'porcentaje_coincidencia' => 90])->assertUnprocessable();
+        $this->postJson($url.'/comparisons', ['asignaturas_origen_ids' => [$subject->id], 'asignatura_destino_id' => $target->id, 'porcentaje_coincidencia' => 90])->assertCreated();
+        $this->postJson($url.'/compare-curricula', ['malla_origen_id' => $origin->id, 'malla_destino_id' => $destination->id])->assertCreated()->assertJsonPath('data.total_creditos_reconocidos', 4);
+        $this->asUser($c['otherCoordinator']);
+        $this->getJson($url.'/origin-curricula')->assertNotFound();
+    }
+
     public function test_homologation_accepts_exactly_80_and_rejects_lower_on_create_and_update(): void
     {
         $c = $this->scenario('en_proceso');
