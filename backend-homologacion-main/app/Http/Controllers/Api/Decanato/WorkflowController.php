@@ -32,7 +32,8 @@ class WorkflowController extends Controller
     public function show(Request $request, int $solicitud, DecanatoWorkflowService $service): JsonResponse
     {
         $e = $service->owned($request->user(), $solicitud)->load(['solicitud.estudiante:id,nombres_completos,cedula', 'solicitud.carrera:id,nombre', 'solicitud.coordinador:id,nombres_completos']);
-        $docs = $e->documentos()->whereIn('tipo', ['informe', 'resolucion'])->when($request->user()->hasRole('decano'), fn ($q) => $q->whereNotNull('remitido_at'))->orderByDesc('id')->get()->map(fn ($doc) => [...$doc->toArray(), 'pdf_disponible' => (bool) $doc->ruta_pdf, 'firmado' => $doc->firma_verificada_at !== null]);
+        $capabilityRequest = $e->solicitud->withoutRelations();
+        $docs = $e->documentos()->whereIn('tipo', ['informe', 'resolucion'])->when($request->user()->hasRole('decano'), fn ($q) => $q->whereNotNull('remitido_at'))->orderByDesc('id')->get()->map(fn ($doc) => [...$doc->toArray(), 'pdf_disponible' => (bool) $doc->ruta_pdf, 'firmado' => $doc->firma_verificada_at !== null, 'puede_preparar_firma_real' => app(AcademicDocumentService::class)->canPrepareRealSignature($request->user(), $capabilityRequest, $doc)]);
         $deans = User::role('decano')->where('cuenta_activa', true)->whereHas('facultadesDecano', fn ($q) => $q->where('facultades.id', $e->facultad_id)->where('activa', true))->get(['id', 'nombres_completos']);
         $events = DB::table('movimientos_expediente')->join('users', 'users.id', '=', 'movimientos_expediente.usuario_id')->where('solicitud_id', $solicitud)->where('tipo', 'decanato')->orderBy('movimientos_expediente.id')->get(['movimientos_expediente.id', 'movimientos_expediente.observacion', 'movimientos_expediente.created_at', 'users.nombres_completos as responsable'])->map(function ($event) {
             $event->created_at = Carbon::parse($event->created_at)->toISOString();

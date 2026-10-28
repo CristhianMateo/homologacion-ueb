@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 
 class DocumentSigningService
 {
-    public function owned(User $user, int $document, bool $forSigning = true, bool $forDemonstration = false): ExpedienteDocumento
+    public function owned(User $user, int $document, bool $forSigning = true, bool $forDemonstration = false, bool $forRegisteredCertificate = false): ExpedienteDocumento
     {
         abort_unless($user->cuenta_activa && ! $user->must_change_password, 403, 'La cuenta debe estar activa y tener una contraseña definitiva.');
         $doc = ExpedienteDocumento::whereHas('solicitud', function ($query) use ($user): void {
@@ -34,16 +34,14 @@ class DocumentSigningService
         } else {
             abort_unless($doc->solicitud->isRecognition() && $doc->tipo === 'informe', 409);
         }
-        $generatedDemoReport = $forDemonstration
-            && app(DemonstrationSignatureService::class)->enabledFor($user->id)
+        $generatedDemoReport = ($forRegisteredCertificate || ($forDemonstration && app(DemonstrationSignatureService::class)->enabledFor($user->id)))
             && $doc->tipo === 'informe'
             && $doc->plantilla_id === null
             && $doc->autor_id === $user->id
             && filled($doc->ruta_pdf)
             && $doc->solicitud->resultado?->ruta_informe_tecnico === $doc->ruta_pdf
             && in_array(app(SolicitudWorkflowService::class)->currentState($doc->solicitud), ['informe_pendiente_firma', 'decanato_informe_pendiente_firma'], true);
-        $generatedDemoResolution = $forDemonstration
-            && app(DemonstrationSignatureService::class)->enabledFor($user->id)
+        $generatedDemoResolution = ($forRegisteredCertificate || ($forDemonstration && app(DemonstrationSignatureService::class)->enabledFor($user->id)))
             && $doc->tipo === 'resolucion'
             && $doc->plantilla_id === null
             && ($doc->contenido['generada_automaticamente'] ?? false)
@@ -77,7 +75,7 @@ class DocumentSigningService
         DB::transaction(function () use ($user, $doc, $path, $verifier): void {
             $user = User::lockForUpdate()->findOrFail($user->id);
             $s = $doc->solicitud()->lockForUpdate()->firstOrFail();
-            $locked = $this->owned($user, $doc->id);
+            $locked = $this->owned($user, $doc->id, forRegisteredCertificate: $verifier instanceof RegisteredCertificatePdfVerifier);
             $this->original($locked);
             $disk = Storage::disk('local');
             $bytes = $disk->get($path);

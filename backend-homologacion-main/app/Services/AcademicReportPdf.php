@@ -22,8 +22,9 @@ class AcademicReportPdf
     private string $footerLabel = 'Informe académico';
 
     /** Memorando académico A4; los datos ausentes no se sustituyen por información ficticia. */
-    public function render(Solicitud $solicitud): string
+    public function render(Solicitud $solicitud, array $texts = []): string
     {
+        $texts = $this->editableTexts($solicitud, $texts);
         $this->footerLabel = 'Informe académico';
         $this->pages = [];
         $this->content = '';
@@ -60,7 +61,7 @@ class AcademicReportPdf
         unset($row);
         $recognized = array_values(array_filter($rows, fn ($row) => $row['creditos_reconocidos'] > 0));
         $pending = array_values(array_filter($rows, fn ($row) => $row['creditos_reconocidos'] <= 0));
-        $this->paragraph('Memorando No. EJEMPLO-UEB-'.now()->year.'-'.$solicitud->id.' (numeración provisional)', 10);
+        $this->paragraph('Memorando No. '.$texts['numero'], 10);
         $this->paragraph('Guaranda, '.now()->locale('es')->translatedFormat('j \d\e F \d\e Y'), 10);
         $this->y -= 12;
         $this->paragraph('Señor/a Decano/a', 11);
@@ -80,7 +81,7 @@ class AcademicReportPdf
         $this->paragraph('Malla de origen: '.($criteria['malla_origen'] ?? $result->mallaOrigen?->nombre ?? 'No registrada').'.');
         $this->paragraph('Malla de destino: '.($criteria['malla_destino'] ?? $result->mallaDestino?->nombre ?? 'No registrada').'.');
         $this->section('Antecedentes y criterio del estudio');
-        $this->paragraph('La comparación corresponde a las equivalencias registradas por la coordinación. Coincidencia '.(($criteria['minimo_inclusivo'] ?? ! $recognition) ? 'mínima de ' : 'mayor a ').($criteria['coincidencia_minima'] ?? $solicitud->minimumSimilarity()).' % y créditos de origen suficientes para cubrir la asignatura de destino.');
+        $this->paragraph($texts['antecedentes'].' '.$texts['analisis']);
         $this->paragraph('Base normativa y resolución institucional aplicable: pendiente de configuración.', 9);
         if ($rows !== [] && (! $recognition || $recognized !== [] || $solicitud->comparacionesAsignaturas->isNotEmpty())) {
             $this->section('Cuadro comparativo de asignaturas');
@@ -98,7 +99,7 @@ class AcademicReportPdf
             $this->paragraph('N/R: calificación no registrada en el expediente.', 9);
         }
         $this->section('Conclusiones y recomendaciones');
-        $this->paragraph('De acuerdo con el análisis de contenidos y créditos registrado por la coordinación, se detallan a continuación las equivalencias válidas y el alcance del estudio. El resultado corresponde a la malla de destino seleccionada para este expediente.');
+        $this->paragraph($texts['conclusiones']);
         $this->paragraph('Créditos reconocidos: '.$result->total_creditos_reconocidos);
         if ($result->total_creditos_destino !== null) {
             $this->paragraph('Créditos de la malla de destino: '.$result->total_creditos_destino.'. Cobertura: '.number_format((float) $result->porcentaje_cobertura, 2, ',', '.').'%.');
@@ -129,6 +130,10 @@ class AcademicReportPdf
         } elseif ($rows === []) {
             $this->paragraph('No existe detalle de asignaturas de destino en el resultado registrado; no se genera una lista de matrícula sin esos datos.');
         }
+        if ($texts['recomendaciones']) {
+            $this->paragraph('Recomendaciones de la coordinación:');
+            $this->paragraph($texts['recomendaciones']);
+        }
         if ($result->observacion) {
             $this->paragraph('Observaciones de la coordinación:');
             $this->paragraph($result->observacion);
@@ -155,6 +160,20 @@ class AcademicReportPdf
         $this->pages[] = $this->content;
 
         return $this->document();
+    }
+
+    public function editableTexts(Solicitud $solicitud, array $content = []): array
+    {
+        $criteria = $solicitud->resultado?->criterios_aplicados ?? [];
+        $defaults = [
+            'numero' => 'EJEMPLO-UEB-'.now()->year.'-'.$solicitud->id.' (numeración provisional)',
+            'antecedentes' => 'La comparación corresponde a las equivalencias registradas por la coordinación.',
+            'analisis' => 'Coincidencia '.(($criteria['minimo_inclusivo'] ?? ! $solicitud->isRecognition()) ? 'mínima de ' : 'mayor a ').($criteria['coincidencia_minima'] ?? $solicitud->minimumSimilarity()).' % y créditos de origen suficientes para cubrir la asignatura de destino.',
+            'conclusiones' => 'De acuerdo con el análisis de contenidos y créditos registrado por la coordinación, se detallan a continuación las equivalencias válidas y el alcance del estudio. El resultado corresponde a la malla de destino seleccionada para este expediente.',
+            'recomendaciones' => '',
+        ];
+
+        return collect($defaults)->map(fn ($value, $key) => filled($content[$key] ?? null) ? $content[$key] : $value)->all();
     }
 
     public function renderResolution(DecanatoExpediente $expediente, array $content): string

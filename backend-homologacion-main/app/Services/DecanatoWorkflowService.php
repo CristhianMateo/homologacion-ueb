@@ -272,7 +272,8 @@ class DecanatoWorkflowService
             $resolution = $this->latest($e, 'resolucion');
             $this->signedPath($resolution);
             $this->assertResolutionCurrent($e, $resolution);
-            abort_if(($resolution->contenido['plantilla_provisional'] ?? true) && ! app(DemonstrationSignatureService::class)->completed($resolution), 409, 'La plantilla de resolución aún es provisional. Valide el formato institucional antes de la remisión final.');
+            $generatedSignedResolution = ($resolution->contenido['generada_automaticamente'] ?? false) && $resolution->firma_verificada_at && ($resolution->firma_evidencia['provider'] ?? null) === 'pyHanko-0.36.0-registered-certificate';
+            abort_if(($resolution->contenido['plantilla_provisional'] ?? true) && ! app(DemonstrationSignatureService::class)->completed($resolution) && ! $generatedSignedResolution, 409, 'La plantilla de resolución aún es provisional. Valide el formato institucional antes de la remisión final.');
             abort_unless(($resolution->firmante_id === $e->decano_id || (app(DemonstrationSignatureService::class)->completed($resolution) && $resolution->demostracion_usuario_id === $e->decano_id)), 409, 'La resolución no está firmada por el Decano responsable.');
             $e->update(['remision_final_at' => now(), 'estado' => 'documentos_remitidos']);
             $this->event($e, $actor, null, 'Informe técnico y resolución remitidos al Coordinador. Pendiente de recepción y finalización.', 'decanato_documentos_remitidos');

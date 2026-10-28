@@ -17,14 +17,22 @@ class PyHankoSignedPdfVerifier implements SignedPdfVerifier
 
     public function execute(#[\SensitiveParameter] array $payload): array
     {
-        $inspection = ($payload['action'] ?? '') === 'inspect_external_signature';
+        $inspection = in_array($payload['action'] ?? '', ['inspect_external_signature', 'inspect_certificate', 'sign_registered', 'verify_registered'], true);
         abort_unless($inspection ? is_file((string) config('signatures.python')) : $this->available(), 503, 'La firma requiere configurar el motor PDF y los datos de validación.');
         $paths = $inspection ? [] : app(SignatureTrustService::class)->paths();
+        if (in_array($payload['action'] ?? '', ['sign_registered', 'verify_registered'], true)) {
+            $trust = app(SignatureTrustService::class)->paths();
+            $configuredRoots = (string) config('signatures.trust_roots');
+            $bundledRoots = resource_path('signing/trust/securitydata-ca2.pem');
+            $rootPath = $trust['roots'] ?? (is_file($configuredRoots) && is_readable($configuredRoots) ? $configuredRoots : $bundledRoots);
+            $paths = is_file($rootPath) && is_readable($rootPath) ? ['roots' => $rootPath] : [];
+        }
         $payload = [...$payload, ...$paths];
         $result = Process::env(config('signatures.process_environment', []))->timeout((int) config('signatures.timeout'))->input(json_encode($payload, JSON_THROW_ON_ERROR))->run([config('signatures.python'), resource_path('signing/pdf_signing.py')]);
         $data = json_decode($result->output(), true);
         if (! $result->successful() || ! ($data['ok'] ?? false)) {
             $messages = [
+                'SIGN_POSITION_INVALID' => 'La posición de la firma no cabe en la página seleccionada. Coloca el sello dentro del documento.',
                 'SIGN_CERTIFICATE_OPEN_FAILED' => 'No se pudo abrir el archivo .p12/.pfx. Comprueba la contraseña del archivo de firma y que el archivo no esté dañado.',
                 'SIGN_IDENTITY_MISMATCH' => 'La cédula o pasaporte del certificado no coincide con la identificación de la cuenta que está firmando. Revisa el titular del archivo y los datos de tu cuenta.',
                 'SIGN_IDENTITY_UNREADABLE' => 'No se pudo obtener una identificación única del titular en el certificado. Debe revisarse la compatibilidad de sus campos con la entidad emisora.',

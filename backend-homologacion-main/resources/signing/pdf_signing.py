@@ -22,6 +22,9 @@ from pyhanko.sign.diff_analysis.policies import StandardDiffPolicy
 from pyhanko.sign.diff_analysis.rules.file_structure_rules import CatalogModificationRule
 from pyhanko.sign.signers.pdf_signer import DSSContentSettings, SigDSSPlacementPreference
 from pyhanko.sign.fields import MDPPerm, SigSeedSubFilter
+from pyhanko.sign.fields import SigFieldSpec
+from pyhanko.stamp import QRStampStyle
+from pyhanko.pdf_utils.text import TextBoxStyle
 from pyhanko.sign.validation import validate_pdf_signature
 from pyhanko.sign.validation.status import SignatureCoverageLevel
 from pyhanko_certvalidator import CertificateValidator, ValidationContext
@@ -151,7 +154,7 @@ def check_identity(certificate, expected):
         raise SignatureFailure('SIGN_IDENTITY_MISMATCH', {'account': mask(expected), 'certificate': mask(number), 'source': source})
 
 
-def inspect_external_signature(signed_path, original_path, expected):
+def inspect_external_signature(signed_path, original_path, expected=None):
     """Cryptography and PDF correspondence only; NEVER establishes CA trust.
 
     The internal FirmaEC adapter combines this with an authenticated validation
@@ -168,7 +171,8 @@ def inspect_external_signature(signed_path, original_path, expected):
         if original_reader.embedded_regular_signatures or len(signatures) != 1:
             raise SignatureFailure('SIGN_PDF_INTEGRITY')
         signature = signatures[0]
-        identity(signature.signer_cert, expected)
+        if expected is not None:
+            identity(signature.signer_cert, expected)
         certificate = x509.load_der_x509_certificate(signature.signer_cert.dump())
         now = datetime.now(timezone.utc)
         if certificate.not_valid_before_utc > now:
@@ -276,11 +280,116 @@ def sign(request):
     return run_stage('pdf_verify', lambda: verify(request["output"], request["original"], request["identity"], request["roots"], request["crls"]))
 
 
+def registered_signer(request):
+    try:
+        signer = signers.SimpleSigner.load_pkcs12_data(
+            base64.b64decode(request['certificate'], validate=True), [],
+            passphrase=request['password'].encode('utf-8'),
+        )
+    except (ValueError, TypeError) as exception:
+        raise SignatureFailure('SIGN_CERTIFICATE_OPEN_FAILED') from exception
+    if signer is None:
+        raise SignatureFailure('SIGN_CERTIFICATE_OPEN_FAILED')
+    if request.get('identity') is not None:
+        identity(signer.signing_cert, request['identity'])
+    cert = x509.load_der_x509_certificate(signer.signing_cert.dump())
+    now = datetime.now(timezone.utc)
+    if cert.not_valid_before_utc > now:
+        raise SignatureFailure('SIGN_CERTIFICATE_NOT_YET_VALID')
+    if cert.not_valid_after_utc <= now:
+        raise SignatureFailure('SIGN_CERTIFICATE_EXPIRED')
+    return signer
+
+
+def certificate_details(certificate):
+    cert = x509.load_der_x509_certificate(certificate.dump())
+    return {
+        'titular': str(certificate.subject.native.get('common_name') or certificate.subject.human_friendly),
+        'emisor': certificate.issuer.human_friendly,
+        'serial': str(cert.serial_number),
+        'huella_sha256': hashlib.sha256(certificate.dump()).hexdigest(),
+        'valido_desde': cert.not_valid_before_utc.isoformat(),
+        'valido_hasta': cert.not_valid_after_utc.isoformat(),
+    }
+
+
+def verify_registered(request):
+    evidence = inspect_external_signature(request['signed'], request['original'], request.get('identity'))
+    with open(request['signed'], 'rb') as source:
+        reader = PdfFileReader(source)
+        signature = reader.embedded_regular_signatures[0]
+        rectangle = signature.sig_field.get('/Rect', [])
+        evidence['visible_stamp'] = bool(len(rectangle) == 4 and rectangle[2] > rectangle[0] and rectangle[3] > rectangle[1] and '/AP' in signature.sig_field)
+        evidence['digest_algorithm'] = signature.md_algorithm
+        evidence['certificate_details'] = certificate_details(signature.signer_cert)
+        evidence['stamp_rectangle'] = [float(value) for value in rectangle]
+        page_reference = signature.sig_field.raw_get('/P').reference
+        evidence['stamp_page'] = next(index + 1 for index in range(int(reader.root['/Pages']['/Count'])) if reader.find_page_for_modification(index)[0].reference == page_reference)
+    trusted = False
+    if request.get('roots'):
+        try:
+            roots = list(load_certs_from_pemder([request['roots']]))
+            with open(request['signed'], 'rb') as source:
+                signature = PdfFileReader(source).embedded_regular_signatures[0]
+                validation = ValidationContext(trust_roots=roots, allow_fetching=False, revocation_mode='soft-fail')
+                status = validate_pdf_signature(signature, validation)
+                trusted = bool(status.trusted and status.valid and status.intact)
+        except Exception:
+            trusted = False
+    return {**evidence, 'provider': 'pyHanko-0.36.0-registered-certificate',
+            'cryptographic_valid': True, 'trust_validated': trusted,
+            'verification_status': 'valida' if trusted else 'certificado_no_reconocido',
+            'revocation_checked': False}
+
+
+def sign_registered(request):
+    signer = run_stage('certificate', lambda: registered_signer(request))
+    details = certificate_details(signer.signing_cert)
+    metadata = signers.PdfSignatureMetadata(field_name='FirmaUEB', md_algorithm='sha512',
+        subfilter=SigSeedSubFilter.PADES, certify=True, docmdp_permissions=MDPPerm.NO_CHANGES)
+    style = QRStampStyle(stamp_text='Firmado electronicamente por:\n%(firmante)s\nFecha: %(ts)s',
+        border_width=1, text_box_style=TextBoxStyle(font_size=7), qr_inner_size=32)
+    with open(request['original'], 'rb') as source, open(request['output'], 'wb') as output:
+        writer = IncrementalPdfFileWriter(source)
+        position = request['position']
+        page_index = int(position['pagina']) - 1
+        if not 0 <= page_index < int(writer.root['/Pages']['/Count']):
+            raise SignatureFailure('SIGN_POSITION_INVALID')
+        try:
+            page = writer.find_page_for_modification(page_index)[0].get_object()
+        except (IndexError, ValueError) as exception:
+            raise SignatureFailure('SIGN_POSITION_INVALID') from exception
+        inherited = page
+        while '/MediaBox' not in inherited and '/Parent' in inherited:
+            inherited = inherited['/Parent']
+        media = [float(value) for value in inherited['/MediaBox']]
+        cropped = page
+        while '/CropBox' not in cropped and '/Parent' in cropped:
+            cropped = cropped['/Parent']
+        crop = [float(value) for value in cropped.get('/CropBox', media)]
+        bounds = (max(media[0], crop[0]), max(media[1], crop[1]), min(media[2], crop[2]), min(media[3], crop[3]))
+        box = tuple(float(position[key]) for key in ('x1', 'y1', 'x2', 'y2'))
+        if not (bounds[0] - 0.001 <= box[0] < box[2] <= bounds[2] + 0.001 and bounds[1] - 0.001 <= box[1] < box[3] <= bounds[3] + 0.001 and max(box[2] - box[0], box[3] - box[1]) >= 100 and min(box[2] - box[0], box[3] - box[1]) >= 32):
+            raise SignatureFailure('SIGN_POSITION_INVALID')
+        box = (max(box[0], bounds[0]), max(box[1], bounds[1]), min(box[2], bounds[2]), min(box[3], bounds[3]))
+        pdf_signer = signers.PdfSigner(metadata, signer=signer, stamp_style=style,
+            new_field_spec=SigFieldSpec(sig_field_name='FirmaUEB', on_page=page_index, box=box))
+        run_stage('pdf_sign', lambda: pdf_signer.sign_pdf(writer, output=output,
+            appearance_text_params={'firmante': details['titular'], 'url': request['verification_url']}))
+    return run_stage('pdf_verify', lambda: verify_registered({**request, 'signed': request['output']}))
+
+
 def main():
     logging.disable(logging.CRITICAL)
     try:
         request = json.load(sys.stdin)
-        if request["action"] == "inspect_trust":
+        if request['action'] == 'inspect_certificate':
+            evidence = run_stage('certificate', lambda: certificate_details(registered_signer(request).signing_cert))
+        elif request['action'] == 'sign_registered':
+            evidence = sign_registered(request)
+        elif request['action'] == 'verify_registered':
+            evidence = run_stage('pdf_verify', lambda: verify_registered(request))
+        elif request["action"] == "inspect_trust":
             evidence = inspect_trust(request["roots"], request["crls"])
         elif request["action"] == "refresh_securitydata":
             evidence = refresh_trust(request["output"])

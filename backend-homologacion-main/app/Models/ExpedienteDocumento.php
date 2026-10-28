@@ -32,7 +32,17 @@ class ExpedienteDocumento extends Model
         return $this->belongsTo(InstitutionalTemplate::class, 'plantilla_id');
     }
 
-    protected $appends = ['paso_firma_completado'];
+    protected $appends = ['paso_firma_completado', 'firma_estado', 'firma_revocacion_verificada'];
+
+    public function getFirmaEstadoAttribute(): ?string
+    {
+        return $this->firma_verificada_at ? ($this->firma_evidencia['verification_status'] ?? 'valida') : null;
+    }
+
+    public function getFirmaRevocacionVerificadaAttribute(): ?bool
+    {
+        return $this->firma_verificada_at && array_key_exists('revocation_checked', $this->firma_evidencia ?? []) ? (bool) $this->firma_evidencia['revocation_checked'] : null;
+    }
 
     public function getPasoFirmaCompletadoAttribute(): bool
     {

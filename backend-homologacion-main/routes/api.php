@@ -45,6 +45,7 @@ use App\Http\Controllers\Api\Student\NotificationController;
 use App\Http\Controllers\Api\Student\ProfileController;
 use App\Http\Controllers\Api\Student\ResolutionController as StudentResolutionController;
 use App\Http\Controllers\Api\Student\SolicitudController as StudentSolicitudController;
+use App\Http\Controllers\Api\UserSigningCertificateController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -66,10 +67,16 @@ Route::prefix('v1')->group(function (): void {
     Route::post('/reset-password', [PasswordController::class, 'reset'])->middleware('throttle:5,1');
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::get('/signature-verifications/{verification}', [UserSigningCertificateController::class, 'verify'])->whereUuid('verification')->middleware('throttle:60,1')->name('signature-verifications.show');
 
     Route::middleware(['auth:sanctum', 'active', 'password.changed'])->group(function (): void {
         // Solo cambiar la contraseña y cerrar sesión quedan fuera del bloqueo.
         Route::get('/me', [AuthController::class, 'me']);
+        Route::middleware('role:coordinador,decano')->group(function (): void {
+            Route::get('/document-signatures/{documento}/uploaded-certificate', [UserSigningCertificateController::class, 'authorization'])->whereNumber('documento');
+            Route::get('/document-signatures/{documento}/signature-source', [UserSigningCertificateController::class, 'source'])->whereNumber('documento');
+            Route::post('/document-signatures/{documento}/uploaded-certificate', [UserSigningCertificateController::class, 'sign'])->whereNumber('documento')->middleware('throttle:5,1,uploaded-certificate-signing');
+        });
         Route::post('/logout', [AuthController::class, 'logout'])->withoutMiddleware('password.changed');
         Route::post('/change-password', [PasswordController::class, 'change'])->withoutMiddleware('password.changed')->middleware('throttle:5,1');
         Route::get('/roles', [AuthController::class, 'roles'])->middleware('role:administrador');
@@ -197,6 +204,9 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/solicitudes/{solicitud}/academic-documents', [AcademicDocumentController::class, 'show'])->whereNumber('solicitud');
             Route::post('/solicitudes/{solicitud}/academic-documents', [AcademicDocumentController::class, 'store'])->whereNumber('solicitud');
             Route::get('/solicitudes/{solicitud}/academic-documents/{documento}/pdf', [AcademicDocumentController::class, 'pdf'])->whereNumber(['solicitud', 'documento']);
+            Route::get('/solicitudes/{solicitud}/academic-documents/{documento}/edit', [AcademicDocumentController::class, 'edit'])->whereNumber(['solicitud', 'documento']);
+            Route::post('/solicitudes/{solicitud}/academic-documents/{documento}/edit', [AcademicDocumentController::class, 'update'])->whereNumber(['solicitud', 'documento']);
+            Route::post('/solicitudes/{solicitud}/academic-documents/{documento}/prepare-real-signature', [AcademicDocumentController::class, 'prepareRealSignature'])->whereNumber(['solicitud', 'documento']);
 
             Route::get('/procedure-change/catalog', [ProcedureChangeController::class, 'catalog']);
             Route::patch('/solicitudes/{solicitud}/procedure', [ProcedureChangeController::class, 'update'])->whereNumber('solicitud');

@@ -31,7 +31,7 @@ class DemonstrationSignatureService
 
     public function caseHasDemo(int $solicitudId): bool
     {
-        return ExpedienteDocumento::where('solicitud_id', $solicitudId)->whereNotNull('demostracion_autorizada_at')->exists();
+        return ExpedienteDocumento::where('solicitud_id', $solicitudId)->orderByDesc('version')->get(['tipo', 'version', 'demostracion_autorizada_at'])->unique('tipo')->contains(fn ($doc) => $doc->demostracion_autorizada_at !== null);
     }
 
     public function path(ExpedienteDocumento $doc): string
