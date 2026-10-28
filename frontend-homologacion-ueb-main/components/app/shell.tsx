@@ -34,11 +34,12 @@ const navByRole: Record<UserRole, NavItem[]> = {
   coordinador: [
     { path: '', label: 'Panel principal', icon: LayoutDashboard },
     { path: 'importar-estudiantes', label: 'Carga de estudiantes', icon: GraduationCap },
-    { path: 'homologacion', label: 'Homologación', icon: ClipboardCheck },
-    {path:'decanato',label:'Informes y resoluciones',icon:FileText},
-    { path: 'reconocimiento', label: 'Reconocimiento', icon: ClipboardCheck },
     { path: 'estudiantes', label: 'Estudiantes', icon: GraduationCap },
     { path: 'mallas', label: 'Mallas curriculares', icon: BookOpen },
+    { path: 'homologacion', label: 'Homologación', icon: ClipboardCheck },
+    { path: 'reconocimiento', label: 'Reconocimiento', icon: ClipboardCheck },
+    {path:'decanato',label:'Informes y resoluciones',icon:FileText},
+    {path:'notificaciones',label:'Notificaciones',icon:Bell},
   ],
   administrador: [
     { path: '', label: 'Inicio', icon: LayoutDashboard },

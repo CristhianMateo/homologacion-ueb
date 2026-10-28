@@ -1,0 +1,72 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { withBrowser } from './browser-harness.mjs'
+
+const catalog={carreras:[{id:1,nombre:'Software',activa:true},{id:2,nombre:'Contabilidad',activa:true}],tramites:[],estados_solicitud:[],niveles_ciclo:['4','6','7','8'],transiciones:{}}
+const fixture=`window.__rows=[];window.__writes=[];window.__queries=[];
+const origin={id:1,nombre:'Plan de origen',tipo:'origen',activa:true,asignaturas:[{id:11,codigo_asignatura:'ORI-4',nombre_asignatura:'Programacion inicial',numero_creditos:2,nivel_ciclo:4},{id:12,codigo_asignatura:'ORI-6',nombre_asignatura:'Programacion avanzada',numero_creditos:2,nivel_ciclo:6},{id:13,codigo_asignatura:'ORI-7',nombre_asignatura:'Algoritmos',numero_creditos:4,nivel_ciclo:7}]};
+const destination={id:2,nombre:'Plan 2025',tipo:'institucional',activa:true,carrera:{id:1,nombre:'Software'},asignaturas:[{id:21,codigo_asignatura:'UEB-6',nombre_asignatura:'Fundamentos de programacion',numero_creditos:4,nivel_ciclo:6},{id:22,codigo_asignatura:'UEB-8',nombre_asignatura:'Ingenieria',numero_creditos:4,nivel_ciclo:8}]};
+const ref=(a,m)=>({id:a.id,codigo:a.codigo_asignatura,nombre:a.nombre_asignatura,creditos:a.numero_creditos,nivel_ciclo:a.nivel_ciclo,malla:{id:m.id,nombre:m.nombre}});
+const original=window.fetch.bind(window);window.fetch=async(url,options={})=>{const parsed=new URL(typeof url==='string'?url:url.url,location.origin),path=parsed.pathname.split('/api/v1')[1];if(!path)return original(url,options);window.__queries.push(path+parsed.search);
+if(path==='/me')return Response.json({user:{id:4,nombres_completos:'Coordinador de prueba',roles:['coordinador'],cuenta_activa:true,carreras_coordinadas:${JSON.stringify(catalog.carreras)}}});
+if(path==='/coordinator/catalogo')return Response.json({data:${JSON.stringify(catalog)}});
+if(path==='/coordinator/solicitudes/40')return Response.json({data:{id:40,ciclo_academico:4,estudiante:{id:5,nombres_completos:'Ana Perez'},carrera:{id:1,nombre:'Software'},carrera_origen:'Sistemas',tramite:{tipo_tramite:{nombre:'homologacion'},tipo_proceso:{nombre:'otra_universidad'}},estado_actual:{nombre:'en_proceso'},created_at:'2026-10-27'}});
+if(path==='/coordinator/curricula'){const records=parsed.searchParams.get('tipo')==='origen'?[origin]:[destination];return Response.json({data:records,meta:{current_page:1,last_page:1,total:records.length}})}
+if(path==='/coordinator/solicitudes/40/comparisons'||path==='/coordinator/comparisons/1'){
+if(options.method==='POST'||options.method==='PUT'){const body=JSON.parse(options.body);window.__writes.push(body);window.__rows=[{id:1,asignatura_origen:ref(origin.asignaturas[0],origin),asignaturas_origen:origin.asignaturas.filter(a=>body.asignaturas_origen_ids.includes(a.id)).map(a=>ref(a,origin)),asignatura_destino:ref(destination.asignaturas.find(a=>a.id===body.asignatura_destino_id),destination),porcentaje_coincidencia:body.porcentaje_coincidencia,observacion:body.observacion}]}
+return Response.json({data:window.__rows})}
+return Response.json({data:[],meta:{current_page:1,last_page:1,total:0},sin_leer:0});};`
+
+for(const theme of ['light','dark'])test(`comparacion ${theme}: conserva materias entre ciclos, guarda dos por una y respeta el par de mallas`,{timeout:60000},async()=>{
+ await withBrowser(`localStorage.setItem('ueb-workspace-preferences',JSON.stringify({theme:'${theme}'}));${fixture}`,'solicitudes/40',async({until,evaluate,fill,send})=>{
+  await until("document.querySelector('.analysis-stage select')")
+  await fill('.analysis-stage select','1');await fill('.analysis-stage .field:nth-child(2) select','2')
+  await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Continuar a equivalencias').click()")
+  await until("document.querySelector('select[aria-label=\"Ciclo de origen\"]')")
+  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Ciclo de origen\"]').value"),'4')
+  await evaluate("document.querySelector('.curriculum-side input[type=checkbox]').click()")
+  await fill('select[aria-label="Ciclo de origen"]','6')
+  assert.equal(await evaluate("document.querySelectorAll('.comparison-selected-items button').length"),1)
+  await evaluate("document.querySelector('.curriculum-side input[type=checkbox]').click()")
+  await fill('select[aria-label="Ciclo de origen"]','7')
+  assert.equal(await evaluate("document.querySelector('.curriculum-side input[type=checkbox]').disabled"),true)
+  await fill('select[aria-label="Ciclo de destino"]','6')
+  await evaluate("document.querySelector('input[name=comparison-destination]').click()")
+  await fill('select[aria-label="Ciclo de destino"]','8')
+  await fill('input[aria-label="Buscar materias de destino"]','Sin coincidencias')
+  assert.equal(await evaluate("document.querySelector('input[name=comparison-destination]:checked').value"),'21')
+  await fill('.manual-comparison-form input[type=number]','90')
+  assert.equal(await evaluate("document.querySelector('.manual-comparison-form').checkValidity()"),true)
+  await evaluate("document.querySelector('.curriculum-comparison').scrollIntoView({block:'center'})")
+  const screenshot=await send('Page.captureScreenshot',{format:'png'})
+  await writeFile(resolve(`../backend-homologacion-main/storage/framework/cache/academic-cycles-${theme}.png`),Buffer.from(screenshot.data,'base64'))
+  await evaluate("document.querySelector('.manual-comparison-form').requestSubmit()")
+  await until('window.__writes.length===1')
+  assert.deepEqual(await evaluate('window.__writes[0].asignaturas_origen_ids'),[11,12])
+  assert.equal(await evaluate('window.__writes[0].asignatura_destino_id'),21)
+  await until("document.querySelector('.comparison-similarity')?.textContent==='90 %'")
+  await evaluate("Array.from(document.querySelectorAll('.analysis-steps button')).find(b=>b.textContent.includes('Elegir mallas')).click()")
+  await until("document.querySelector('.analysis-stage select')?.disabled")
+  assert.equal(await evaluate("document.querySelectorAll('.analysis-stage select:disabled').length"),2)
+  await send('Emulation.setDeviceMetricsOverride',{width:390,height:900,deviceScaleFactor:1,mobile:true})
+  assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true)
+ })
+})
+
+test('navegacion: separa carga y consulta y filtra las mallas institucionales por carrera',{timeout:60000},async()=>{
+ await withBrowser(fixture,'mallas',async({until,evaluate,fill})=>{
+  await until("document.querySelector('select[aria-label=\"Filtrar mallas por carrera\"] option[value=\"1\"]')")
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.sidebar nav a')).map(a=>a.getAttribute('href'))"),['#/','#/importar-estudiantes','#/estudiantes','#/mallas','#/homologacion','#/reconocimiento','#/decanato','#/notificaciones'])
+  await fill('select[aria-label="Filtrar mallas por carrera"]','1')
+  await until("window.__queries.some(q=>q.includes('carrera=1')&&q.includes('tipo=institucional'))")
+  assert.equal(await evaluate("document.querySelector('.comparison-context').textContent.includes('Software')"),true)
+  await fill('select[aria-label=Tipo]','origen')
+  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Filtrar mallas por carrera\"]').value"),'')
+  await evaluate("location.hash='/importar-estudiantes'")
+  await until("document.querySelector('.csv-import-panel')")
+  assert.equal(await evaluate("document.body.textContent.includes('Estudiantes del padrón')"),false)
+  assert.equal(await evaluate("Array.from(document.querySelectorAll('a')).some(a=>a.textContent==='Consultar estudiantes registrados'&&a.getAttribute('href')==='#/estudiantes')"),true)
+ })
+})

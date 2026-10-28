@@ -127,7 +127,7 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
     await evaluate(`(()=>{const el=document.querySelector('input[type=number]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'90');el.dispatchEvent(new Event('input',{bubbles:true}));})()`)
     await click('Añadir equivalencia')
     await until("document.body.textContent.includes('Equivalencias guardadas (1)')")
-    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.correspondence-table thead tr:last-child th')).map(th=>th.textContent)"),['No.','Ciclo','Asignatura','Calif.','Ciclo','Asignatura','Calif.','Resultado'])
+    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.correspondence-table thead tr:last-child th')).map(th=>th.textContent)"),['No.','Ciclo','Asignatura','Calif.','Ciclo','Asignatura','Calif.','Resultado','Similitud'])
     assert.equal(await evaluate('window.__saved.porcentaje_coincidencia'),90)
     assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true,'El análisis no desborda el móvil')
     await click('Continuar a revisión final')

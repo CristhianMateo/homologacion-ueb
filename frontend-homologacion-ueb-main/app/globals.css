@@ -10,6 +10,15 @@ html[data-theme=dark] .dashboard-shell .uploaded-certificate-signature{backgroun
 
 @custom-variant dark (&:is(.dark *));
 
+.comparison-workspace { grid-column:1 / -1; min-width:0; }
+.comparison-context,.comparison-selection { padding:16px; margin:16px 0; border:1px solid var(--night-line,#cfdeef); border-radius:12px; background:var(--night-raised,#f2f7fd); color:var(--night-text,#213d5d); overflow-wrap:anywhere; }
+.comparison-context p,.comparison-selection p { margin:7px 0; font-size:12px; line-height:1.7; }
+.comparison-selected-items { display:flex; flex-wrap:wrap; gap:8px; }
+.comparison-selected-items .btn { white-space:normal; text-align:left; }
+.curriculum-side>.field { display:flex; flex-direction:column; padding:0; border:0; background:transparent; }
+.curriculum-side>.field select { width:100%; min-width:0; }
+.comparison-similarity { font-weight:700; text-align:center; white-space:nowrap; }
+
 @font-face { font-family: "Manrope"; src: url("/fonts/manrope-variable.ttf") format("truetype"); font-weight: 200 800; font-style: normal; font-display: swap; }
 
 :root { color-scheme: light; --background: #eef5fb; --foreground: #12233f; --primary: #131c46; --red: #c9213a; --line: rgba(18, 52, 95, .11); --muted: #6d7b91; --radius: 1.25rem; }

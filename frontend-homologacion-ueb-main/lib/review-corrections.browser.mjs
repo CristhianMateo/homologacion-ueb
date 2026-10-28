@@ -49,7 +49,7 @@ test('compara mallas lado a lado y guarda grupos de origen sin elegir modalidad'
     assert.equal(await evaluate("'comparison_mode' in window.__bodies[0]"),false)
     assert.equal(await evaluate("'calificacion_origen' in window.__bodies[0] || 'calificacion_destino' in window.__bodies[0]"),false)
     await until("document.querySelector('.correspondence-table')")
-    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.correspondence-table thead tr:last-child th')).map(th=>th.textContent)"),['No.','Ciclo','Asignatura','Calif.','Ciclo','Asignatura','Calif.','Resultado'])
+    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.correspondence-table thead tr:last-child th')).map(th=>th.textContent)"),['No.','Ciclo','Asignatura','Calif.','Ciclo','Asignatura','Calif.','Resultado','Similitud'])
     assert.equal(await evaluate("document.querySelector('.correspondence-table tbody td:nth-child(4)').textContent"),'7,1')
     assert.equal(await evaluate("document.querySelector('.correspondence-table tbody td:nth-child(7)').textContent"),'7,1')
     await evaluate("document.querySelector('.comparison-preview-trigger').click()")
