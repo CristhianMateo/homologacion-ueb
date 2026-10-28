@@ -1,6 +1,7 @@
 FROM node:24-bookworm-slim AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY lib/pdfjs-assets.mjs ./lib/pdfjs-assets.mjs
 RUN npm ci
 COPY . .
 # NEXT_PUBLIC_* se incorpora al navegador durante la compilación.
