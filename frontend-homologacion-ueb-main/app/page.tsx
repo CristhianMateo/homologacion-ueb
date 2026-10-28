@@ -10,7 +10,7 @@ import { SecretaryStudents, SecretaryRequests, SecretaryDetail } from '@/views/s
 
 import dynamic from 'next/dynamic'
 import { FormEvent, useEffect, useState } from 'react'
-import { ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, GraduationCap, ShieldCheck } from 'lucide-react'
 import { ApiUser, getCurrentUser, getToken, loginRequest, logoutRequest, onUnauthorized, primaryRole, UserRole } from '@/lib/api'
 import { useHashRoute } from '@/lib/router'
 import { BrandMark } from '@/components/app/brand'
@@ -63,35 +63,47 @@ function LoginView({ onLogin, notice, onRecover }: { onLogin: (user: ApiUser) =>
   }
 
   return (
-    <main className="login-shell">
-      <div className="login-visual">
-        <div className="login-visual-image" />
-        <div className="image-tint" />
-        <div className="visual-copy">
-          <div className="eyebrow"><span /> SISTEMA ACADÉMICO INTEGRAL</div>
-          <h1>Tu trayectoria<br /><em>también cuenta.</em></h1>
-          <p>Gestiona la homologación de tus estudios con transparencia, agilidad y el respaldo de la Universidad Estatal de Bolívar.</p>
-          <div className="visual-footer"><span className="flag-dot blue-dot" /><span className="flag-dot white-dot" /><span className="flag-dot red-dot" /> Guaranda · Ecuador</div>
+    <main className="ueb-login">
+      <header className="ueb-login-header">
+        <div className="ueb-login-header-inner">
+          <div className="ueb-login-identity">
+            <img src="/LOGO%20UEB.webp" alt="Universidad Estatal de Bolívar" />
+            <span>Sistema de Homologación y Reconocimiento</span>
+          </div>
+          <a href="#acceso" className="ueb-login-header-action">Iniciar sesión <ArrowRight size={16} aria-hidden="true" /></a>
         </div>
-        <div className="mountain-badge"><ShieldCheck size={16} /> Plataforma segura UEB</div>
-      </div>
-      <section className="login-panel">
-        <div className="login-content">
-          <div className="login-top"><BrandMark /><div className="login-brand-actions"><div className="mascot-wrap"><img src="/images/foxi-login.png" alt="Foxi, mascota de la UEB" /></div><button className="help-button" aria-label="Ayuda">?</button></div></div>
-          <p className="section-kicker">PORTAL DE HOMOLOGACIÓN</p>
-          <h2>Bienvenido de nuevo</h2>
-          <p className="login-subtitle">Ingresa tus credenciales para continuar con tu solicitud.</p>
+      </header>
+      <div className="ueb-login-main">
+        <section className="ueb-login-hero" aria-labelledby="ueb-hero-title">
+          <span className="ueb-login-hero-watermark" aria-hidden="true">GUARANDA, ECUADOR</span>
+          <div className="ueb-login-hero-copy">
+            <p className="ueb-login-hero-kicker">SISTEMA ACADÉMICO INTEGRAL</p>
+            <h1 id="ueb-hero-title">Tu trayectoria<br /><strong>también cuenta.</strong></h1>
+            <p>Gestiona la homologación de tus estudios con transparencia, agilidad y el respaldo de la Universidad Estatal de Bolívar.</p>
+            <span className="ueb-login-location"><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" />Guaranda · Ecuador</span>
+          </div>
+        </section>
+        <section className="ueb-welcome-card" id="acceso" aria-labelledby="ueb-welcome-title">
+          <div className="ueb-login-panel-top">
+            <div className="ueb-login-panel-brand"><span><GraduationCap size={22} aria-hidden="true" /></span><div><strong>UEB</strong><small>Universidad Estatal de Bolívar</small></div></div>
+            <span className="ueb-login-help" aria-hidden="true">?</span>
+          </div>
+          <div className="ueb-welcome-body">
+            <img className="ueb-login-mascot" src="/images/foxi-login.png" alt="Foxi, mascota de la Universidad Estatal de Bolívar" />
+            <h2 id="ueb-welcome-title">Bienvenido de nuevo</h2>
+            <p className="login-subtitle">Ingresa tus credenciales para continuar con tu solicitud.</p>
           {notice && <p className="form-notice" role="status">{notice}</p>}
           <form onSubmit={handleSubmit}>
-            <label>Correo electrónico<input type="email" placeholder="nombre@ejemplo.com" value={email} onChange={(event) => { setEmail(event.target.value); setError('') }} autoComplete="username" required /></label>
+            <label>Correo institucional<input type="email" placeholder="nombre@ejemplo.com" value={email} onChange={(event) => { setEmail(event.target.value); setError('') }} autoComplete="username" required /></label>
             <label>Contraseña<div className="password-field"><input type={showPassword ? 'text' : 'password'} placeholder="••••••••" value={password} onChange={(event) => { setPassword(event.target.value); setError('') }} autoComplete="current-password" required /><button type="button" className="password-toggle" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}</button></div></label>
             <div className="form-row"><label className="remember"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> <span>Recordarme</span></label><button type="button" className="link-button" onClick={onRecover}>¿Olvidaste tu contraseña?</button></div>
             {error && <p className="form-error" role="alert">{error}</p>}<button className="primary-button" type="submit" disabled={loading}>{loading ? 'Validando...' : 'Ingresar al sistema'} {!loading && <ArrowRight size={17} />}</button>
           </form>
           <div className="login-note"><ShieldCheck size={15} /> Tus datos están protegidos por la infraestructura institucional.</div>
         </div>
-        <footer className="login-footer"><span>© {new Date().getFullYear()} UEB</span><span>Soporte técnico</span><span>Política de privacidad</span></footer>
-      </section>
+          <footer className="ueb-login-panel-footer"><span>© {new Date().getFullYear()} UEB</span><span>Soporte técnico</span><span>Política de privacidad</span></footer>
+        </section>
+      </div>
     </main>
   )
 }

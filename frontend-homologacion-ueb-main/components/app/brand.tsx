@@ -1,10 +1,5 @@
-import { GraduationCap } from 'lucide-react'
-
 export function BrandMark({ compact = false }: { compact?: boolean }) {
-  return (
-    <div className="brand-mark">
-      <div className="brand-shield" aria-hidden="true"><GraduationCap size={20} strokeWidth={2.2} /></div>
-      {!compact && <div><strong>UEB</strong><span>Universidad Estatal de Bolívar</span></div>}
-    </div>
-  )
+  if (!compact) return <div className="brand-mark official-brand"><img src="/LOGO%20UEB.webp" width={172} height={36} alt="Universidad Estatal de Bolívar" /></div>
+
+  return <div className="brand-mark"><div className="brand-shield" aria-hidden="true">UEB</div></div>
 }
