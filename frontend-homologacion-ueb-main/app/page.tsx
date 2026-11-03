@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { FormEvent, useEffect, useState } from 'react'
-import { ArrowRight, ArrowUpRight, Eye, EyeOff, ShieldCheck, Mail, LockKeyhole, LoaderCircle } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Eye, EyeOff, GraduationCap, ShieldCheck, Mail, LockKeyhole, LoaderCircle } from 'lucide-react'
 import loginStyles from './login.module.css'
 import { AuthLayout, AuthCardHeader } from '@/components/app/auth-layout'
 import { ApiUser, getCurrentUser, getToken, loginRequest, logoutRequest, onUnauthorized, primaryRole, UserRole } from '@/lib/api'
@@ -72,9 +72,12 @@ function LoginView({ onLogin, notice, onRecover }: { onLogin: (user: ApiUser) =>
     <AuthLayout>
         <div className={`${loginStyles.formContainer} ueb-welcome-body`} id="acceso">
           <AuthCardHeader />
-          <p className={loginStyles.formEyebrow}>CONTINÚA TU TRAYECTORIA</p>
-          <h2 id="ueb-welcome-title">Qué bueno verte{' '}<br /><span>de nuevo.</span></h2>
-          <p className={loginStyles.subtitle}>Ingresa a tu espacio académico. Tu siguiente<br className={loginStyles.desktopBreak} /> paso comienza con una sesión.</p>
+          <div className={loginStyles.welcomeIntro}>
+            <p className={loginStyles.formEyebrow}>ACCESO A TU CUENTA</p>
+            <h2 id="ueb-welcome-title">Bienvenido{' '}<br /><span>de nuevo.</span></h2>
+            <div className={loginStyles.welcomeOrbit} aria-hidden="true"><span /><GraduationCap size={29} strokeWidth={1.5} /></div>
+            <p className={loginStyles.subtitle}>Tu próximo paso académico comienza aquí.</p>
+          </div>
           {notice && <p className={loginStyles.notice} role="status">{notice}</p>}
           <form onSubmit={handleSubmit} className={loginStyles.form} aria-busy={loading}>
             <div className={loginStyles.field}>

@@ -37,6 +37,7 @@ export function AuthLayout({ children, contentId = 'acceso', titleId = 'ueb-welc
 
 export function AuthCardHeader({ icon = <GraduationCap size={25} strokeWidth={1.6} /> }: { icon?: ReactNode }) {
   return <div className={styles.cardHeader}>
+    <span className={styles.cardWatermark} aria-hidden="true">UEB</span>
     <div className={styles.welcomeIcon}>{icon}</div>
     <div className={styles.cardHeaderCopy}><span>UNIVERSIDAD ESTATAL DE BOLÍVAR</span><strong>Tu espacio académico</strong></div>
     <ShieldCheck className={styles.cardHeaderSeal} size={25} strokeWidth={1.4} aria-hidden="true" />
