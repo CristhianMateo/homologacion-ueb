@@ -224,9 +224,11 @@ class OfficialReportTest extends CoordinatorWorkflowTestCase
         if (! is_file(config('official_reports.office_binary'))) {
             $this->markTestSkipped('LibreOffice no está instalado en este entorno de pruebas.');
         }
+        $previousLimit = (int) ini_get('max_execution_time');
         $c = $this->prepared(true);
         $result = app(OfficialReportService::class)->render($c['solicitud'], $c['data']);
         $this->assertStringStartsWith('%PDF-', $result['pdf']);
         $this->assertGreaterThan(15000, strlen($result['pdf']));
+        $this->assertSame($previousLimit, (int) ini_get('max_execution_time'));
     }
 }

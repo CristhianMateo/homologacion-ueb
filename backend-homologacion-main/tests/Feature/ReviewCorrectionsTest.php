@@ -89,12 +89,16 @@ class ReviewCorrectionsTest extends CoordinatorWorkflowTestCase
         $service->confirm($new->id, $c['coordinator']);
         $this->assertEquals(8, StudentRegister::sole()->ciclo_academico);
         $repeat = $service->preview(UploadedFile::fake()->createWithContent('repeat.csv', implode(',', StudentImportService::HEADERS_WITH_CYCLE)."\n".$row.',2'), null, $c['coordinator']);
-        $this->assertSame('existente', $repeat->filas[0]['estado']);
+        $this->assertSame('error', $repeat->filas[0]['estado']);
+        $this->assertStringContainsString('no se sobrescribirá', implode(' ', $repeat->filas[0]['errores']));
         $service->confirm($repeat->id, $c['coordinator']);
         $this->assertEquals(8, StudentRegister::sole()->ciclo_academico);
         foreach (['9', '0', 'abc'] as $cycle) {
             $bad = $service->preview(UploadedFile::fake()->createWithContent('invalid.csv', implode(',', StudentImportService::HEADERS_WITH_CYCLE)."\n".$row.','.$cycle), null, $c['coordinator']);
-            $this->assertSame('error', $bad->filas[0]['estado']);
+            $this->assertSame('existente', $bad->filas[0]['estado']);
+            $this->assertNotEmpty($bad->filas[0]['advertencias']);
+            $service->confirm($bad->id, $c['coordinator'], true);
+            $this->assertEquals(8, StudentRegister::sole()->ciclo_academico);
         }
     }
 

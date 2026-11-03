@@ -16,12 +16,19 @@ class OfficePdfConverter
         $profileUri = str_replace('%3A', ':', $profileUri);
         $process = new Process([$binary, '-env:UserInstallation='.$profileUri, '--headless', '--nologo', '--nodefault', '--nofirststartwizard', '--convert-to', 'pdf:writer_pdf_Export', '--outdir', $directory, $document]);
         $timeout = (int) config('official_reports.conversion_timeout');
-        set_time_limit($timeout + 15);
+        $previousLimit = (int) ini_get('max_execution_time');
+        if ($previousLimit > 0) {
+            set_time_limit(max($previousLimit, $timeout + 15));
+        }
         $process->setTimeout($timeout);
         try {
             $process->run();
         } catch (ProcessTimedOutException) {
             abort(503, 'La conversión del Word excedió el tiempo disponible. El borrador se conserva; reintente la vista previa.');
+        } finally {
+            if ($previousLimit > 0) {
+                set_time_limit($previousLimit);
+            }
         }
         $pdf = $directory.'/'.pathinfo($document, PATHINFO_FILENAME).'.pdf';
         abort_unless($process->isSuccessful() && is_file($pdf), 503, 'No se pudo convertir el Word institucional a PDF. El borrador se conserva; reintente la generación.');
