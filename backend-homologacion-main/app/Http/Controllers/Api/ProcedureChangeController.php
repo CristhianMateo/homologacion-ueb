@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
 use App\Services\ProcedureChangeService;
+use App\Services\SecretaryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -21,8 +21,8 @@ class ProcedureChangeController extends Controller
     public function catalog(Request $request): JsonResponse
     {
         $user = $request->user();
-        $ids = $user->hasRole('coordinador') ? $user->carrerasCoordinadas()->pluck('carreras.id') : $user->carrerasSecretaria()->pluck('carreras.id');
+        $ids = $user->hasRole('coordinador') ? $user->carrerasCoordinadas()->pluck('carreras.id') : app(SecretaryService::class)->careerIds($user);
 
-        return response()->json(['secretarias' => User::role('secretaria')->where('cuenta_activa', true)->whereHas('carrerasSecretaria', fn ($q) => $q->whereIn('carreras.id', $ids))->with('carrerasSecretaria:id,nombre')->get(['id', 'nombres_completos'])]);
+        return response()->json(['secretarias' => app(SecretaryService::class)->secretariesForCareers(collect($ids)->all())->with('carrerasSecretaria:id,nombre')->get(['id', 'nombres_completos'])]);
     }
 }

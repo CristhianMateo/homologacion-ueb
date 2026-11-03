@@ -60,7 +60,7 @@ def cell(text, width, color, span=1, bold=False):
 
 
 def comparison_table(recognition):
-    pixels = [25, 33, 115, 39, 32, 142, 36, 83] if recognition else [25, 33, 71, 110, 19, 32, 52, 23, 29, 112, 19, 34, 49, 88]
+    pixels = [25, 33, 115, 39, 32, 130, 36, 45, 83] if recognition else [25, 33, 71, 110, 19, 32, 52, 23, 29, 112, 19, 34, 49, 88]
     target_width = 7605 if recognition else 9071
     widths = [round(x * target_width / sum(pixels)) for x in pixels]
     widths[-1] += target_width - sum(widths)
@@ -96,8 +96,8 @@ def comparison_table(recognition):
             final = cell('Informe Final' if first else '', widths[-1], 'E2EFDA', bold=True)
             E.SubElement(final.find('w:tcPr', NS), f'{{{W}}}vMerge', {f'{{{W}}}val': 'restart' if first else 'continue'})
             row.append(final)
-    headings = ['No.', 'Ciclo', 'Asignatura', 'Calif.', 'Ciclo', 'Asignatura', 'Calif.', 'Resultado'] if recognition else ['No.', 'Ciclo', 'Periodo', 'Asignatura', 'Cr.', 'Calif.', 'Status', 'No.', 'Ciclo', 'Asignatura', 'Cr.', 'Calif.', '% de coincidencia', 'Resultado']
-    values = ['fila', 'ciclo_origen', 'origen', 'calificacion_origen', 'ciclo_destino', 'destino', 'calificacion_destino', 'resultado'] if recognition else ['fila', 'ciclo_origen', 'periodo_origen', 'origen', 'creditos_origen', 'calificacion_origen', 'estado_origen', 'numero_destino', 'ciclo_destino', 'destino', 'creditos_destino', 'calificacion_destino', 'coincidencia', 'resultado']
+    headings = ['No.', 'Ciclo', 'Asignatura', 'Calif.', 'Ciclo', 'Asignatura', 'Calif.', 'Similitud %', 'Resultado'] if recognition else ['No.', 'Ciclo', 'Periodo', 'Asignatura', 'Cr.', 'Calif.', 'Status', 'No.', 'Ciclo', 'Asignatura', 'Cr.', 'Calif.', '% de coincidencia', 'Resultado']
+    values = ['fila', 'ciclo_origen', 'origen', 'calificacion_origen', 'ciclo_destino', 'destino', 'calificacion_destino', 'coincidencia', 'resultado'] if recognition else ['fila', 'ciclo_origen', 'periodo_origen', 'origen', 'creditos_origen', 'calificacion_origen', 'estado_origen', 'numero_destino', 'ciclo_destino', 'destino', 'creditos_destino', 'calificacion_destino', 'coincidencia', 'resultado']
     for texts, header in [(headings, True), (['${'+v+'}' for v in values], False)]:
         row = E.SubElement(table, f'{{{W}}}tr', {f'{{{W}}}rsidR': '00000000'})
         if header:

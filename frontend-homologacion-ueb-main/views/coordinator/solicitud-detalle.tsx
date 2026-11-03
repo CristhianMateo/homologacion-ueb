@@ -8,7 +8,6 @@ import { academicConclusion, docEstadoLabels, estadoLabel, formatDate } from '@/
 import { href } from '@/lib/router'
 import { Alert, Empty, Field, fieldError, KeyValue, Loading, PageHeader, Panel, StatusPill, Timeline, WorkflowProgress, useAction, useAsync } from '@/components/app/ui'
 import { ComparisonPreview, CurriculumComparison, CorrespondenceTable } from './curriculum-comparison'
-import { OfficialReportPreparation } from '@/components/app/official-report-preparation'
 import { AcademicDocuments } from './academic-documents'
 import { ProcedureChange } from './procedure-change'
 import { Malla } from './catalogo'
@@ -197,7 +196,7 @@ function Analisis({ s, onChanged }: { s: Detalle; onChanged: () => void }) {
       ['Cobertura de destino', s.resultado.porcentaje_cobertura != null ? s.resultado.porcentaje_cobertura + '%' : 'Sin registro'],
       ['Informe', s.resultado.informe_tecnico_disponible ? 'Disponible' : 'Pendiente de generación'],
     ]} /><p className="field-hint">La cobertura de destino se calcula como créditos reconocidos ÷ créditos totales de la malla de destino × 100. La similitud corresponde al contenido de cada equivalencia; son indicadores diferentes.</p><div className="page-actions">
-      {['revisado', 'aprobado'].includes(estado) && !s.resultado.informe_tecnico_disponible && <OfficialReportPreparation id={s.id} onGenerated={onChanged} />}
+      {['revisado', 'aprobado'].includes(estado) && !s.resultado.informe_tecnico_disponible && <div className="form-actions"><button className="btn btn-primary" type="button" onClick={() => document.getElementById('academic-report')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Continuar: preparar informe técnico</button></div>}
       {s.resultado.informe_tecnico_disponible && <button className="btn btn-outline" disabled={action.busy} onClick={() => action.run(() => download(`/coordinator/solicitudes/${s.id}/technical-report`, `informe-academico-${s.id}.pdf`))}><Download size={15} /> Descargar informe</button>}
     </div></div>}
   </Panel>
@@ -265,7 +264,7 @@ export function CoordinatorSolicitudDetalle({ id }: { id: number }) {
       {!s.resultado && ['pendiente','en_recepcion','en_revision','observado','en_proceso'].includes(estado) && <ProcedureChange internal={s.procedencia_origen==='interna'} id={s.id} careerId={s.carrera?.id} current={s.tramite?.id} secretaryId={s.secretaria_id} onChanged={refresh}/>}
       {estado === 'en_proceso' && s.tramite?.tipo_tramite.nombre !== 'reconocimiento' && <div className="workflow-next"><strong>Checklist aprobado. Continúa con la comparación de mallas y asignaturas.</strong><button type="button" className="btn btn-primary" onClick={() => document.getElementById('review-analysis')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Continuar a comparar mallas</button></div>}
       <div id="review-analysis" className="workflow-section"><Analisis s={s} onChanged={refresh} /></div>
-      {s.resultado&&<AcademicDocuments id={s.id} electronic={!!s.circuito_electronico} recognition={s.tramite?.tipo_tramite.nombre === 'reconocimiento'} generated={!!s.resultado.informe_tecnico_disponible} onChanged={refresh}/>}
+      {s.resultado&&<AcademicDocuments ready={['revisado', 'aprobado'].includes(s.estado_actual?.nombre ?? '')} id={s.id} electronic={!!s.circuito_electronico} recognition={s.tramite?.tipo_tramite.nombre === 'reconocimiento'} generated={!!s.resultado.informe_tecnico_disponible} onChanged={refresh}/>}
       {estado === 'en_consejo' && !s.resolucion && <ResolucionForm endpoint={`/coordinator/solicitudes/${s.id}/resolution`} onDone={refresh} />}
       {s.resolucion && (
         <Panel title="Resolución">

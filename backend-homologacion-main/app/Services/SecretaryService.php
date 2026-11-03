@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Carrera;
 use App\Models\EstadoDocumento;
 use App\Models\Solicitud;
 use App\Models\User;
@@ -15,7 +16,21 @@ class SecretaryService
 
     public function careerIds(User $actor): array
     {
-        return $actor->carrerasSecretaria()->where('activa', true)->where(fn ($q) => $q->whereNull('facultad_id')->orWhereHas('facultad', fn ($f) => $f->where('activa', true)))->pluck('carreras.id')->all();
+        $assigned = $actor->carrerasSecretaria()->select('carreras.id');
+        $faculties = $actor->carrerasSecretaria()->whereNotNull('facultad_id')->select('facultad_id');
+
+        return Carrera::where('activa', true)
+            ->where(fn ($q) => $q->whereNull('facultad_id')->orWhereHas('facultad', fn ($f) => $f->where('activa', true)))
+            ->where(fn ($q) => $q->whereIn('id', $assigned)->orWhereIn('facultad_id', $faculties))
+            ->pluck('id')->all();
+    }
+
+    public function secretariesForCareers(array $careerIds): Builder
+    {
+        $faculties = Carrera::whereIn('id', $careerIds)->whereHas('facultad', fn ($q) => $q->where('activa', true))->select('facultad_id');
+
+        return User::role('secretaria')->where('cuenta_activa', true)
+            ->whereHas('carrerasSecretaria', fn ($q) => $q->whereIn('carreras.id', $careerIds)->orWhereIn('facultad_id', $faculties));
     }
 
     public function solicitudes(User $actor): Builder

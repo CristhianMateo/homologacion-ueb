@@ -54,7 +54,7 @@ export function OfficialReportPreparation({ id, onGenerated }: { id: number; onG
   const groups = [...new Set(schema.campos.map(f => f.group))]
   return <section className="official-report-preparation" aria-label="Preparar informe institucional">
     <h3>Preparar informe desde el Word original</h3>
-    <p className="field-hint">Modelo: {schema.modelo}. Completa los datos, guarda el borrador y revisa el PDF antes de generar la versión para firma. Los textos fijos no se editan.</p>
+    <p className="field-hint" role="status">{schema.aviso}</p><p className="field-hint">Modelo: {schema.modelo}. Completa los datos, guarda el borrador y revisa el PDF antes de generar la versión para firma. Los textos fijos no se editan.</p>
     <Alert error={action.error} message={action.message} />
     <details className="official-report-automatic"><summary>Datos tomados del expediente</summary><dl>{Object.entries(schema.automaticos).map(([key,value]) => <div key={key}><dt>{key}</dt><dd>{value || 'Falta completar en el expediente'}</dd></div>)}</dl></details>
     <form onSubmit={view}>

@@ -1,6 +1,7 @@
 'use client'
 import { FormEvent, useEffect, useState } from 'react'
 import { ArrowRight, Check, GraduationCap, Layers, RotateCcw, Search, Users, X } from 'lucide-react'
+import { useCoordinatorCareer } from '@/components/app/coordinator-career'
 import { api } from '@/lib/api'
 import { href, navigate } from '@/lib/router'
 import { initials } from '@/lib/format'
@@ -18,6 +19,9 @@ function initialFilter(name: string) {
 export function RecognitionCycles() {
   const [cycle, setCycle] = useState(() => /^(?:[1-9]|10|none)$/.test(initialFilter('ciclo')) ? initialFilter('ciclo') : 'all')
   const [search, setSearch] = useState('')
+  const scope = useCoordinatorCareer()
+  const careerId = scope?.careerId ?? ''
+  useEffect(() => { setPage(1); setSelected({}); setTarget(''); setConfirming(false) }, [careerId])
   const [draft, setDraft] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
@@ -27,15 +31,15 @@ export function RecognitionCycles() {
   const [confirming, setConfirming] = useState(false)
   const action = useAction()
   const catalog = useAsync(() => api<{data: {carreras: Career[]}}>('/coordinator/student-register/catalog').then(result => result.data), [])
-  const careers = catalog.data?.carreras ?? []
+  const careers = (catalog.data?.carreras ?? []).filter(c => !careerId || c.id === Number(careerId))
   const cycleCount = Math.max(0, ...careers.map(item => item.numero_ciclos ?? 10))
   useEffect(() => {
     if (catalog.data && Number(cycle) > cycleCount) setCycle('all')
   }, [catalog.data, cycle, cycleCount])
-  const summaryKey = JSON.stringify([search, revision])
-  const queryKey = JSON.stringify([cycle, search, page, pageSize, revision])
-  const summary = useAsync(() => api<{data: CycleSummary}>('/coordinator/student-register/cycle-summary', { query: { search }, fresh: true }).then(result => ({ key: summaryKey, result: result.data })), [search, revision])
-  const students = useAsync(() => api<StudentPage>('/coordinator/student-register', { query: { ciclo: cycle === 'all' || cycle === 'none' ? undefined : cycle, sin_ciclo: cycle === 'none' ? 1 : undefined, search, page, per_page: pageSize }, fresh: true }).then(result => ({ key: queryKey, result })), [cycle, search, page, pageSize, revision])
+  const summaryKey = JSON.stringify([search, revision, careerId])
+  const queryKey = JSON.stringify([cycle, search, page, pageSize, revision, careerId])
+  const summary = useAsync(() => api<{data: CycleSummary}>('/coordinator/student-register/cycle-summary', { query: { search, carrera_id:careerId||undefined }, fresh: true }).then(result => ({ key: summaryKey, result: result.data })), [search, revision, careerId])
+  const students = useAsync(() => api<StudentPage>('/coordinator/student-register', { query: { carrera_id:careerId||undefined, ciclo: cycle === 'all' || cycle === 'none' ? undefined : cycle, sin_ciclo: cycle === 'none' ? 1 : undefined, search, page, per_page: pageSize }, fresh: true }).then(result => ({ key: queryKey, result })), [cycle, search, page, pageSize, revision, careerId])
   const totals = summary.data?.key === summaryKey ? summary.data.result : null
   const current = students.data?.key === queryKey ? students.data.result : null
   const loading = students.loading || students.refreshing || (!current && !students.error)

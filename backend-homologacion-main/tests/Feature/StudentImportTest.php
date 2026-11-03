@@ -137,6 +137,90 @@ class StudentImportTest extends CoordinatorWorkflowTestCase
         $this->assertDatabaseMissing('student_registers', ['cedula' => 'SCOPE001']);
     }
 
+    public function test_csv_cycle_is_saved_for_new_students_and_completes_missing_cycle_on_reimport(): void
+    {
+        $c = $this->scenario();
+        $secretary = User::factory()->create();
+        $secretary->assignRole('secretaria');
+        $secretary->carrerasSecretaria()->attach($c['career']);
+        $existing = $this->cycleRecord($c, 'MISSING');
+        $csv = implode(',', StudentImportService::HEADERS_WITH_CYCLE)."\n"
+            ."pasaporte,{$existing->cedula},{$existing->nombres},{$existing->apellidos},{$existing->email},,{$c['career']->nombre},2\n"
+            ."pasaporte,NEWCYCLE,Ana,Nueva,newcycle@example.test,,{$c['career']->nombre},3\n";
+        $file = UploadedFile::fake()->createWithContent('ciclos.csv', $csv);
+        $base = '/api/v1/coordinator/student-imports';
+        $id = $this->postJson($base.'/preview', ['archivo' => $file])->assertCreated()->assertJsonPath('data.filas.0.estado', 'existente')->assertJsonPath('data.filas.0.completar_ciclo', true)->json('data.id');
+        $this->assertNull($existing->fresh()->ciclo_academico);
+        $this->postJson($base.'/'.$id.'/confirm')->assertOk()->assertJsonPath('data.resultado.ciclos_completados', 1)->assertJsonPath('data.resultado.creados', 1);
+        $this->postJson($base.'/'.$id.'/confirm')->assertOk()->assertJsonPath('data.resultado.ciclos_completados', 1);
+        $this->assertEquals(2, $existing->fresh()->ciclo_academico);
+        $this->asUser($secretary);
+        $this->getJson('/api/v1/secretary/students?ciclo=2')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $existing->id);
+        $this->getJson('/api/v1/secretary/students?ciclo=3')->assertOk()->assertJsonPath('data.0.cedula', 'NEWCYCLE');
+    }
+
+    public function test_csv_never_overwrites_a_different_existing_cycle_or_clears_it(): void
+    {
+        $c = $this->scenario();
+        $existing = $this->cycleRecord($c, 'KEEP', ['ciclo_academico' => 2]);
+        $data = $existing->only(['cedula', 'tipo_identificacion', 'email', 'nombres', 'apellidos', 'carrera_id']);
+        $service = app(StudentImportService::class);
+        $this->assertSame('error', $service->validateRow([...$data, 'ciclo_academico' => 4], $c['coordinator'])['estado']);
+        $this->assertFalse($service->validateRow([...$data, 'ciclo_academico' => null], $c['coordinator'])['completar_ciclo']);
+        $csv = implode(',', StudentImportService::HEADERS_WITH_CYCLE)."\n"."pasaporte,{$existing->cedula},{$existing->nombres},{$existing->apellidos},{$existing->email},,{$c['career']->nombre},3\n";
+        $existing->update(['ciclo_academico' => null]);
+        $id = $this->postJson('/api/v1/coordinator/student-imports/preview', ['archivo' => UploadedFile::fake()->createWithContent('ciclos.csv', $csv)])->assertCreated()->json('data.id');
+        $existing->update(['ciclo_academico' => 2]);
+        $this->postJson('/api/v1/coordinator/student-imports/'.$id.'/confirm')->assertOk()->assertJsonPath('data.resultado.errores', 1)->assertJsonPath('data.resultado.ciclos_completados', 0);
+        $this->assertEquals(2, $existing->fresh()->ciclo_academico);
+    }
+
+    public function test_csv_import_allows_multiple_students_without_optional_columns_and_keeps_missing_emails_distinct(): void
+    {
+        $c = $this->scenario();
+        $file = UploadedFile::fake()->createWithContent('opcionales.csv', "apellidos,carrera,cedula,nombres,tipo_identificacion\nPerez,{$c['career']->nombre},EMPTY001,Ana,pasaporte\nRios,{$c['career']->nombre},EMPTY002,Luis,pasaporte\n");
+        $id = $this->postJson('/api/v1/coordinator/student-imports/preview', ['archivo' => $file])->assertCreated()->assertJsonPath('data.filas.0.estado', 'nuevo')->assertJsonPath('data.filas.1.estado', 'nuevo')->json('data.id');
+        $this->postJson('/api/v1/coordinator/student-imports/'.$id.'/confirm')->assertOk()->assertJsonPath('data.resultado.creados', 2);
+        $this->assertSame(2, StudentRegister::whereIn('cedula', ['EMPTY001', 'EMPTY002'])->whereNull('email')->whereNull('numero_celular')->whereNull('ciclo_academico')->count());
+    }
+
+    public function test_invalid_optional_csv_values_require_warning_acceptance_without_rejecting_the_student(): void
+    {
+        $c = $this->scenario();
+        $file = UploadedFile::fake()->createWithContent('advertencias.csv', implode(',', StudentImportService::HEADERS_WITH_CYCLE)."\npasaporte,WARN001,Ana,Perez,correo-incorrecto,123,{$c['career']->nombre},99\n");
+        $id = $this->postJson('/api/v1/coordinator/student-imports/preview', ['archivo' => $file])->assertCreated()->assertJsonPath('data.filas.0.estado', 'nuevo')->assertJsonCount(3, 'data.filas.0.advertencias')->assertJsonPath('data.filas.0.datos.email', null)->json('data.id');
+        $url = '/api/v1/coordinator/student-imports/'.$id.'/confirm';
+        $this->postJson($url)->assertUnprocessable()->assertJsonValidationErrors('aceptar_advertencias');
+        $this->assertDatabaseMissing('student_registers', ['cedula' => 'WARN001']);
+        $this->postJson($url, ['aceptar_advertencias' => true])->assertOk()->assertJsonPath('data.resultado.creados', 1);
+        $this->postJson($url)->assertOk()->assertJsonPath('data.resultado.creados', 1);
+        $this->assertDatabaseHas('student_registers', ['cedula' => 'WARN001', 'email' => null, 'numero_celular' => null, 'ciclo_academico' => null]);
+    }
+
+    public function test_reimport_can_complete_missing_email_without_overwriting_existing_contact_or_creating_an_account(): void
+    {
+        $c = $this->scenario();
+        $record = $this->cycleRecord($c, 'EMAIL', ['email' => null]);
+        $users = User::count();
+        $csv = implode(',', StudentImportService::HEADERS_WITH_CYCLE)."\n"."pasaporte,{$record->cedula},{$record->nombres},{$record->apellidos},complete@example.test,,{$c['career']->nombre},2\n";
+        $id = $this->postJson('/api/v1/coordinator/student-imports/preview', ['archivo' => UploadedFile::fake()->createWithContent('completar.csv', $csv)])->assertCreated()->assertJsonPath('data.filas.0.completar_email', true)->json('data.id');
+        $this->postJson('/api/v1/coordinator/student-imports/'.$id.'/confirm')->assertOk()->assertJsonPath('data.resultado.correos_completados', 1);
+        $this->assertSame('complete@example.test', $record->fresh()->email);
+        $this->assertSame($users, User::count());
+        $data = $record->fresh()->only(['tipo_identificacion', 'cedula', 'nombres', 'apellidos', 'email', 'carrera_id']);
+        $this->assertSame('error', app(StudentImportService::class)->validateRow([...$data, 'email' => 'different@example.test'], $c['coordinator'])['estado']);
+    }
+
+    public function test_import_required_field_errors_are_readable_in_spanish(): void
+    {
+        $c = $this->scenario();
+        $file = UploadedFile::fake()->createWithContent('faltantes.csv', implode(',', StudentImportService::HEADERS)."\npasaporte,REQUIRED001,,Perez,,,\n");
+        $errors = $this->postJson('/api/v1/coordinator/student-imports/preview', ['archivo' => $file])->assertCreated()->assertJsonPath('data.filas.0.estado', 'error')->json('data.filas.0.errores');
+        $this->assertStringNotContainsString('validation.', implode(' ', $errors));
+        $this->assertStringContainsString('nombres', implode(' ', $errors));
+        $this->assertStringContainsString('carrera', implode(' ', $errors));
+    }
+
     private function admin(): User
     {
         $u = User::factory()->create();

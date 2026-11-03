@@ -100,6 +100,7 @@ test('secretaria recibe, remite y cierra; administrador importa CSV', { timeout:
     await send('Emulation.setDeviceMetricsOverride',{width:390,height:1000,deviceScaleFactor:1,mobile:true})
     await send('Page.navigate',{url:`${base}/#/estudiantes`})
     await until("document.querySelector('select[aria-label=\"Carrera del estudiante\"] option[value=\"1\"]')")
+    await evaluate("document.querySelector('[data-cycle=none]').click()")
     await until("document.body.textContent.includes('Ana Perez')")
     await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Iniciar trámite')).click()")
     await until("document.querySelector('.secretary-start-form')")

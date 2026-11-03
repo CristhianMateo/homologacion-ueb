@@ -30,6 +30,16 @@ class StudentIntakeService
                 app(RecognitionScopeService::class)->validate($actor, $data['procedencia'], isset($data['carrera_origen_id']) ? (int) $data['carrera_origen_id'] : null);
             }
             $record = StudentRegister::whereIn('carrera_id', ($recognition ? app(CoordinatorAccessService::class)->careerIds($actor) : app(SecretaryService::class)->careerIds($actor)))->lockForUpdate()->findOrFail($data['registro_id']);
+            if (! $record->email) {
+                $email = strtolower(trim($data['email'] ?? ''));
+                if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                    throw ValidationException::withMessages(['email' => 'Complete un correo válido antes de crear la cuenta e iniciar el trámite.']);
+                }
+                if (StudentRegister::where('email', $email)->whereKeyNot($record->id)->exists() || User::where('email', $email)->where('cedula', '!=', $record->cedula)->exists()) {
+                    throw ValidationException::withMessages(['email' => 'El correo ya pertenece a otro estudiante o cuenta.']);
+                }
+                $record->update(['email' => $email]);
+            }
             $assignment = CoordinadorCarrera::with(['carrera.facultad', 'coordinador'])->lockForUpdate()->findOrFail($data['coordinador_carrera_id']);
             abort_if(isset($data['facultad_id']) && $assignment->carrera->facultad_id !== (int) $data['facultad_id'], 422, 'La carrera no pertenece a la facultad seleccionada.');
             abort_if($recognition && $assignment->coordinador_id !== $actor->id, 403, 'Seleccione su propia coordinación.');

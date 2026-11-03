@@ -9,6 +9,7 @@ use App\Models\Solicitud;
 use App\Models\StudentRegister;
 use App\Models\TramiteProceso;
 use App\Models\User;
+use App\Services\SecretaryService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -49,6 +50,28 @@ class SecretaryWorkflowTest extends CoordinatorWorkflowTestCase
         $c['career']->modalidades()->syncWithoutDetaching([$m->id]);
 
         return ['registro_id' => $student->id, 'coordinador_carrera_id' => $c['assignment']->id, 'tramite_proceso_id' => $c['solicitud']->tramite_proceso_id, 'modalidad_id' => $m->id, 'procedencia' => 'externa', 'universidad_origen' => 'Universidad de Cuenca', 'carrera_origen' => 'Software', 'tipo_institucion' => 'publica', 'periodo_cursado' => 'Primer ciclo / semestre'];
+    }
+
+    public function test_secretary_can_browse_all_active_careers_of_her_faculty_only(): void
+    {
+        $c = $this->scenario();
+        $secretary = $this->secretary($c);
+        $sibling = $c['career']->replicate()->fill(['nombre' => 'Otra carrera de la facultad']);
+        $sibling->save();
+        $inactive = $sibling->replicate()->fill(['nombre' => 'Carrera inactiva', 'activa' => false]);
+        $inactive->save();
+        $record = $this->register($c, $secretary);
+        $record->update(['carrera_id' => $sibling->id, 'ciclo_academico' => 2]);
+        $ids = app(SecretaryService::class)->careerIds($secretary);
+        $this->assertContains($sibling->id, $ids);
+        $this->assertNotContains($inactive->id, $ids);
+        $this->assertNotContains($c['otherCareer']->id, $ids);
+        $this->getJson('/api/v1/secretary/catalog')->assertOk()->assertJsonFragment(['nombre' => $sibling->nombre]);
+        $this->getJson('/api/v1/secretary/students?carrera_id='.$sibling->id.'&ciclo=2')->assertOk()->assertJsonPath('total', 1);
+        $this->getJson('/api/v1/secretary/students/cycle-summary?carrera_id='.$sibling->id)->assertOk()->assertJsonPath('data.total', 1);
+        $this->assertTrue(app(SecretaryService::class)->secretariesForCareers([$sibling->id])->whereKey($secretary->id)->exists());
+        $secretary->carrerasSecretaria()->detach();
+        $this->assertSame([], app(SecretaryService::class)->careerIds($secretary));
     }
 
     public function test_bulk_reception_is_scoped_idempotent_and_does_not_approve_or_remit(): void
@@ -97,6 +120,41 @@ class SecretaryWorkflowTest extends CoordinatorWorkflowTestCase
             ->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/v1/secretary/students?carrera_id='.$c['otherCareer']->id)
             ->assertUnprocessable()->assertJsonValidationErrors('carrera_id');
+    }
+
+    public function test_secretary_cycle_summary_counts_only_assigned_careers_and_search_results(): void
+    {
+        $c = $this->scenario();
+        $secretary = $this->secretary($c);
+        $student = $this->register($c, $secretary);
+        $student->update(['ciclo_academico' => 3]);
+        $student->replicate()->fill(['cedula' => 'CYCLE4', 'email' => 'cycle4@example.test', 'ciclo_academico' => 4, 'nombres' => 'Luis'])->save();
+        $student->replicate()->fill(['cedula' => 'UNKNOWN', 'email' => 'unknown@example.test', 'ciclo_academico' => null])->save();
+        $student->replicate()->fill(['cedula' => 'FOREIGN', 'email' => 'foreign@example.test', 'carrera_id' => $c['otherCareer']->id])->save();
+        $url = '/api/v1/secretary/students/cycle-summary';
+        $this->getJson($url)->assertOk()->assertJsonPath('data.total', 3)->assertJsonPath('data.con_ciclo', 2)->assertJsonPath('data.sin_ciclo', 1)->assertJsonPath('data.ciclos', [['ciclo' => 3, 'total' => 1], ['ciclo' => 4, 'total' => 1]]);
+        $this->getJson($url.'?search=Luis&carrera_id='.$c['career']->id)->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.sin_ciclo', 0)->assertJsonPath('data.ciclos', [['ciclo' => 4, 'total' => 1]]);
+        $this->getJson($url.'?carrera_id='.$c['otherCareer']->id)->assertUnprocessable();
+        $this->asUser($c['coordinator']);
+        $this->getJson($url)->assertForbidden();
+    }
+
+    public function test_student_imported_without_email_must_complete_it_before_account_creation(): void
+    {
+        $c = $this->scenario();
+        $secretary = $this->secretary($c);
+        $record = $this->register($c, $secretary);
+        $record->update(['email' => null]);
+        $body = $this->body($c, $record);
+        $users = User::count();
+        $this->postJson('/api/v1/secretary/solicitudes', $body)->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->assertSame($users, User::count());
+        $this->assertNull($record->fresh()->user_id);
+        $this->postJson('/api/v1/secretary/solicitudes', [...$body, 'email' => $c['otherCoordinator']->email])->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->assertNull($record->fresh()->email);
+        $this->postJson('/api/v1/secretary/solicitudes', [...$body, 'email' => 'completed-intake@example.test'])->assertCreated();
+        $this->assertSame('completed-intake@example.test', $record->fresh()->email);
+        $this->assertSame('completed-intake@example.test', $record->fresh()->account->email);
     }
 
     public function test_secretary_rejects_invalid_cycle_filters(): void

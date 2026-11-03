@@ -6,6 +6,7 @@ import { api, ApiUser, UserRole } from '@/lib/api'
 import { firstName, greeting, initials, todayLabel } from '@/lib/format'
 import { href } from '@/lib/router'
 import { ActionFeedback } from './ui'
+import { CoordinatorCareerProvider, CoordinatorCareerLabel } from './coordinator-career'
 import { AccessibilityPreferences } from './accessibility'
 
 export const roleLabels: Record<UserRole, string> = {
@@ -33,7 +34,6 @@ const navByRole: Record<UserRole, NavItem[]> = {
   ],
   coordinador: [
     { path: '', label: 'Panel principal', icon: LayoutDashboard },
-    { path: 'importar-estudiantes', label: 'Carga de estudiantes', icon: GraduationCap },
     { path: 'estudiantes', label: 'Estudiantes', icon: GraduationCap },
     { path: 'mallas', label: 'Mallas curriculares', icon: BookOpen },
     { path: 'homologacion', label: 'Homologación', icon: ClipboardCheck },
@@ -53,6 +53,7 @@ const navByRole: Record<UserRole, NavItem[]> = {
 export function AppShell({ user, role, section, onLogout, children }: { user: ApiUser; role: UserRole; section: string; onLogout: () => void; children: ReactNode }) {
   const institutional = role === 'administrador' || role === 'secretaria'
   const navActive = (path: string) => section === path
+    || (role === 'coordinador' && path === 'estudiantes' && section === 'importar-estudiantes')
     || (role === 'secretaria' && path === '' && section === 'homologacion')
     || (role === 'administrador' && ((path === 'estudiantes' && ['importar-estudiantes', 'importaciones'].includes(section)) || (path === 'informacion-academica' && ['catalogos', 'plantillas', 'firma-electronica', 'requisitos'].includes(section))))
   const RoleIcon = role === 'administrador' ? Users : role === 'coordinador' ? GraduationCap : UserRound
@@ -117,7 +118,7 @@ export function AppShell({ user, role, section, onLogout, children }: { user: Ap
   }, [role, section])
 
   return (
-    <main className={`dashboard-shell workspace-design${institutional ? ' admin-shell' : ''}${role === 'secretaria' ? ' secretary-shell' : ''}`}><ActionFeedback/>
+    <CoordinatorCareerProvider user={user} enabled={role === 'coordinador'}><main className={`dashboard-shell workspace-design${institutional ? ' admin-shell' : ''}${role === 'secretaria' ? ' secretary-shell' : ''}`}><ActionFeedback/>
       <aside id="workspace-menu" className={menuOpen ? 'sidebar open' : 'sidebar'} aria-label="Menú de la cuenta">
         <div className="sidebar-brand"><div className="sidebar-official-brand"><img src="/LOGO%20UEB.webp" width={860} height={177} alt="Universidad Estatal de Bolívar" /></div><button className="mobile-close" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú"><X size={20} /></button></div>
         {institutional ? <p className="admin-sidebar-description">Sistema de Homologación<br />o Reconocimiento</p> : <div className="workspace-label">ESPACIO DE TRABAJO</div>}
@@ -130,13 +131,13 @@ export function AppShell({ user, role, section, onLogout, children }: { user: Ap
         </nav>
         <div className="sidebar-bottom">
           <button className="nav-item logout" onClick={onLogout}><LogOut size={18} /> Cerrar sesión</button>
-          <div className="profile"><div className="avatar">{initials(user.nombres_completos)}</div><div><strong>{user.nombres_completos}</strong><span>{roleLabels[role]}</span></div><span className="online-dot" /></div>
+          <div className="profile"><div className="avatar">{initials(user.nombres_completos)}</div><div><strong>{user.nombres_completos}</strong><span>{roleLabels[role]}</span><CoordinatorCareerLabel compact /></div><span className="online-dot" /></div>
         </div>
       </aside>
       {menuOpen && <button className="sidebar-backdrop" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú" />}
       <section className="dashboard-main">
         <header ref={headerRef} className="dashboard-header">
-          <div className="header-title"><button className="menu-button" aria-expanded={menuOpen} aria-controls="workspace-menu" onClick={() => setMenuOpen(true)} aria-label="Abrir menú"><Menu size={21} /></button><div><p>{todayLabel()}</p><h1>{greeting()}, {firstName(user.nombres_completos)} <span>✦</span></h1></div></div>
+          <div className="header-title"><button className="menu-button" aria-expanded={menuOpen} aria-controls="workspace-menu" onClick={() => setMenuOpen(true)} aria-label="Abrir menú"><Menu size={21} /></button><div><p>{todayLabel()}</p><h1>{greeting()}, {firstName(user.nombres_completos)} <span>✦</span></h1><CoordinatorCareerLabel /></div></div>
           <div className="header-actions"><AccessibilityPreferences/>
             <span className={`role-chip role-${role}`}><RoleIcon size={14} aria-hidden="true" />{roleLabels[role]}</span>
             {<a className="icon-button notification" href={href('notificaciones')} aria-label={unread ? `${unread} notificaciones sin leer` : 'Notificaciones'}><Bell size={19} />{unread > 0 && <i />}</a>}
@@ -147,6 +148,6 @@ export function AppShell({ user, role, section, onLogout, children }: { user: Ap
         <div className="dashboard-content">{children}</div>
         <footer className="dashboard-footer"><span><span className="footer-logo">UEB</span> Sistema de Homologación Académica</span><span>Versión 1.0.0 · Ayuda y soporte</span></footer>
       </section>
-    </main>
+    </main></CoordinatorCareerProvider>
   )
 }

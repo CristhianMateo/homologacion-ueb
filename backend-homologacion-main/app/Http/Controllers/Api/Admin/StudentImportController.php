@@ -43,7 +43,7 @@ class StudentImportController extends Controller
 
     public function template(): Response
     {
-        return response("\xEF\xBB\xBF".implode(',', StudentImportService::HEADERS_WITH_CYCLE)."\r\npasaporte,AB12345,Nombres,Apellidos,estudiante@example.test,,NOMBRE EXACTO DE LA CARRERA,\r\n", 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="plantilla-estudiantes.csv"', 'Cache-Control' => 'private, no-store']);
+        return response("\xEF\xBB\xBF".implode(',', StudentImportService::HEADERS_WITH_CYCLE)."\r\n", 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="plantilla-estudiantes.csv"', 'Cache-Control' => 'private, no-store']);
     }
 
     public function preview(ImportStudentsRequest $r, StudentImportService $s): JsonResponse
@@ -54,7 +54,7 @@ class StudentImportController extends Controller
     public function confirm(Request $r, int $import, StudentImportService $s): JsonResponse
     {
         try {
-            return response()->json(['data' => $s->confirm($import, $r->user())]);
+            return response()->json(['data' => $s->confirm($import, $r->user(), $r->boolean('aceptar_advertencias'))]);
         } catch (QueryException $e) {
             if (in_array((string) $e->getCode(), ['23505', '23000'], true)) {
                 abort(409, 'Los datos cambiaron durante la importación. Cargue nuevamente el archivo; no se guardaron cambios parciales.');

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Carrera;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\SecretaryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -87,7 +88,7 @@ class AuthController extends Controller
             $data['facultades'] = $user->facultadesDecano()->get(['facultades.id', 'facultades.nombre'])->toArray();
         }
         if ($user->hasRole('secretaria')) {
-            $data['carreras_asignadas'] = $user->carrerasSecretaria()->get(['carreras.id', 'carreras.nombre'])->toArray();
+            $data['carreras_asignadas'] = Carrera::whereIn('id', app(SecretaryService::class)->careerIds($user))->get(['id', 'nombre'])->toArray();
         }
         if ($user->hasRole('coordinador')) {
             $data['carreras_coordinadas'] = $this->coordinatedCareers($user);

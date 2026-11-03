@@ -53,7 +53,7 @@ class StudentSolicitudService
             $assignment = $enrollment->coordinadorCarrera()->lockForUpdate()->firstOrFail();
             $coordinator = $assignment->coordinador;
             abort_if(! $recognition && (! $assignment->carrera->facultad_id || ! $assignment->carrera->facultad?->activa), 409, 'Configure una facultad activa para la carrera antes de iniciar Homologación.');
-            abort_unless(($actor->hasRole('coordinador') && $coordinator?->id === $actor->id) || ($actor->hasRole('secretaria') && $actor->carrerasSecretaria()->whereKey($assignment->carrera_id)->exists()), 403, 'La asignación no pertenece a este coordinador.');
+            abort_unless(($actor->hasRole('coordinador') && $coordinator?->id === $actor->id) || ($actor->hasRole('secretaria') && in_array($assignment->carrera_id, app(SecretaryService::class)->careerIds($actor))), 403, 'La asignación no pertenece a este coordinador.');
             abort_unless($assignment->carrera->activa && (! $assignment->carrera->facultad_id || $assignment->carrera->facultad->activa), 409, 'La carrera no está disponible.');
             abort_if($enrollment->modalidad_id && ! $enrollment->modalidad->activa, 409, 'La modalidad está inactiva.');
             abort_unless($coordinator?->cuenta_activa && $coordinator->hasRole('coordinador'), 409, 'La carrera no tiene un coordinador activo.');

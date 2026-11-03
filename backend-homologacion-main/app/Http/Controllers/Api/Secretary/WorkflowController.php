@@ -18,6 +18,7 @@ use App\Services\SecretaryService;
 use App\Services\SolicitudWorkflowService;
 use App\Services\StudentSolicitudService;
 use App\Services\UserService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,18 +46,35 @@ class WorkflowController extends Controller
     public function students(StudentRegisterFilterRequest $r, SecretaryService $s): JsonResponse
     {
         $data = $r->validated();
-        $q = StudentRegister::with('account:id,creador_id,cuenta_activa')->whereIn('carrera_id', $s->careerIds($r->user()));
-        $q->when($data['facultad_id'] ?? null, fn ($q, $faculty) => $q->whereHas('carrera', fn ($c) => $c->where('facultad_id', $faculty)));
-        $q->when($data['carrera_id'] ?? null, fn ($q, $career) => $q->where('carrera_id', $career));
+        $q = $this->studentQuery($r, $s)->with('account:id,creador_id,cuenta_activa');
         $q->when($data['ciclo'] ?? null, fn ($q, $cycle) => $q->where('ciclo_academico', $cycle));
         if ($r->boolean('sin_ciclo')) {
             $q->whereNull('ciclo_academico');
         }
+
+        return response()->json($q->orderBy('apellidos')->paginate(20)->through(fn (StudentRegister $student): array => [...$student->makeHidden('account')->toArray(), 'puede_reenviar_credenciales' => $student->account?->creador_id === $r->user()->id && $student->account?->cuenta_activa]));
+    }
+
+    private function studentQuery(StudentRegisterFilterRequest $r, SecretaryService $s): Builder
+    {
+        $data = $r->validated();
+        $q = StudentRegister::query()->whereIn('carrera_id', $s->careerIds($r->user()));
+        $q->when($data['facultad_id'] ?? null, fn ($q, $faculty) => $q->whereHas('carrera', fn ($c) => $c->where('facultad_id', $faculty)));
+        $q->when($data['carrera_id'] ?? null, fn ($q, $career) => $q->where('carrera_id', $career));
         if ($term = $data['search'] ?? null) {
             $q->where(fn ($q) => $q->whereLike('nombres', '%'.$term.'%')->orWhereLike('apellidos', '%'.$term.'%')->orWhereLike('cedula', '%'.$term.'%')->orWhereLike('email', '%'.$term.'%'));
         }
 
-        return response()->json($q->orderBy('apellidos')->paginate(20)->through(fn (StudentRegister $student): array => [...$student->makeHidden('account')->toArray(), 'puede_reenviar_credenciales' => $student->account?->creador_id === $r->user()->id && $student->account?->cuenta_activa]));
+        return $q;
+    }
+
+    public function cycleSummary(StudentRegisterFilterRequest $r, SecretaryService $s): JsonResponse
+    {
+        $groups = $this->studentQuery($r, $s)->select('ciclo_academico')->selectRaw('COUNT(*) AS total')->groupBy('ciclo_academico')->orderBy('ciclo_academico')->get();
+        $total = (int) $groups->sum('total');
+        $unknown = (int) ($groups->firstWhere('ciclo_academico', null)?->total ?? 0);
+
+        return response()->json(['data' => ['total' => $total, 'con_ciclo' => $total - $unknown, 'sin_ciclo' => $unknown, 'ciclos' => $groups->whereNotNull('ciclo_academico')->map(fn ($group) => ['ciclo' => (int) $group->ciclo_academico, 'total' => (int) $group->total])->values()]]);
     }
 
     public function credentials(Request $r, int $registro, SecretaryService $s, UserService $users): JsonResponse

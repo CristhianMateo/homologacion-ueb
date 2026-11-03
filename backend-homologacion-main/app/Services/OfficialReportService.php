@@ -65,10 +65,14 @@ class OfficialReportService
         $saved = $s->resultado?->informe_borrador ?? [];
         $latest = $s->documentosGenerados()->where('tipo', 'informe')->orderByDesc('version')->first();
 
+        $reference = ! (Str::contains(Str::lower(Str::ascii($s->carrera->nombre)), 'administracion de empresas') && Str::contains(Str::lower(Str::ascii($s->carrera->facultad?->nombre ?? '')), 'ciencias administrativas'));
+
         return [
-            'disponible' => Str::contains(Str::lower(Str::ascii($s->carrera->nombre)), 'administracion de empresas') && Str::contains(Str::lower(Str::ascii($s->carrera->facultad?->nombre ?? '')), 'ciencias administrativas'),
+            'referencia_pendiente_validacion' => $reference,
+            'disponible' => true,
+            'modelo_original_asignado' => Str::contains(Str::lower(Str::ascii($s->carrera->nombre)), 'administracion de empresas') && Str::contains(Str::lower(Str::ascii($s->carrera->facultad?->nombre ?? '')), 'ciencias administrativas'),
             'modelo' => $s->isRecognition() ? 'Informe de Reconocimiento — Administración de Empresas' : 'Informe técnico de Homologación — Administración de Empresas',
-            'aviso' => 'Modelo de Administración de Empresas. Se conserva el Word original; cambian únicamente los campos y las regiones de datos.',
+            'aviso' => $reference ? 'REFERENCIA PENDIENTE DE VALIDACIÓN INSTITUCIONAL: se utiliza temporalmente el modelo de Administración de Empresas para esta carrera.' : 'Modelo de Administración de Empresas. Se conserva el Word original; cambian únicamente los campos y las regiones de datos.',
             'campos' => $fields,
             'automaticos' => ['Estudiante' => $s->estudiante->nombres_completos, 'Identificación' => $s->estudiante->cedula, 'Carrera' => $s->carrera->nombre, 'Facultad' => $s->carrera->facultad?->nombre, 'Coordinador' => $s->coordinador->nombres_completos, 'Institución de origen' => $s->procedencia_estudios, 'Carrera de origen' => $s->carrera_origen, 'Malla de origen' => $s->resultado?->mallaOrigen?->nombre, 'Malla de destino' => $s->resultado?->mallaDestino?->nombre],
             'comparaciones' => $s->comparacionesAsignaturas->map(fn ($c) => ['id' => $c->id, 'origen' => ($c->asignaturasOrigen->isNotEmpty() ? $c->asignaturasOrigen : collect([$c->asignaturaOrigen]))->pluck('nombre_asignatura')->implode(' + '), 'destino' => $c->asignaturaDestino->nombre_asignatura, 'nota_origen_registrada' => $c->calificacion_origen !== null, 'nota_destino_registrada' => $c->calificacion_destino !== null])->values(),
@@ -189,13 +193,17 @@ class OfficialReportService
             $archive->open($path);
             $xml = $archive->getFromName('word/document.xml');
             $xml = $this->summaryLists($xml);
+            if ($schema['referencia_pendiente_validacion']) {
+                $notice = '<w:p><w:pPr><w:spacing w:after="120"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="9C3500"/></w:rPr><w:t>REFERENCIA PENDIENTE DE VALIDACIÓN INSTITUCIONAL — modelo adaptado de Administración de Empresas.</w:t></w:r></w:p>';
+                $xml = str_replace('<w:body>', '<w:body>'.$notice, $xml);
+            }
             $archive->addFromString('word/document.xml', $xml);
             $archive->close();
             if (preg_match_all('/\$\{([^}]+)\}/', $xml, $missing)) {
                 throw ValidationException::withMessages(['datos' => 'Campos pendientes de la plantilla: '.implode(', ', array_unique($missing[1]))]);
             }
 
-            return ['docx' => file_get_contents($path), 'pdf' => app(OfficePdfConverter::class)->convert($path, $directory), 'snapshot' => ['formato' => 'word_original_'.$kind, 'modelo' => $schema['modelo'], 'archivo_referencia' => $manifest['source_name'], 'source_sha256' => $manifest['source_sha256'], 'template_sha256' => $manifest['template_sha256'], 'datos_preparacion' => $data, 'valores_automaticos' => $values, 'comparaciones' => $rows]];
+            return ['docx' => file_get_contents($path), 'pdf' => app(OfficePdfConverter::class)->convert($path, $directory), 'snapshot' => ['formato' => 'word_original_'.$kind, 'modelo' => $schema['modelo'], 'referencia_pendiente_validacion' => $schema['referencia_pendiente_validacion'], 'archivo_referencia' => $manifest['source_name'], 'source_sha256' => $manifest['source_sha256'], 'template_sha256' => $manifest['template_sha256'], 'datos_preparacion' => $data, 'valores_automaticos' => $values, 'comparaciones' => $rows]];
         } finally {
             Settings::setTempDir($oldTemp);
             File::deleteDirectory($directory);

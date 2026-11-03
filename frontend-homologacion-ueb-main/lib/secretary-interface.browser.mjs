@@ -36,6 +36,7 @@ for (const origin of ['interna', 'externa']) {
     await withBrowser(intakeMock, 'estudiantes', async ({ until, evaluate, fill }) => {
       await until("document.querySelector('select[aria-label=\"Carrera del estudiante\"] option[value=\"1\"]')")
       await fill('select[aria-label="Carrera del estudiante"]', '1')
+      await fill('select[aria-label="Ciclo del estudiante"]', '4')
       await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('Iniciar trámite'))")
       await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Iniciar trámite')).click()")
       await until("document.querySelector('.secretary-start-form')")

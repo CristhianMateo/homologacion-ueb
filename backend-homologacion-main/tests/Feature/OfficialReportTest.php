@@ -102,6 +102,7 @@ class OfficialReportTest extends CoordinatorWorkflowTestCase
         foreach (['CONCLUSIONES Y RECOMENDACIONES', 'Los derechos de los estudiantes', 'plataforma EVEA', 'Adj:', 'Resolución del CES', 'Materia pendiente'] as $text) {
             $this->assertStringContainsString($text, html_entity_decode(strip_tags($xml), ENT_QUOTES, 'UTF-8'));
         }
+        $this->assertStringContainsString('Similitud %', $plain);
         $this->assertStringNotContainsString('Angie', $xml);
         $this->assertStringNotContainsString('${', $xml);
     }
@@ -122,15 +123,20 @@ class OfficialReportTest extends CoordinatorWorkflowTestCase
         $this->assertSame(1, $c['solicitud']->documentosGenerados()->count());
     }
 
-    public function test_other_coordinators_and_unknown_career_templates_are_blocked(): void
+    public function test_other_coordinators_are_blocked_and_other_careers_use_identified_reference(): void
     {
         $c = $this->prepared();
         $this->asUser($c['otherCoordinator']);
         $this->getJson($c['url'].'/preparation')->assertNotFound();
         $this->asUser($c['coordinator']);
         $c['career']->update(['nombre' => 'Otra carrera']);
-        $this->getJson($c['url'].'/preparation')->assertOk()->assertJsonPath('data.disponible', false);
-        $this->postJson($c['url'].'/preview', ['datos' => $c['data']])->assertUnprocessable();
+        $this->getJson($c['url'].'/preparation')->assertOk()->assertJsonPath('data.disponible', true)->assertJsonPath('data.referencia_pendiente_validacion', true);
+        $this->converter();
+        $preview = $this->postJson($c['url'].'/preview', ['datos' => $c['data']])->assertOk()->json('data');
+        $this->assertNotEmpty($preview['vista_previa']);
+        $rendered = app(OfficialReportService::class)->render($c['solicitud']->fresh(), $c['data']);
+        $this->assertTrue($rendered['snapshot']['referencia_pendiente_validacion']);
+        $this->assertStringContainsString('REFERENCIA PENDIENTE DE VALIDACIÓN INSTITUCIONAL', $this->xml($rendered['docx']));
     }
 
     public function test_signed_reports_and_stale_drafts_cannot_be_overwritten(): void

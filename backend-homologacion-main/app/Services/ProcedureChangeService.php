@@ -19,7 +19,7 @@ class ProcedureChangeService
                 if ($actor->hasRole('coordinador')) {
                     $q->where('coordinador_id', $actor->id);
                 } elseif ($actor->hasRole('secretaria')) {
-                    $q->where('secretaria_id', $actor->id)->whereIn('carrera_id', $actor->carrerasSecretaria()->pluck('carreras.id'));
+                    $q->where('secretaria_id', $actor->id)->whereIn('carrera_id', app(SecretaryService::class)->careerIds($actor));
                 } else {
                     abort(403);
                 }
@@ -40,7 +40,7 @@ class ProcedureChangeService
             abort_if($expected && $expected !== $s->procedencia_origen, 422, 'La procedencia registrada no corresponde al nuevo trámite.');
             $secretary = null;
             if (! $recognition) {
-                $secretary = User::role('secretaria')->where('cuenta_activa', true)->whereHas('carrerasSecretaria', fn ($q) => $q->where('carreras.id', $s->carrera_id))->findOrFail($data['secretaria_id'] ?? $s->secretaria_id ?? 0);
+                $secretary = app(SecretaryService::class)->secretariesForCareers([$s->carrera_id])->findOrFail($data['secretaria_id'] ?? $s->secretaria_id ?? 0);
                 abort_unless($s->carrera->facultad?->activa, 409, 'La carrera requiere una facultad activa.');
             }
             $requirements = DocumentoRequeridoProceso::where('activo', true)->where('tramite_proceso_id', $process->id)->where(fn ($q) => $q->whereNull('carrera_id')->orWhere('carrera_id', $s->carrera_id))->when($recognition, fn ($q) => $q->whereRaw('1=0'))->get();

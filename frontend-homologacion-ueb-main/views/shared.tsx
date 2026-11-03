@@ -1,7 +1,8 @@
 'use client'
 
+import { useCoordinatorCareer } from '@/components/app/coordinator-career'
 import { RecognitionCycles } from './coordinator/recognition-cycles'
-import { FormEvent, useState } from 'react'
+import { FormEvent, useEffect, useState } from 'react'
 import { ArrowRight, Search, ClipboardCheck, GraduationCap } from 'lucide-react'
 import { api, Paginated, SolicitudResumen } from '@/lib/api'
 import { estadoLabels, formatDate, initials } from '@/lib/format'
@@ -10,10 +11,13 @@ import { Alert, Empty, Loading, NavigableRow, PageHeader, Pager, Panel, StatusPi
 
 /** Listado de solicitudes para Administrador (/admin) y Coordinador (/coordinator). */
 export function SolicitudesList({ base, careers, procedure }: { base: '/admin' | '/coordinator'; careers?: { id: number; nombre: string }[]; procedure?: 'homologacion'|'reconocimiento' }) {
+  const scope = useCoordinatorCareer()
+  const career = base === '/coordinator' && scope ? scope.careerId : ''
+  useEffect(() => { setPage(1) }, [career])
   const [filters, setFilters] = useState({ estado: '', carrera: '', estudiante: '' })
   const [draft, setDraft] = useState(filters.estudiante)
   const [page, setPage] = useState(1)
-  const list = useAsync(() => api<Paginated<SolicitudResumen>>(`${base}/solicitudes`, { query: { ...filters, page, tipo_tramite:procedure } }), [base, filters, page, procedure])
+  const list = useAsync(() => api<Paginated<SolicitudResumen>>(`${base}/solicitudes`, { query: { ...filters, carrera: base === '/coordinator' && scope ? career : filters.carrera, page, tipo_tramite:procedure }, fresh:true }), [base, filters, page, procedure, career])
 
   function search(event: FormEvent) {
     event.preventDefault()
@@ -33,7 +37,7 @@ export function SolicitudesList({ base, careers, procedure }: { base: '/admin' |
             {Object.entries(estadoLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
           {careers && careers.length > 1 && (
-            <select value={filters.carrera} onChange={(e) => { setFilters({ ...filters, carrera: e.target.value }); setPage(1) }} aria-label="Carrera">
+            <select value={base === '/coordinator' && scope ? career : filters.carrera} onChange={(e) => { if(base === '/coordinator' && scope)scope.setCareerId(e.target.value);setFilters({ ...filters, carrera: e.target.value }); setPage(1) }} aria-label="Carrera">
               <option value="">Todas mis carreras</option>
               {careers.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
             </select>
@@ -41,7 +45,7 @@ export function SolicitudesList({ base, careers, procedure }: { base: '/admin' |
           <button className="btn btn-outline">Buscar</button>
         </form>
         <Alert error={list.error} onRetry={list.reload} />
-        {list.loading && !list.data ? <Loading /> : list.data?.data.length ? (
+        {list.loading || list.refreshing ? <Loading /> : list.data?.data.length ? (
           <div className="table-wrap"><table className="data-table">
             <thead><tr><th>#</th><th>Estudiante</th><th>Carrera de destino</th><th>Institución de origen</th>{base === '/admin' && <th>Coordinador responsable</th>}<th>Creada</th><th>Estado</th><th /></tr></thead>
             <tbody>{list.data.data.map((s) => (

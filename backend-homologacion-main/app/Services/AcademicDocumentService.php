@@ -153,7 +153,7 @@ class AcademicDocumentService
         if ($actor->hasRole('coordinador')) {
             $q->where('coordinador_id', $actor->id);
         } elseif ($actor->hasRole('secretaria')) {
-            $q->where('secretaria_id', $actor->id)->whereIn('carrera_id', $actor->carrerasSecretaria()->pluck('carreras.id'));
+            $q->where('secretaria_id', $actor->id)->whereIn('carrera_id', app(SecretaryService::class)->careerIds($actor));
         } else {
             abort(403);
         }

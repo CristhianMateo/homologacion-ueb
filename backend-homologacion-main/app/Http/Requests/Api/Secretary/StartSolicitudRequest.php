@@ -34,6 +34,7 @@ class StartSolicitudRequest extends FormRequest
         }
 
         return [
+            'email' => ['sometimes', 'nullable', 'email', 'max:255'],
             'registro_id' => ['required', 'integer', 'exists:student_registers,id'],
             'coordinador_carrera_id' => ['required', 'integer', 'exists:coordinador_carreras,id'],
             'tramite_proceso_id' => ['required', 'integer', 'exists:tramite_proceso,id'],

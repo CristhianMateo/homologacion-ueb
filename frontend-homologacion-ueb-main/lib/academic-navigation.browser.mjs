@@ -61,10 +61,10 @@ for(const theme of ['light','dark'])test(`comparacion ${theme}: conserva materia
  })
 })
 
-test('navegacion: separa carga y consulta y muestra las mallas autorizadas',{timeout:60000},async()=>{
+test('navegación: unifica estudiantes y conserva las mallas autorizadas',{timeout:60000},async()=>{
  await withBrowser(fixture,'mallas',async({until,evaluate,fill})=>{
   await until("document.querySelector('select[aria-label=Tipo]')")
-  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.sidebar nav a')).map(a=>a.getAttribute('href'))"),['#/','#/importar-estudiantes','#/estudiantes','#/mallas','#/homologacion','#/reconocimiento','#/decanato','#/notificaciones'])
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.sidebar nav a')).map(a=>a.getAttribute('href'))"),['#/','#/estudiantes','#/mallas','#/homologacion','#/reconocimiento','#/decanato','#/notificaciones'])
   assert.equal(await evaluate("document.querySelector('select[aria-label=\"Filtrar mallas por carrera\"]')"),null)
   await fill('select[aria-label=Tipo]','origen')
   await until("window.__queries.some(q=>q.includes('/coordinator/curricula')&&q.includes('tipo=origen'))")
@@ -72,5 +72,49 @@ test('navegacion: separa carga y consulta y muestra las mallas autorizadas',{tim
   await until("document.querySelector('.csv-import-panel')")
   assert.equal(await evaluate("document.body.textContent.includes('Estudiantes del padrón')"),false)
   assert.equal(await evaluate("Array.from(document.querySelectorAll('a')).some(a=>a.textContent==='Consultar estudiantes registrados'&&a.getAttribute('href')==='#/estudiantes')"),true)
+ })
+})
+
+
+test('Estudiantes reúne padrón, filtros, importación y registro manual con regreso al listado',{timeout:60000},async()=>{
+ const directoryMock=fixture+`
+ const previousDirectoryFetch=window.fetch.bind(window);
+ window.__directory=[{id:9,nombres:'Ana',apellidos:'Importada',cedula:'TEST009',email:'ana@example.test',numero_celular:null,carrera_id:1,ciclo_academico:3,carrera:{id:1,nombre:'Software',numero_ciclos:8}}];window.__directoryQueries=[];
+ const registerCatalog={facultades:[{id:1,nombre:'Facultad',activa:true}],carreras:[{id:1,nombre:'Software',activa:true,facultad_id:1,numero_ciclos:8}]};
+ window.fetch=async(url,options={})=>{const parsed=new URL(typeof url==='string'?url:url.url,location.origin);const path=parsed.pathname.split('/api/v1')[1];
+ if(path==='/coordinator/student-register/catalog'||path==='/coordinator/catalogo')return Response.json({data:{...registerCatalog,tramites:[],carreras_origen:[]}});
+ if(path==='/coordinator/student-register'){
+  if(options.method==='POST'){const body=JSON.parse(options.body);window.__directory.push({id:10,...body,carrera:{id:1,nombre:'Software'}});return Response.json({message:'Estudiante añadido'},{status:201})}
+  window.__directoryQueries.push(parsed.search);let rows=window.__directory;if(parsed.searchParams.has('ciclo'))rows=rows.filter(r=>r.ciclo_academico===Number(parsed.searchParams.get('ciclo')));if(parsed.searchParams.has('search'))rows=rows.filter(r=>(r.nombres+' '+r.apellidos).includes(parsed.searchParams.get('search')));return Response.json({data:rows,current_page:1,last_page:1,total:rows.length});
+ }
+ if(path==='/coordinator/students')return Response.json({data:[],meta:{current_page:1,last_page:1,total:0}});
+ return previousDirectoryFetch(url,options);};`;
+ await withBrowser(directoryMock,'estudiantes',async({until,evaluate,fill,send})=>{
+  await until("document.querySelector('.student-directory-filters')")
+  await until("document.body.innerText.includes('Ana Importada')")
+  const desktopShot=await send('Page.captureScreenshot',{format:'png'});await writeFile(resolve('../backend-homologacion-main/storage/framework/cache/coordinador-estudiantes-unificado.png'),Buffer.from(desktopShot.data,'base64'))
+  assert.equal(await evaluate("Array.from(document.querySelectorAll('.sidebar nav a')).filter(a=>a.textContent.includes('Estudiantes')).length"),1)
+  assert.equal(await evaluate("document.querySelector('.sidebar a[href=\"#/importar-estudiantes\"]')"),null)
+  await fill('select[aria-label="Filtrar padrón por ciclo"]','3')
+  await until("new URLSearchParams(window.__directoryQueries.at(-1)).get('ciclo')==='3'")
+  await evaluate("document.querySelector('a[href=\"#/estudiantes/importar\"]').click()")
+  await until("document.querySelector('.csv-import-panel')")
+  assert.equal(await evaluate("document.querySelector('.sidebar a[aria-current=page]').textContent.trim()"),'Estudiantes')
+  await evaluate("Array.from(document.querySelectorAll('a')).find(a=>a.textContent==='Consultar estudiantes registrados').click()")
+  await until("document.querySelector('.student-directory-filters')")
+  await evaluate("document.querySelector('a[href=\"#/estudiantes/registrar\"]').click()")
+  await until("document.querySelector('.manual-student-register')")
+  await fill('select[name=facultad_id]','1');await fill('select[name=carrera_id]','1');await fill('select[name=tipo_identificacion]','pasaporte')
+  await fill('input[name=cedula]','NEW001');await fill('input[name=nombres]','Luis');await fill('input[name=apellidos]','Nuevo');await fill('input[name=email]','nuevo@example.test');await fill('select[name=ciclo_academico]','4')
+  await evaluate("document.querySelector('.manual-student-register').requestSubmit()")
+  await until("document.body.innerText.includes('Confirmar registro manual')")
+  await evaluate("document.querySelector('.manual-student-register').requestSubmit()")
+  await until("document.querySelector('.student-directory-filters') && document.body.innerText.includes('Luis Nuevo')")
+  await evaluate("document.querySelector('a[href=\"#/estudiantes/cuentas\"]').click()")
+  await until("document.body.innerText.includes('Cuentas y procesos de estudiantes')")
+  await send('Emulation.setDeviceMetricsOverride',{width:390,height:900,deviceScaleFactor:1,mobile:true})
+  await evaluate("location.hash='/estudiantes'")
+  await until("document.querySelector('.student-directory-filters')")
+  assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true)
  })
 })

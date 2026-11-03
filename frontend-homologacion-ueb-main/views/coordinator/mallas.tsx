@@ -4,7 +4,7 @@ import { FormEvent, useState } from 'react'
 import { ArrowRight, Plus, BookOpen } from 'lucide-react'
 import { api, download, upload, Paginated } from '@/lib/api'
 import { href, navigate } from '@/lib/router'
-import { Alert, CsvFileInput, CsvInstructions, Empty, Field, fieldError, KeyValue, Loading, NavigableRow, PageHeader, Pager, Panel, useAction, useAsync } from '@/components/app/ui'
+import { Alert, CsvFileInput, Empty, Field, fieldError, Loading, NavigableRow, PageHeader, Pager, Panel, useAction, useAsync } from '@/components/app/ui'
 import { Asignatura, getCoordinatorCatalogo, Malla } from './catalogo'
 
 function requestContext() {
@@ -91,6 +91,7 @@ export function MallaDetalle({ id, base = '/coordinator' }: { id: number; base?:
   const catalogo = useAsync(() => base === '/admin' ? Promise.resolve({ niveles_ciclo: Array.from({ length: 10 }, (_, index) => String(index + 1)) }) : getCoordinatorCatalogo(), [base])
   const action = useAction()
   const [form, setForm] = useState(emptySubject)
+  const [entryMode, setEntryMode] = useState<'csv' | 'manual'>('csv')
 
   if (malla.loading && !malla.data) return <Loading />
   if (!malla.data) return <><PageHeader icon={BookOpen} title="Malla curricular" back="mallas" /><Alert error={malla.error} onRetry={malla.reload} /></>
@@ -115,26 +116,28 @@ export function MallaDetalle({ id, base = '/coordinator' }: { id: number; base?:
       <PageHeader icon={BookOpen} back={requestContext()?`mallas?solicitud=${requestContext()}`:'mallas'} kicker={m.tipo === 'institucional' ? 'MALLA INSTITUCIONAL' : 'MALLA DE ORIGEN'} title={m.nombre}
         actions={<button className="btn btn-outline" onClick={toggle} disabled={action.busy}>{m.activa ? 'Desactivar' : 'Activar'}</button>} />
       <Alert error={action.error} message={action.message} />
-      <Panel title="Información">
-        <KeyValue items={[[m.tipo === 'institucional' ? 'Carrera' : 'Estudiante', m.carrera?.nombre ?? m.estudiante?.nombres_completos], ['Estado', m.activa ? 'Activa' : 'Inactiva'], ['Asignaturas', asignaturas.length], ['Créditos totales', totalCreditos]]} />
-        {base === '/admin' && <KeyValue items={[["Facultad", m.carrera?.facultad?.nombre], ["Modalidad", m.modalidad?.nombre ?? 'Sin modalidad registrada']]} />}
-      </Panel>
+      <div className="curriculum-detail-summary" aria-label="Datos de la malla"><span>{m.carrera?.nombre ?? m.estudiante?.nombres_completos}</span><span className={`curriculum-state ${m.activa ? 'is-active' : ''}`}>{m.activa ? 'Activa' : 'Inactiva'}</span>{base === '/admin' && <><span>{m.carrera?.facultad?.nombre}</span><span>{m.modalidad?.nombre ?? 'Sin modalidad registrada'}</span></>}</div>
       {requestContext() && <div className="workflow-next"><a className="btn btn-outline" href={href(`solicitudes/${requestContext()}`)}>Volver al expediente #{requestContext()}</a><a className="btn btn-ghost" href={href(`mallas?solicitud=${requestContext()}`)}>Preparar otra malla</a></div>}
-      <SubjectImport base={base} curriculumId={id} onImported={malla.reload}/>
-      <Panel title="Agregar asignatura manualmente">
-        <form className="form-grid subject-form" onSubmit={addSubject}>
-          <Field label="Código" error={fieldError(action.error, 'codigo_asignatura')}><input required maxLength={50} value={form.codigo_asignatura} onChange={(e) => setForm({ ...form, codigo_asignatura: e.target.value })} /></Field>
-          <Field label="Nombre" error={fieldError(action.error, 'nombre_asignatura')}><input required maxLength={150} value={form.nombre_asignatura} onChange={(e) => setForm({ ...form, nombre_asignatura: e.target.value })} /></Field>
+      <Panel title="Agregar asignaturas" className="curriculum-subject-entry" icon={Plus}>
+        <div className="curriculum-entry-options" role="group" aria-label="Forma de agregar asignaturas"><button type="button" className={`btn ${entryMode === 'csv' ? 'btn-primary' : 'btn-outline'}`} aria-pressed={entryMode === 'csv'} onClick={() => setEntryMode('csv')}>Importar CSV</button><button type="button" className={`btn ${entryMode === 'manual' ? 'btn-primary' : 'btn-outline'}`} aria-pressed={entryMode === 'manual'} onClick={() => setEntryMode('manual')}>Registro manual</button></div>
+        <div hidden={entryMode !== 'csv'}><SubjectImport base={base} curriculumId={id} onImported={malla.reload}/></div>
+        <div hidden={entryMode !== 'manual'}>
+
+        <form className="subject-entry-form" aria-label="Agregar asignatura a la malla" onSubmit={addSubject}>
+          <Field label="Código" error={fieldError(action.error, 'codigo_asignatura')}><input placeholder="Ej.: MAT-101" required maxLength={50} value={form.codigo_asignatura} onChange={(e) => setForm({ ...form, codigo_asignatura: e.target.value })} /></Field>
+          <Field label="Nombre de la asignatura" error={fieldError(action.error, 'nombre_asignatura')}><input placeholder="Ej.: Matemática I" required maxLength={150} value={form.nombre_asignatura} onChange={(e) => setForm({ ...form, nombre_asignatura: e.target.value })} /></Field>
           <Field label="Créditos" error={fieldError(action.error, 'numero_creditos')}><input required type="number" min={0} value={form.numero_creditos} onChange={(e) => setForm({ ...form, numero_creditos: e.target.value })} /></Field>
           <Field label="Ciclo" error={fieldError(action.error, 'nivel_ciclo')}><select value={form.nivel_ciclo} onChange={(e) => setForm({ ...form, nivel_ciclo: e.target.value })}>{(catalogo.data?.niveles_ciclo ?? ['1']).filter(n=>Number(n)<=(m.carrera?.numero_ciclos??10)).map((n) => <option key={n} value={n}>{String(n)}</option>)}</select></Field>
-          <div className="form-actions"><button className="btn btn-primary" disabled={action.busy}><Plus size={14} /> Agregar</button></div>
-        </form>
+          <div className="form-actions"><button className="btn btn-primary" disabled={action.busy}><Plus size={16} aria-hidden="true" /> {action.busy ? 'Guardando…' : 'Agregar asignatura'}</button></div>
+        </form></div>
+      </Panel>
+      <Panel title="Asignaturas" icon={BookOpen} className="curriculum-subject-list" actions={<span className="subject-list-count">{asignaturas.length} {asignaturas.length === 1 ? 'asignatura' : 'asignaturas'} · {totalCreditos} créditos</span>}>
         {asignaturas.length ? (
           <div className="table-wrap"><table className="data-table">
             <thead><tr><th>Código</th><th>Asignatura</th><th>Ciclo</th><th>Créditos</th></tr></thead>
             <tbody>{asignaturas.map((a) => <tr key={a.id}><td>{a.codigo_asignatura}</td><td>{a.nombre_asignatura}</td><td>{a.nivel_ciclo}</td><td>{a.numero_creditos}</td></tr>)}</tbody>
           </table></div>
-        ) : <Empty>Esta malla aún no tiene asignaturas.</Empty>}
+        ) : <div className="curriculum-empty-compact"><BookOpen size={22} aria-hidden="true"/><span>Todavía no hay asignaturas.</span></div>}
       </Panel>
     </>
   )
@@ -150,14 +153,12 @@ function SubjectImport({ curriculumId, onImported, base = '/coordinator' }: { cu
     const result = await action.run(()=>upload<{data:SubjectPreview;message:string}>(`${base}/curricula/${curriculumId}/subjects/import`,{archivo:file,confirmar:confirmar?'1':'0'}))
     if(result){setPreview(result.data);action.setMessage(result.message);if(result.data.confirmado)await onImported()}
   }
-  return <Panel className="csv-import-panel" title="Importar asignaturas por CSV" actions={<button className="btn btn-outline btn-csv-outline" disabled={action.busy} onClick={()=>action.run(()=>download(`${base}/curricula/subjects-template`,'plantilla-asignaturas.csv'))}>Descargar plantilla CSV</button>}>
-    <CsvInstructions steps={[{title:'Descarga la plantilla',description:'Obtén el CSV con las columnas de código, nombre, créditos y ciclo.'},{title:'Completa las asignaturas',description:'Incluye solo las materias de esta malla. Reemplaza el ejemplo y guarda como CSV UTF-8.'},{title:'Selecciona y valida',description:'Selecciona tu archivo y pulsa «Validar archivo» para revisar las filas.'},{title:'Confirma la importación',description:'Corrige los errores antes de confirmar. Los datos se guardan al pulsar «Confirmar importación».'}]}>
-      <p><strong>Ciclos permitidos:</strong> números del 1 al total de ciclos de la carrera (máximo 10). También se aceptan los nombres de ciclos de las plantillas anteriores.</p>
-      <p><strong>Asignaturas existentes:</strong> se conservan si tienen los mismos datos. Si un código tiene información diferente, se mostrará el conflicto antes de importar.</p>
-    </CsvInstructions>
+  return <div className="curriculum-csv-entry">
+    <div className="curriculum-csv-intro"><p>Carga tu lista, revisa las filas y confirma la importación.</p><button type="button" className="btn btn-outline btn-csv-outline" disabled={action.busy} onClick={()=>action.run(()=>download(`${base}/curricula/subjects-template`,'plantilla-asignaturas.csv'))}>Descargar plantilla CSV</button></div>
+    <details className="curriculum-csv-help"><summary>Ver formato y condiciones del archivo</summary><p>Columnas: código, nombre, créditos y ciclo. Reemplaza la fila de ejemplo y guarda como CSV UTF-8, separado por coma o punto y coma. Máximo 1000 filas y 2 MB.</p><p>El ciclo debe corresponder a la carrera (máximo 10). Se aceptan también los nombres de ciclos de plantillas anteriores. Los códigos existentes se conservan; si sus datos difieren, se mostrará el conflicto antes de importar.</p></details>
     <Alert error={action.error} message={action.message}/>
     <Field label="Archivo de asignaturas"><CsvFileInput disabled={action.busy} onChange={e=>{setFile(e.target.files?.[0]??null);setPreview(null);action.setError(null);action.setMessage('')}}/></Field>
     <div className="form-actions"><button type="button" className="btn btn-outline btn-csv-outline" disabled={!file||action.busy} onClick={()=>validate(false)}>{action.busy?'Procesando…':'1. Validar archivo'}</button></div>
     {preview&&<><div className="api-info">{preview.nuevos} nuevas · {preview.existentes} existentes · {preview.errores} con errores. {preview.confirmado?'Importación completada.':preview.errores?'Corrige el archivo y vuelve a validarlo. No se guardó ninguna fila.':'Revisa las filas y confirma para guardarlas.'}</div><div className="table-wrap subject-import-preview"><table className="data-table"><thead><tr><th>Fila</th><th>Código</th><th>Asignatura</th><th>Resultado</th><th>Detalle</th></tr></thead><tbody>{preview.filas.map(row=><tr key={row.fila}><td>{row.fila}</td><td>{row.codigo}</td><td>{row.nombre}</td><td>{row.estado==='nuevo'?'Nueva':row.estado==='existente'?'Existente':'Error'}</td><td>{row.detalle}</td></tr>)}</tbody></table></div>{!preview.confirmado&&<div className="form-actions"><button className="btn btn-primary btn-csv" disabled={action.busy||preview.errores>0||preview.nuevos===0} onClick={()=>validate(true)}>2. Confirmar importación de {preview.nuevos} asignaturas</button></div>}</>}
-  </Panel>
+  </div>
 }

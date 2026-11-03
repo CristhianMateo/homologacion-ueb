@@ -187,6 +187,7 @@ Route::prefix('v1')->group(function (): void {
             Route::patch('/solicitudes/{solicitud}/procedure', [ProcedureChangeController::class, 'update'])->whereNumber('solicitud');
             $controller = WorkflowController::class;
             Route::get('/catalog', [$controller, 'catalog']);
+            Route::get('/students/cycle-summary', [$controller, 'cycleSummary']);
             Route::get('/students', [$controller, 'students']);
             Route::post('/students/{registro}/credentials', [$controller, 'credentials'])->whereNumber('registro')->middleware('throttle:5,1');
             Route::get('/solicitudes', [$controller, 'index']);

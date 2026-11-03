@@ -147,7 +147,8 @@ function RoleRoutes({ user, role, segments }: { user: ApiUser; role: UserRole; s
     if (section === 'homologacion' || section === 'reconocimiento') return <SolicitudesList base="/coordinator" careers={user.carreras_coordinadas} procedure={section} />
     if (section === 'importar-estudiantes') return <AdminStudentImport base="/coordinator" />
     if (section === 'solicitudes') return Number.isFinite(id) ? <CoordinatorSolicitudDetalle id={id} /> : <SolicitudesList base="/coordinator" careers={user.carreras_coordinadas} />
-    if (section === 'estudiantes') return <CoordinatorStudents me={user} />
+    if (section === 'estudiantes' && ['importar', 'registrar'].includes(param)) return <AdminStudentImport key={param} base="/coordinator" initialMode={param === 'registrar' ? 'manual' : 'csv'} />
+    if (section === 'estudiantes') return <CoordinatorStudents me={user} view={param} />
     if (section === 'requisitos') return <CoordinatorRequirements />
     if (section === 'mallas') return Number.isFinite(id) ? <MallaDetalle id={id} /> : <MallasList />
   }

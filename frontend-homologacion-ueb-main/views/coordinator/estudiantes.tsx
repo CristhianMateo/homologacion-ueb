@@ -1,7 +1,10 @@
 'use client'
-import { FormEvent, useRef, useState } from 'react'
-import { GraduationCap, Pencil, Plus, Search, ClipboardCheck, UserCheck, UserRoundX, ArrowLeft, ArrowRight, Check, FileCheck2, UserRound, School, ListChecks } from 'lucide-react'
+import { FormEvent, useEffect, useRef, useState } from 'react'
+import { GraduationCap, Upload, Pencil, Plus, Search, ClipboardCheck, UserCheck, UserRoundX, ArrowLeft, ArrowRight, Check, FileCheck2, UserRound, School, ListChecks } from 'lucide-react'
 import { href } from '@/lib/router'
+import { useCoordinatorCareer } from '@/components/app/coordinator-career'
+import { RegisterList } from '../admin/importar-estudiantes'
+import { RegisterCatalog } from '../admin/student-register-form'
 import { ProcessSelector } from '@/components/app/process-selector'
 import { api, ApiError, ApiUser, Paginated } from '@/lib/api'
 import { academicCycles } from '@/lib/format'
@@ -126,19 +129,38 @@ function StudentForm({student,careers,origins,institution,procedures,onDone,onCa
   </form>
  </Panel>
 }
-export function CoordinatorStudents(_props:{me:ApiUser}){
+export function CoordinatorStudents({me, view}: {me:ApiUser; view?:string}) {
+ if (view === 'cuentas') return <CoordinatorStudentAccounts me={me} />
+ return <CoordinatorStudentDirectory />
+}
+
+function CoordinatorStudentDirectory() {
+ const catalog = useAsync(() => api<{data:RegisterCatalog}>('/coordinator/student-register/catalog').then(result => result.data), [])
+ const saved = typeof window !== 'undefined' && new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('guardado') === '1'
+ return <>
+  <PageHeader icon={GraduationCap} kicker="COORDINACIÓN ACADÉMICA" title="Estudiantes" subtitle="Consulta el padrón de tus carreras. Busca por nombre o identificación y filtra por carrera y ciclo." actions={<div className="student-directory-actions"><a className="btn btn-outline" href={href('estudiantes/importar')}><Upload size={17} aria-hidden="true"/>Importar CSV</a><a className="btn btn-primary" href={href('estudiantes/registrar')}><Plus size={17} aria-hidden="true"/>Registrar estudiante</a></div>} />
+  {saved && <Alert message="Estudiante añadido al padrón. Ya puedes buscarlo en la lista." />}
+  <div className="student-directory-guide"><div><strong>Todos los estudiantes en un solo lugar</strong><p>Importar CSV permite cargar varios estudiantes. Registrar estudiante incorpora uno. Ambas opciones guardan los datos en este padrón.</p></div><div className="student-directory-links"><a href={href('reconocimiento')}>Iniciar o continuar reconocimiento <ArrowRight size={15} aria-hidden="true"/></a><a href={href('estudiantes/cuentas')}>Cuentas y procesos registrados <ArrowRight size={15} aria-hidden="true"/></a></div></div>
+  <Alert error={catalog.error} onRetry={catalog.reload} />
+  {catalog.loading ? <Loading/> : catalog.data && <RegisterList refresh={0} base="/coordinator" careerOptions={catalog.data.carreras.filter(c => c.activa)} />}
+ </>
+}
+
+function CoordinatorStudentAccounts(_props:{me:ApiUser}){
+ const scope=useCoordinatorCareer();const careerId=scope?.careerId??''
+ useEffect(()=>setPage(1),[careerId])
  const [provenance,setProvenance]=useState('');const [sort,setSort]=useState('apellidos');const [search,setSearch]=useState('');const [type,setType]=useState('');const [page,setPage]=useState(1)
  const [processStudent,setProcessStudent]=useState<Student|null>(null);const [processCareer,setProcessCareer]=useState('');const [processProcedure,setProcessProcedure]=useState('')
  const [editing,setEditing]=useState<Student|'new'|null>(null);const [statusTarget,setStatusTarget]=useState<Student|null>(null)
  const debouncedSearch=useDebouncedValue(search)
- const students=useAsync(()=>api<Paginated<Student>>('/coordinator/students',{query:{search:debouncedSearch,procedencia:provenance,sort,tipo_identificacion:type,page,per_page:12}}),[debouncedSearch,type,provenance,sort,page])
+ const students=useAsync(()=>api<Paginated<Student>>('/coordinator/students',{query:{search:debouncedSearch,procedencia:provenance,sort,tipo_identificacion:type,page,per_page:12,carrera:careerId||undefined},fresh:true}),[debouncedSearch,type,provenance,sort,page,careerId])
  const catalog=useAsync(()=>api<{data:{carreras:Career[];carreras_origen:OriginCareer[];universidad_interna:string;tramites:Procedure[]}}>('/coordinator/catalogo').then(r=>r.data),[])
  const action=useAction()
  async function editStudent(id:number){const r=await action.run(()=>api<{data:Student}>(`/coordinator/students/${id}`));if(r){setEditing(r.data);setStatusTarget(null)}}
  async function changeStatus(){if(!statusTarget)return;const result=await action.run(()=>api(`/coordinator/students/${statusTarget.id}/status`,{method:'PATCH',body:{cuenta_activa:!statusTarget.cuenta_activa}}),'Estado de cuenta actualizado.');if(result){setStatusTarget(null);students.reload()}}
  async function openProcesses(id:number){const result=await action.run(()=>api<{data:Student}>(`/coordinator/students/${id}`));if(result){setProcessStudent(result.data);setProcessCareer(String(result.data.carreras?.find(c=>catalog.data?.carreras.some(own=>own.id===c.id&&own.activa))?.id??''));setProcessProcedure('');setEditing(null)}}
  async function newProcess(event:FormEvent){event.preventDefault();if(!processStudent)return;const result=await action.run(()=>api(`/coordinator/students/${processStudent.id}/solicitudes`,{method:'POST',body:{carrera_id:Number(processCareer),tramite_proceso_id:Number(processProcedure)}}),'Nuevo proceso registrado. El historial anterior se conserva.');if(result){await openProcesses(processStudent.id);students.reload()}}
- return <><PageHeader icon={GraduationCap} kicker="COORDINACIÓN ACADÉMICA" title="Estudiantes" subtitle="Consulta y actualiza los estudiantes registrados. Para iniciar un proceso, selecciona un estudiante del padrón." actions={<a className="btn btn-primary" href={href('iniciar-reconocimiento')}>Iniciar reconocimiento</a>}/>
+ return <><PageHeader icon={GraduationCap} kicker="COORDINACIÓN ACADÉMICA" back="estudiantes" title="Cuentas y procesos de estudiantes" subtitle="Consulta y actualiza las cuentas de estudiantes con trámites registrados. Para iniciar un proceso, selecciona un estudiante del padrón." actions={<a className="btn btn-primary" href={href('iniciar-reconocimiento')}>Iniciar reconocimiento</a>}/>
  <div className="management-banner"><GraduationCap size={28}/><div><strong>Un expediente, un acompañamiento claro</strong><p>Administra los estudiantes de tus carreras. Su documentación se recibe y valida presencialmente.</p></div><span>{students.data?.meta.total??'—'} estudiantes</span></div>
  <Alert error={students.error??catalog.error??action.error} message={action.message}/>
  {editing&&catalog.data&&<StudentForm key={editing==='new'?'new':editing.id} student={editing==='new'?undefined:editing} careers={catalog.data.carreras} origins={catalog.data.carreras_origen} institution={catalog.data.universidad_interna} procedures={catalog.data.tramites.filter(p=>p.tipo_tramite==='reconocimiento')} onDone={(message)=>{setEditing(null);students.reload();action.setMessage(message??'Estudiante guardado correctamente.')}} onCancel={()=>setEditing(null)}/>}
@@ -150,6 +172,6 @@ export function CoordinatorStudents(_props:{me:ApiUser}){
  </Panel>}
  {statusTarget&&<div className="confirm-banner"><p>¿{statusTarget.cuenta_activa?'Desactivar':'Reactivar'} la cuenta de <strong>{statusTarget.nombres_completos}</strong>? Su historial se conservará.</p><button className="btn btn-outline" onClick={()=>setStatusTarget(null)}>Cancelar</button><button className="btn btn-primary" disabled={action.busy} onClick={changeStatus}>Confirmar</button></div>}
  <Panel><div className="management-toolbar"><label className="search-box"><Search size={17}/><input aria-label="Buscar estudiantes" placeholder="Nombre, identificación o correo…" value={search} onChange={e=>{setSearch(e.target.value);setPage(1)}}/></label><select aria-label="Filtrar identificación" value={type} onChange={e=>{setType(e.target.value);setPage(1)}}><option value="">Todas las identificaciones</option><option value="cedula">Cédula</option><option value="pasaporte">Pasaporte</option></select><select aria-label="Procedencia de estudiantes" value={provenance} onChange={e=>{setProvenance(e.target.value);setPage(1)}}><option value="">Todas las procedencias</option><option value="interna">Estudios de origen en la UEB</option><option value="externa">Estudios de origen en otra institución</option></select><select aria-label="Ordenar estudiantes" value={sort} onChange={e=>{setSort(e.target.value);setPage(1)}}><option value="apellidos">Apellidos A–Z</option><option value="nombres">Nombres A–Z</option></select></div>
- {students.loading&&!students.data?<Loading/>:!students.data?.data.length?<Empty>No se encontraron estudiantes. Carga el padrón o ajusta la búsqueda.</Empty>:<div className="table-wrap"><table className="data-table"><thead><tr><th>Nombres</th><th>Apellidos</th><th>Identificación</th><th>Procesos registrados</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{students.data.data.map(s=><tr key={s.id}><td><strong>{s.nombres ?? s.nombres_completos}</strong><small className="cell-description">{s.email}</small></td><td>{s.apellidos ?? 'Pendiente de completar'}</td><td>{s.cedula}<small className="cell-description">{s.tipo_identificacion==='pasaporte'?'Pasaporte':'Cédula'}</small></td><td>{s.procesos_registrados ?? 0}<small className="cell-description">{s.procesos_finalizados ?? 0} finalizados</small></td><td><span className={`status ${s.cuenta_activa?'approved':''}`}>{s.cuenta_activa?'Activo':'Inactivo'}</span></td><td><div className="row-actions"><button className="btn btn-ghost" disabled={action.busy} onClick={()=>openProcesses(s.id)}><ClipboardCheck size={15}/>Procesos</button><RowActions label={`Más acciones para ${s.nombres_completos}`}><button className="btn btn-ghost" disabled={action.busy} onClick={()=>editStudent(s.id)}><Pencil size={15}/>Editar</button><button className="btn btn-ghost" onClick={()=>setStatusTarget(s)}>{s.cuenta_activa?<UserRoundX size={15}/>:<UserCheck size={15}/>} {s.cuenta_activa?'Desactivar':'Reactivar'}</button></RowActions></div></td></tr>)}</tbody></table></div>}
+ {students.loading||students.refreshing?<Loading/>:!students.data?.data.length?<Empty>No se encontraron estudiantes. Carga el padrón o ajusta la búsqueda.</Empty>:<div className="table-wrap"><table className="data-table"><thead><tr><th>Nombres</th><th>Apellidos</th><th>Identificación</th><th>Procesos registrados</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{students.data.data.map(s=><tr key={s.id}><td><strong>{s.nombres ?? s.nombres_completos}</strong><small className="cell-description">{s.email}</small></td><td>{s.apellidos ?? 'Pendiente de completar'}</td><td>{s.cedula}<small className="cell-description">{s.tipo_identificacion==='pasaporte'?'Pasaporte':'Cédula'}</small></td><td>{s.procesos_registrados ?? 0}<small className="cell-description">{s.procesos_finalizados ?? 0} finalizados</small></td><td><span className={`status ${s.cuenta_activa?'approved':''}`}>{s.cuenta_activa?'Activo':'Inactivo'}</span></td><td><div className="row-actions"><button className="btn btn-ghost" disabled={action.busy} onClick={()=>openProcesses(s.id)}><ClipboardCheck size={15}/>Procesos</button><RowActions label={`Más acciones para ${s.nombres_completos}`}><button className="btn btn-ghost" disabled={action.busy} onClick={()=>editStudent(s.id)}><Pencil size={15}/>Editar</button><button className="btn btn-ghost" onClick={()=>setStatusTarget(s)}>{s.cuenta_activa?<UserRoundX size={15}/>:<UserCheck size={15}/>} {s.cuenta_activa?'Desactivar':'Reactivar'}</button></RowActions></div></td></tr>)}</tbody></table></div>}
  {students.data&&<Pager meta={students.data.meta} onPage={setPage}/>}</Panel></>
 }
