@@ -1,0 +1,12 @@
+{
+  "homologacion": {
+    "source_sha256": "77b3afc2384430ed8791d7c168a84bd914f5ca0057acab745392724ae38e8726",
+    "template_sha256": "06854395b08f12639e5f2ca0f8149a0b4e209cbf26568ead9ca366b2c5060635",
+    "source_name": "H_F Damaris Chanaguano.docx"
+  },
+  "reconocimiento": {
+    "source_sha256": "f651f6175a4ea8de839168997270f04bf82c02eb6e4a1885c6375364cd449a6c",
+    "template_sha256": "4529e51a9a0b1b2a9f5dddf622d59f15d966971e0479a37c9a5175183a4b4409",
+    "source_name": "E_R Angie Llanos.docx"
+  }
+}

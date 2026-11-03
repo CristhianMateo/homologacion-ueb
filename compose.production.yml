@@ -37,7 +37,7 @@ x-backend: &backend
     MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-homologacion@example.test}
     MAIL_FROM_NAME: Homologación UEB
     MAIL_TEST_TO: ${MAIL_TEST_TO:-}
-    STUDENT_MAIL_NOTIFICATIONS: ${STUDENT_MAIL_NOTIFICATIONS:-false}
+    STUDENT_MAIL_NOTIFICATIONS: ${STUDENT_MAIL_NOTIFICATIONS:-true}
     SIGNATURE_DEMO_ENABLED: ${SIGNATURE_DEMO_ENABLED:-false}
     SIGNATURE_DEMO_USER_IDS: ${SIGNATURE_DEMO_USER_IDS:-}
     PDF_SIGNATURE_ENABLED: ${PDF_SIGNATURE_ENABLED:-false}
@@ -51,6 +51,7 @@ x-backend: &backend
     FIRMAEC_SYSTEM: ${FIRMAEC_SYSTEM:-}
     FIRMAEC_API_KEY: ${FIRMAEC_API_KEY:-}
     FIRMAEC_CALLBACK_KEY: ${FIRMAEC_CALLBACK_KEY:-}
+    NOTIFICATION_DEMO_MAIL_RECIPIENTS: ${NOTIFICATION_DEMO_MAIL_RECIPIENTS:-}
     WORKFLOW_MAIL_NOTIFICATIONS: ${WORKFLOW_MAIL_NOTIFICATIONS:-true}
   volumes:
     - documents:/var/www/html/storage/app
@@ -107,7 +108,7 @@ services:
     <<: *backend
     profiles: [application]
     restart: unless-stopped
-    command: [php, artisan, queue:work, --sleep=3, --tries=3, --timeout=60, --max-time=3600, --no-interaction]
+    command: [php, artisan, queue:work, "--queue=notifications,default", --sleep=3, --tries=3, --timeout=60, --max-time=3600, --no-interaction]
     depends_on:
       migrate:
         condition: service_completed_successfully

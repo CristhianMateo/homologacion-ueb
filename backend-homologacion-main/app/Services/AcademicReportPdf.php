@@ -169,7 +169,7 @@ class AcademicReportPdf
         $defaults = [
             'numero' => 'EJEMPLO-UEB-'.now()->year.'-'.$solicitud->id.' (numeración provisional)',
             'antecedentes' => 'La comparación corresponde a las equivalencias registradas por la coordinación.',
-            'analisis' => 'Coincidencia '.(($criteria['minimo_inclusivo'] ?? ! $solicitud->isRecognition()) ? 'mínima de ' : 'mayor a ').($criteria['coincidencia_minima'] ?? $solicitud->minimumSimilarity()).' % y créditos de origen suficientes para cubrir la asignatura de destino.',
+            'analisis' => 'Coincidencia '.(($criteria['minimo_inclusivo'] ?? true) ? 'mínima de ' : 'mayor a ').($criteria['coincidencia_minima'] ?? $solicitud->minimumSimilarity()).' % y créditos de origen suficientes para cubrir la asignatura de destino.',
             'conclusiones' => 'De acuerdo con el análisis de contenidos y créditos registrado por la coordinación, se detallan a continuación las equivalencias válidas y el alcance del estudio. El resultado corresponde a la malla de destino seleccionada para este expediente.',
             'recomendaciones' => '',
         ];

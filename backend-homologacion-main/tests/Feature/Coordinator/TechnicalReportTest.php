@@ -7,12 +7,16 @@ use App\Models\MallaCurricular;
 use App\Models\TramiteProceso;
 use App\Services\RecognitionReportPdf;
 use Illuminate\Support\Facades\Storage;
+use Tests\PreparesOfficialReports;
 
 class TechnicalReportTest extends CoordinatorWorkflowTestCase
 {
+    use PreparesOfficialReports;
+
     public function test_recognition_report_uses_reference_format_and_registered_data(): void
     {
         $context = $this->scenario('revisado');
+        $context['career']->update(['nombre' => 'Administración de Empresas']);
         $solicitud = $context['solicitud'];
         $context['student']->update(['nombres_completos' => 'Estudiante Prueba', 'cedula' => 'ABC123456']);
         $solicitud->update(['tramite_proceso_id' => TramiteProceso::whereHas('tipoTramite', fn ($query) => $query->where('nombre', 'reconocimiento'))->firstOrFail()->id, 'documentacion_versionada' => true]);
@@ -30,11 +34,12 @@ class TechnicalReportTest extends CoordinatorWorkflowTestCase
         $this->assertStringNotContainsString('Angie', $html);
         $this->assertStringNotContainsString('RPC-SO-13-No.228-2026', $html);
         $url = '/api/v1/coordinator/solicitudes/'.$solicitud->id.'/technical-report';
-        $this->postJson($url, ['numero_oficio' => '008-RECO'])->assertCreated();
+        $this->publishOfficialReportViaHttp($solicitud->id, '008-RECO')->assertCreated();
         $document = $solicitud->documentosGenerados()->firstOrFail();
-        $this->assertSame('reconocimiento_referencia', $document->contenido['formato']);
+        $this->assertSame('word_original_reconocimiento', $document->contenido['formato']);
         $this->assertStringStartsWith('%PDF-', Storage::disk('local')->get($document->ruta_pdf));
-        $this->postJson($url.'/format', ['numero_oficio' => '009-RECO'])->assertCreated()->assertJsonPath('data.contenido.formato', 'reconocimiento_referencia');
+        $this->postJson($url.'/format', ['numero_oficio' => '009-RECO'])->assertStatus(409);
+        $this->publishOfficialReportViaHttp($solicitud->id, '009-RECO')->assertCreated();
         $this->assertSame(2, $solicitud->documentosGenerados()->count());
         Storage::disk('local')->assertExists($document->ruta_pdf);
     }

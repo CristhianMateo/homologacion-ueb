@@ -11,6 +11,22 @@ use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
 class ManualAcademicAnalysisTest extends CoordinatorWorkflowTestCase
 {
+    public function test_both_procedures_accept_80_and_custom_values_but_reject_lower_percentages(): void
+    {
+        $this->scenario();
+        foreach (['homologacion', 'reconocimiento'] as $procedure) {
+            $process = TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', $procedure))->firstOrFail();
+            $request = new Solicitud(['tramite_proceso_id' => $process->id]);
+            $this->assertSame(80.0, $request->minimumSimilarity());
+            foreach ([80, 82.5, 85, 90, 95, 100] as $percentage) {
+                $this->assertTrue($request->acceptsSimilarity($percentage));
+            }
+            foreach ([75, 79.99, 100.01] as $percentage) {
+                $this->assertFalse($request->acceptsSimilarity($percentage));
+            }
+        }
+    }
+
     public function test_recognition_copies_origin_grade_to_destination_when_created_updated_or_cleared(): void
     {
         $c = $this->scenario('en_proceso');
@@ -76,19 +92,19 @@ class ManualAcademicAnalysisTest extends CoordinatorWorkflowTestCase
         $this->assertSame('en_proceso', $c['solicitud']->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
     }
 
-    public function test_similarity_must_be_strictly_above_75_on_create_and_update(): void
+    public function test_similarity_minimum_is_80_inclusive_on_create_and_update(): void
     {
         $c = $this->scenario('en_proceso');
         [, , $first, $second, $target] = $this->pair($c);
         $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/comparisons';
         $body = ['asignaturas_origen_ids' => [$first->id, $second->id], 'asignatura_destino_id' => $target->id];
-        foreach ([0, 74.99, 75] as $similarity) {
+        foreach ([0, 75, 79.99, 100.01] as $similarity) {
             $this->postJson($url, [...$body, 'porcentaje_coincidencia' => $similarity])->assertUnprocessable()->assertJsonValidationErrors('porcentaje_coincidencia');
         }
-        $id = $this->postJson($url, [...$body, 'porcentaje_coincidencia' => 75.01])->assertCreated()->json('data.id');
+        $id = $this->postJson($url, [...$body, 'porcentaje_coincidencia' => 80])->assertCreated()->json('data.id');
         $this->assertSame(4, $c['solicitud']->fresh()->resultado->total_creditos_reconocidos);
         $this->putJson('/api/v1/coordinator/comparisons/'.$id, [...$body, 'porcentaje_coincidencia' => 75])->assertUnprocessable()->assertJsonValidationErrors('porcentaje_coincidencia');
-        $this->assertDatabaseHas('comparaciones_asignatura', ['id' => $id, 'porcentaje_coincidencia' => 75.01]);
+        $this->assertDatabaseHas('comparaciones_asignatura', ['id' => $id, 'porcentaje_coincidencia' => 80]);
     }
 
     public function test_grouped_origins_sum_credits_and_recognize_destination_once(): void

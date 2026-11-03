@@ -336,11 +336,8 @@ class DecanatoWorkflowService
             'informe_enviado', 'resolucion_devuelta', 'resolucion_firmada' => User::role('secretaria')->where('cuenta_activa', true)->whereHas('carrerasSecretaria', fn ($q) => $q->whereKey($e->solicitud->carrera_id)->where('activa', true)->whereHas('facultad', fn ($f) => $f->where('activa', true)))->pluck('id')->all(),
             'informe_recibido', 'informe_pendiente_firma' => [$e->solicitud->coordinador_id],
             'resolucion_enviada' => [$e->decano_id],
-            default => $parentState === 'cerrado' ? [$e->solicitud->coordinador_id] : [],
+            default => in_array($parentState, ['cerrado', 'decanato_documentos_remitidos'], true) ? [$e->solicitud->coordinador_id] : [],
         };
-        if (app(DemonstrationSignatureService::class)->caseHasDemo($e->solicitud_id)) {
-            $recipients = [];
-        }
         foreach (array_unique(array_filter($recipients)) as $recipientId) {
             if ($recipientId === $actor->id) {
                 continue;

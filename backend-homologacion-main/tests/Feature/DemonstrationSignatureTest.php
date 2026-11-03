@@ -114,7 +114,7 @@ class DemonstrationSignatureTest extends CoordinatorWorkflowTestCase
         $this->assertNull($c['doc']->fresh()->demostracion_autorizada_at);
     }
 
-    public function test_recognition_completes_without_forging_signature_and_notifications_stay_suppressed(): void
+    public function test_recognition_completes_with_internal_test_notices_without_official_mail(): void
     {
         $c = $this->setupDemo();
         $this->enable($c);
@@ -128,14 +128,29 @@ class DemonstrationSignatureTest extends CoordinatorWorkflowTestCase
         $this->assertSame('terminado', $c['solicitud']->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
         $this->postJson('/api/v1/document-signatures/'.$doc->id.'/challenge')->assertStatus(409);
         $notification = new SolicitudActivityNotification($c['solicitud']->id, 'resultado_oficial', 'Prueba', null, true);
-        $this->assertSame([], $notification->via($c['student']));
+        $this->assertSame(['database'], $notification->via($c['student']));
         $this->assertFalse($notification->shouldSend($c['student'], 'mail'));
-        Notification::assertNothingSent();
+        Notification::assertSentTo($c['student'], SolicitudActivityNotification::class, fn ($n) => str_starts_with($n->toArray($c['student'])['mensaje'], '[PRUEBA:'));
+        Notification::assertNotSentTo($c['student'], SolicitudActivityNotification::class, fn ($n) => in_array('mail', $n->via($c['student']), true));
         $this->asUser($c['student']);
         $this->get('/api/v1/student/solicitudes/'.$c['solicitud']->id.'/informe/download')->assertOk();
         config(['signatures.demo_enabled' => false]);
         $this->assertFalse($notification->shouldSend($c['student'], 'mail'));
         $this->get('/api/v1/student/solicitudes/'.$c['solicitud']->id.'/informe/download')->assertStatus(409);
+    }
+
+    public function test_demo_email_requires_exact_test_recipient_and_is_clearly_labeled(): void
+    {
+        $c = $this->setupDemo();
+        $this->enable($c);
+        $this->postJson($this->url($c['doc']), $this->body($c['doc']))->assertOk();
+        $notice = new SolicitudActivityNotification($c['solicitud']->id, 'estado_actualizado', 'Informe firmado.', null, true);
+        config(['notifications.workflow_mail_enabled' => true, 'notifications.demo_mail_recipients' => ['other@example.test']]);
+        $this->assertSame(['database'], $notice->via($c['student']));
+        config(['notifications.demo_mail_recipients' => [strtolower($c['student']->email)]]);
+        $this->assertSame(['database', 'mail'], $notice->via($c['student']));
+        $this->assertStringStartsWith('[PRUEBA]', $notice->toMail($c['student'])->subject);
+        $this->assertStringContainsString('sin validez oficial', $notice->toArray($c['student'])['mensaje']);
     }
 
     public function test_homologation_reaches_final_receipt_with_auditable_demo_steps(): void
@@ -158,7 +173,8 @@ class DemonstrationSignatureTest extends CoordinatorWorkflowTestCase
         $this->assertNotNull($c['e']->fresh()->coordinador_recibido_at);
         $this->assertSame('terminado', $c['solicitud']->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
         $this->assertSame(0, $c['solicitud']->documentosGenerados()->whereNotNull('firma_verificada_at')->count());
-        Notification::assertNothingSent();
+        Notification::assertSentTo($c['student'], SolicitudActivityNotification::class, fn ($n) => str_starts_with($n->toArray($c['student'])['mensaje'], '[PRUEBA:'));
+        Notification::assertNotSentTo($c['student'], SolicitudActivityNotification::class, fn ($n) => in_array('mail', $n->via($c['student']), true));
         $this->assertDatabaseHas('movimientos_expediente', ['solicitud_id' => $c['solicitud']->id, 'tipo' => 'firma_demo']);
     }
 
@@ -173,7 +189,8 @@ class DemonstrationSignatureTest extends CoordinatorWorkflowTestCase
         $this->assertSame('informe_enviado', $c['e']->fresh()->estado);
         $this->assertNull($c['doc']->fresh()->firma_verificada_at);
         $this->assertNotNull($c['doc']->fresh()->demostracion_autorizada_at);
-        Notification::assertNothingSent();
+        Notification::assertSentTo($c['student'], SolicitudActivityNotification::class, fn ($n) => str_starts_with($n->toArray($c['student'])['mensaje'], '[PRUEBA:'));
+        Notification::assertNotSentTo($c['student'], SolicitudActivityNotification::class, fn ($n) => in_array('mail', $n->via($c['student']), true));
     }
 
     public function test_generated_recognition_report_completes_only_with_demo_enabled(): void
@@ -236,7 +253,8 @@ class DemonstrationSignatureTest extends CoordinatorWorkflowTestCase
         $this->getJson($studentUrl)->assertOk()->assertJsonPath('data.estado_actual', 'terminado')->assertJsonPath('data.resolucion.numero_resolucion', $resolution->contenido['numero']);
         $this->get($studentUrl.'/resolucion/download')->assertOk();
         $this->get($studentUrl.'/informe/download')->assertOk();
-        Notification::assertNothingSent();
+        Notification::assertSentTo($c['student'], SolicitudActivityNotification::class, fn ($n) => str_starts_with($n->toArray($c['student'])['mensaje'], '[PRUEBA:'));
+        Notification::assertNotSentTo($c['student'], SolicitudActivityNotification::class, fn ($n) => in_array('mail', $n->via($c['student']), true));
     }
 
     public function test_automatic_resolution_requires_received_report_and_a_dean_from_the_faculty(): void

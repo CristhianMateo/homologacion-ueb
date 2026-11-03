@@ -15,7 +15,7 @@ class NotificationController extends Controller
         $filters = $request->validate(['per_page' => ['nullable', 'integer', 'between:1,100'], 'sin_leer' => ['nullable', 'boolean']]);
         $notifications = $request->user()->notifications()
             ->when($request->boolean('sin_leer'), fn (Builder $query): Builder => $query->whereNull('read_at'))
-            ->orderByDesc('id')->paginate($filters['per_page'] ?? 15)->withQueryString();
+            ->orderByDesc('created_at')->orderByDesc('id')->paginate($filters['per_page'] ?? 15)->withQueryString();
 
         return response()->json([
             'success' => true,

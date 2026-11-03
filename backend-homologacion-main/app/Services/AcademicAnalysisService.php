@@ -150,7 +150,7 @@ class AcademicAnalysisService
             'total_creditos_reconocidos' => $credits, 'total_creditos_destino' => $total,
             'porcentaje_cobertura' => round($coverage, 2), 'conclusion_general' => $conclusion, 'observacion' => $observation ?? $existing?->observacion,
             'criterios_aplicados' => [
-                ...config('homologacion'), 'coincidencia_minima' => $solicitud->minimumSimilarity(), 'minimo_inclusivo' => ! $solicitud->isRecognition(), 'metodo' => 'Equivalencias seleccionadas manualmente por el coordinador; suma de créditos de origen y destino reconocido una sola vez.',
+                ...config('homologacion'), 'coincidencia_minima' => $solicitud->minimumSimilarity(), 'minimo_inclusivo' => true, 'metodo' => 'Equivalencias seleccionadas manualmente por el coordinador; suma de créditos de origen y destino reconocido una sola vez.',
                 'malla_origen' => $origin->nombre, 'malla_destino' => $destination->nombre,
                 'asignaturas' => $subjects->map(function ($subject) use ($recognized): array {
                     $comparison = $recognized[$subject->id] ?? null;
@@ -190,7 +190,7 @@ class AcademicAnalysisService
     private function validateSimilarity(Solicitud $solicitud, float|int|string $percentage): void
     {
         if (! $solicitud->acceptsSimilarity((float) $percentage)) {
-            $condition = $solicitud->isRecognition() ? 'mayor a ' : 'al menos ';
+            $condition = 'al menos ';
             throw ValidationException::withMessages(['porcentaje_coincidencia' => 'La coincidencia debe ser '.$condition.$solicitud->minimumSimilarity().' % y no superar 100 %.']);
         }
     }

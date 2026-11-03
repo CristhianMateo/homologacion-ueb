@@ -25,7 +25,7 @@ class Solicitud extends Model
 
     public function acceptsSimilarity(float $percentage): bool
     {
-        return $percentage <= 100 && ($this->isRecognition() ? $percentage > $this->minimumSimilarity() : $percentage >= $this->minimumSimilarity());
+        return $percentage <= 100 && $percentage >= $this->minimumSimilarity();
     }
 
     /** @return array<string, string> */

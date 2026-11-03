@@ -29,18 +29,54 @@ class SolicitudActivityNotification extends Notification implements ShouldQueue
      */
     public function via(object $notifiable): array
     {
+        return $this->mailAllowed($notifiable) ? ['database', 'mail'] : ['database'];
+    }
+
+    /** @return array<string, string> */
+    public function viaConnections(): array
+    {
+        return ['database' => 'sync', 'mail' => config('queue.default')];
+    }
+
+    /** @return array<string, string> */
+    public function viaQueues(): array
+    {
+        return ['mail' => 'notifications'];
+    }
+
+    private function mailAllowed(object $notifiable): bool
+    {
+        if (! ($this->forceMail ? config('notifications.workflow_mail_enabled') : config('notifications.student_mail_enabled'))) {
+            return false;
+        }
         if (app(DemonstrationSignatureService::class)->caseHasDemo($this->solicitudId)) {
-            return [];
+            return in_array(strtolower($notifiable->email), config('notifications.demo_mail_recipients', []), true);
         }
 
-        return ($this->forceMail ? config('notifications.workflow_mail_enabled') : config('notifications.student_mail_enabled'))
-            ? ['database', 'mail']
-            : ['database'];
+        return true;
     }
 
     public function shouldSend(object $notifiable, string $channel): bool
     {
-        return ! app(DemonstrationSignatureService::class)->caseHasDemo($this->solicitudId);
+        if (! $notifiable->cuenta_activa) {
+            return false;
+        }
+        if ($channel === 'database') {
+            return ! $notifiable->notifications()->whereKey($this->id)->exists();
+        }
+
+        return $this->mailAllowed($notifiable) && ! DB::table('notification_delivery_logs')
+            ->where('notification_id', $this->id)->where('channel', 'mail')
+            ->whereIn('status', ['aceptado_por_transporte', 'simulado'])->exists();
+    }
+
+    private function displayMessage(): string
+    {
+        if (app(DemonstrationSignatureService::class)->caseHasDemo($this->solicitudId)) {
+            return '[PRUEBA: sin validez oficial] '.str_replace(['firmados', 'firmado', 'firmada'], ['autorizados para prueba', 'autorizado para prueba', 'autorizada para prueba'], $this->message);
+        }
+
+        return $this->message;
     }
 
     public function failed(\Throwable $exception): void
@@ -56,11 +92,11 @@ class SolicitudActivityNotification extends Notification implements ShouldQueue
         $url = rtrim((string) config('app.frontend_url'), '/').'/#/'.($this->frontendPath ?? 'solicitudes/'.$this->solicitudId);
 
         return (new MailMessage)
-            ->subject('Actualización de tu solicitud #'.$this->solicitudId.' · UEB')
+            ->subject((app(DemonstrationSignatureService::class)->caseHasDemo($this->solicitudId) ? '[PRUEBA] ' : '').'Actualización de tu solicitud #'.$this->solicitudId.' · UEB')
             ->markdown('mail.solicitud-activity', [
                 'nombre' => $notifiable->nombres_completos,
                 'solicitudId' => $this->solicitudId,
-                'mensaje' => $this->message,
+                'mensaje' => $this->displayMessage(),
                 'url' => $url,
             ]);
     }
@@ -75,8 +111,8 @@ class SolicitudActivityNotification extends Notification implements ShouldQueue
         return [
             'solicitud_id' => $this->solicitudId,
             'evento' => $this->event,
-            'mensaje' => $this->message,
-            'url' => $this->frontendPath ?? route('student.solicitudes.show', $this->solicitudId, false),
+            'mensaje' => $this->displayMessage(),
+            'url' => $this->frontendPath ?? 'solicitudes/'.$this->solicitudId,
         ];
     }
 }

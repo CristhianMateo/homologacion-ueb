@@ -24,7 +24,7 @@ return new class extends Migration
                 ->orderBy('id')->lockForUpdate()->get(['id']);
 
             foreach ($careers as $career) {
-                $used = false;
+                $used = DB::table('antecedentes_academicos')->where('carrera_origen_id', $career->id)->exists();
                 foreach (['coordinador_carreras', 'secretaria_carreras', 'student_registers', 'solicitudes', 'mallas_curriculares', 'documentos_requeridos_proceso', 'institutional_templates'] as $table) {
                     if (DB::table($table)->where('carrera_id', $career->id)->exists()) {
                         $used = true;

@@ -76,7 +76,7 @@ test('compara mallas lado a lado y guarda grupos de origen sin elegir modalidad'
     await evaluate("document.querySelectorAll('.curriculum-side input[type=checkbox]')[1].click()")
     assert.equal(await evaluate("document.querySelectorAll('.curriculum-side input[type=checkbox]')[2].disabled"),true)
     await evaluate("document.querySelector('input[name=comparison-destination]').click()")
-    await fill('.manual-comparison-form input[type=number]','90')
+    await fill('.manual-comparison-form select[aria-label="Porcentaje de similitud"]','90')
     await fill('input[name=calificacion_origen]','7.1')
     assert.equal(await evaluate("document.querySelector('input[name=calificacion_destino]')"),null)
     await evaluate("document.querySelector('.manual-comparison-form').requestSubmit()")

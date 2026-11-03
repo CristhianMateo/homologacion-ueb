@@ -271,6 +271,9 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/solicitudes/{solicitud}/result', [CoordinatorAnalysisResultController::class, 'show'])->whereNumber('solicitud')->name('solicitudes.result.show');
             Route::post('/solicitudes/{solicitud}/result', [CoordinatorAnalysisResultController::class, 'store'])->whereNumber('solicitud')->name('solicitudes.result.store');
             Route::post('/solicitudes/{solicitud}/technical-report', [CoordinatorTechnicalReportController::class, 'store'])->whereNumber('solicitud')->name('solicitudes.technical_report.store');
+            Route::get('/solicitudes/{solicitud}/technical-report/preparation', [CoordinatorTechnicalReportController::class, 'preparation'])->whereNumber('solicitud');
+            Route::put('/solicitudes/{solicitud}/technical-report/preparation', [CoordinatorTechnicalReportController::class, 'saveDraft'])->whereNumber('solicitud');
+            Route::post('/solicitudes/{solicitud}/technical-report/preview', [CoordinatorTechnicalReportController::class, 'preview'])->whereNumber('solicitud');
             Route::post('/solicitudes/{solicitud}/technical-report/format', [CoordinatorTechnicalReportController::class, 'updateFormat'])->whereNumber('solicitud');
             Route::get('/solicitudes/{solicitud}/technical-report', [CoordinatorTechnicalReportController::class, 'download'])->whereNumber('solicitud')->name('solicitudes.technical_report.download');
             Route::post('/solicitudes/{solicitud}/state', [CoordinatorSolicitudStateController::class, 'store'])->whereNumber('solicitud')->name('solicitudes.state.store');

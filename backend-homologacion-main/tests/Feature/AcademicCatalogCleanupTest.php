@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AntecedenteAcademico;
 use App\Models\Carrera;
 use App\Models\CoordinadorCarrera;
 use App\Models\EstudianteCarrera;
@@ -101,6 +102,31 @@ class AcademicCatalogCleanupTest extends TestCase
 
         $this->assertTrue($faculty->refresh()->activa);
         $this->assertTrue($career->refresh()->activa);
+    }
+
+    public function test_cleanup_preserves_careers_referenced_only_by_academic_backgrounds(): void
+    {
+        $this->seed(UebAcademicCatalogSeeder::class);
+        $faculty = Facultad::create(['nombre' => 'Facultad de origen con historial']);
+        $career = Carrera::create(['nombre' => 'Carrera de origen con historial', 'facultad_id' => $faculty->id]);
+        $student = User::factory()->create();
+        $background = AntecedenteAcademico::create([
+            'estudiante_id' => $student->id,
+            'universidad_origen' => AntecedenteAcademico::UEB_NAME,
+            'carrera_origen' => $career->nombre,
+            'carrera_origen_id' => $career->id,
+            'procedencia' => 'interna',
+            'tipo_institucion' => 'publica',
+            'periodo_cursado' => '1',
+        ]);
+
+        $this->cleanup();
+        $this->cleanup();
+
+        $this->assertFalse($career->refresh()->activa);
+        $this->assertFalse($faculty->refresh()->activa);
+        $this->assertSame($career->id, $background->refresh()->carrera_origen_id);
+        $this->assertModelExists($student);
     }
 
     private function cleanup(): void

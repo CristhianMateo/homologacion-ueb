@@ -1910,3 +1910,18 @@ html[data-theme=dark] .ueb-login-main .ueb-welcome-body input[type=email], html[
 html[data-theme=dark] .dashboard-shell .dashboard-content :is(.intake-student-summary,.intake-origin-note) { background: #1b3049; border-color: #486382; color: #d4e5fb; }
 html[data-theme=dark] .dashboard-shell .dashboard-content :is(.intake-student-overview dd,.intake-origin-note strong) { color: #e4edf8; }
 html[data-theme=dark] .dashboard-shell .dashboard-content .intake-form-section { border-color: #486382; }
+
+.official-report-preparation { margin-top: 1.5rem; }
+.official-report-preparation fieldset { border: 1px solid var(--border,#cbd5e1); border-radius: 12px; padding: 1rem; margin: 1rem 0; min-width: 0; }
+.official-report-preparation legend { padding: 0 .5rem; font-weight: 600; }
+.official-report-preparation .form-grid > :has(textarea) { grid-column: 1 / -1; }
+.official-report-automatic { padding: 1rem; border: 1px solid var(--border,#cbd5e1); border-radius: 12px; }
+.official-report-automatic summary { cursor: pointer; font-weight: 600; }
+.official-report-automatic dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: 1rem; margin-bottom: 0; }
+.official-report-automatic dt { font-size: .85rem; opacity: .85; }
+.official-report-automatic dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
+.official-report-grade { margin: 1rem 0; padding-bottom: 1rem; border-bottom: 1px solid var(--border,#cbd5e1); }
+.official-report-grade > strong { display: block; margin-bottom: .75rem; }
+.official-report-confirm { display: grid; gap: 1rem; margin-top: 1.25rem; }
+.official-report-pdf { display: block; width: 100%; height: 72vh; border: 0; background: white; }
+html[data-theme=dark] .official-report-preparation :is(fieldset,details,.official-report-grade) { border-color: #486382; }

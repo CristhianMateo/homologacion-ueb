@@ -23,7 +23,7 @@ class SolicitudResource extends JsonResource
             'id' => $this->resource->getKey(),
             'documentacion_versionada' => (bool) $this->resource->documentacion_versionada,
             'ciclo_academico' => $this->resource->ciclo_academico,
-            'criterio_coincidencia' => ['minimo' => $this->resource->minimumSimilarity(), 'inclusivo' => ! $this->resource->isRecognition()],
+            'criterio_coincidencia' => ['minimo' => $this->resource->minimumSimilarity(), 'inclusivo' => true],
             'circuito_electronico' => (bool) $this->resource->circuito_electronico,
             'secretaria_id' => $this->resource->secretaria_id,
             'remitido_at' => $this->resource->remitido_at,

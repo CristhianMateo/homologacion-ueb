@@ -32,6 +32,7 @@ class AcademicDocumentController extends Controller
         abort_unless($r->user()->hasRole('coordinador'), 403);
         $doc = app(DocumentSigningService::class)->owned($r->user(), $documento, forRegisteredCertificate: true);
         abort_unless($doc->solicitud_id === $s->id && $doc->tipo === 'informe', 404);
+        abort_if(str_starts_with($doc->contenido['formato'] ?? '', 'word_original_'), 409, 'Use Preparar informe para modificar únicamente los campos autorizados del Word original.');
 
         return response()->json(['data' => ['documento' => $doc->id, 'version' => $doc->version, 'sha256' => $doc->sha256, 'textos' => app(AcademicReportPdf::class)->editableTexts($s, $doc->contenido ?? [])]]);
     }

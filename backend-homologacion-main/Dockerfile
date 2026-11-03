@@ -1,7 +1,7 @@
 FROM php:8.5-apache-bookworm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq-dev libonig-dev libicu-dev libzip-dev unzip gosu libpng-dev libjpeg62-turbo-dev libfreetype6-dev python3 python3-venv \
+    libpq-dev libonig-dev libicu-dev libzip-dev unzip gosu libpng-dev libjpeg62-turbo-dev libfreetype6-dev python3 python3-venv libreoffice-writer fonts-liberation fonts-crosextra-carlito fonts-dejavu-core \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j"$(nproc)" pdo_pgsql mbstring intl zip bcmath pcntl gd \
     && a2enmod rewrite headers \

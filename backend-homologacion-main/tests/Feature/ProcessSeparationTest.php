@@ -12,12 +12,16 @@ use App\Models\TramiteProceso;
 use App\Models\User;
 use Illuminate\Support\Facades\Notification;
 use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
+use Tests\PreparesOfficialReports;
 
 class ProcessSeparationTest extends CoordinatorWorkflowTestCase
 {
+    use PreparesOfficialReports;
+
     public function test_recognition_without_documentary_requirements_reaches_academic_report_without_secretary(): void
     {
         $c = $this->scenario();
+        $c['career']->update(['nombre' => 'Administración de Empresas']);
         [, $body] = $this->intake($c, true);
         $id = $this->postJson('/api/v1/coordinator/student-register/solicitudes', $body)->assertCreated()->json('data.id');
         $solicitud = Solicitud::findOrFail($id);
@@ -29,7 +33,7 @@ class ProcessSeparationTest extends CoordinatorWorkflowTestCase
         $this->postJson($url.'/comparisons', ['asignaturas_origen_ids' => [$source->id], 'asignatura_destino_id' => $target->id, 'porcentaje_coincidencia' => 90])->assertCreated();
         $this->postJson($url.'/compare-curricula', ['malla_origen_id' => $origin->id, 'malla_destino_id' => $destination->id])->assertCreated();
         $this->postJson($url.'/state', ['estado' => 'pendiente_entrega'])->assertStatus(409);
-        $this->postJson($url.'/technical-report')->assertCreated();
+        $this->publishOfficialReportViaHttp($id)->assertCreated();
         $this->assertSame('informe_pendiente_firma', $solicitud->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
         $this->assertNull($solicitud->fresh()->secretaria_id);
         $this->assertSame(0, $solicitud->documentos()->count());

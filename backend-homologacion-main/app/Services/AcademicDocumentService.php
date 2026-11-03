@@ -108,6 +108,7 @@ class AcademicDocumentService
                 abort_unless($actor->hasRole('coordinador'), 403);
                 $doc = app(DocumentSigningService::class)->owned($actor, $documentId, forRegisteredCertificate: true);
                 abort_unless($doc->solicitud_id === $s->id && $doc->tipo === 'informe', 404);
+                abort_if(str_starts_with($doc->contenido['formato'] ?? '', 'word_original_'), 409, 'Use Preparar informe para conservar el formato del Word original.');
                 abort_if(($doc->contenido['formato'] ?? null) === 'reconocimiento_referencia', 409, 'El informe de reconocimiento se genera con los datos del expediente. Para cambiar el número, actualiza el formato del informe.');
                 abort_unless($doc->version === (int) $data['version'] && hash_equals($doc->sha256, $data['sha256']), 409, 'El informe cambió. Abre la versión actual antes de editarlo.');
                 app(DocumentSigningService::class)->original($doc);

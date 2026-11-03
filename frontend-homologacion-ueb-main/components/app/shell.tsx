@@ -90,7 +90,30 @@ export function AppShell({ user, role, section, onLogout, children }: { user: Ap
   }, [menuOpen])
 
   useEffect(() => {
-    api<{sin_leer:number}>('/notifications', { query: { per_page: 1, sin_leer: 1 } }).then((r) => setUnread(r.sin_leer ?? 0)).catch(() => undefined)
+    let disposed = false
+    let pending = false
+    const refresh = async () => {
+      if (document.visibilityState === 'hidden' || pending) return
+      pending = true
+      try {
+        const result = await api<{sin_leer:number}>('/notifications', { query: { per_page: 1, sin_leer: 1 }, fresh: true })
+        if (!disposed) setUnread(result.sin_leer ?? 0)
+      } catch { /* Conservar el último contador si la conexión falla. */ }
+      finally { pending = false }
+    }
+    void refresh()
+    const timer = window.setInterval(() => void refresh(), 30000)
+    const update = () => void refresh()
+    window.addEventListener('focus', update)
+    window.addEventListener('ueb:notifications-changed', update)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      disposed = true
+      window.clearInterval(timer)
+      window.removeEventListener('focus', update)
+      window.removeEventListener('ueb:notifications-changed', update)
+      document.removeEventListener('visibilitychange', update)
+    }
   }, [role, section])
 
   return (

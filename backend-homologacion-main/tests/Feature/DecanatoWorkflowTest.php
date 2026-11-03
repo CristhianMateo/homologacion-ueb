@@ -261,6 +261,7 @@ class DecanatoWorkflowTest extends CoordinatorWorkflowTestCase
         $this->postJson($url.'/remitir-decano', ['decano_id' => $c['dean']->id])->assertOk();
         $this->signed($c['dean'], $resolution);
         $this->postJson($url.'/remitir-final')->assertOk();
+        Notification::assertSentTo($c['coordinator'], SolicitudActivityNotification::class, fn ($n) => $n->event === 'remision_final' && $n->forceMail);
         Notification::assertNotSentTo($c['student'], SolicitudActivityNotification::class, fn ($n) => $n->event === 'resultado_oficial');
         $this->postJson($url.'/remitir-final')->assertStatus(409);
         $this->asUser($c['student']);

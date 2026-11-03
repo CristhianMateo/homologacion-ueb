@@ -92,6 +92,8 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
             return Response.json({data:window.__rows});
           }
           if(path==='/coordinator/solicitudes/40/compare-curricula'){window.__finished=true;window.__stage='revisado';return Response.json({success:true})}
+          if(path==='/coordinator/solicitudes/40/technical-report/preparation')return Response.json({data:{disponible:true,editable:!window.__reportBody,modelo:'Modelo de prueba',revision:null,version_base:null,automaticos:{Estudiante:'Sofia'},campos:[{key:'numero_oficio',label:'Número de oficio',group:'Oficio',type:'text'}],comparaciones:[],datos:{numero_oficio:'',calificaciones:{}}}});
+          if(path==='/coordinator/solicitudes/40/technical-report/preview')return Response.json({data:{vista_previa:'preview-token',pdf_base64:btoa('%PDF-1.4\\n%%EOF')}});
           if(path==='/coordinator/solicitudes/40/technical-report'){window.__reportBody=JSON.parse(options.body);window.__stage='pendiente_entrega';return Response.json({success:true})}
           if(path==='/coordinator/solicitudes/40/academic-documents')return Response.json({data:window.__reportBody?[{id:9,tipo:'informe',version:1,firmado:false}]:[],firma_disponible:true});
           if(path==='/coordinator/solicitudes/40')return Response.json({data:{id:40,secretaria_id:3,procedencia_origen:'interna',carrera_origen:'Software',estudiante:{id:5,nombres_completos:'Sofia Prueba'},carrera:{id:1,nombre:'Software'},estado_actual:{nombre:window.__stage},historial_estados:[{id:1,estado:{nombre:'en_recepcion'},observacion:'Solicitud recibida y pendiente de revision',created_at:'2026-10-23T05:00:00Z'}],resultado:window.__rows.length?result():null,created_at:'2026-10-23T05:00:00Z'}});
@@ -122,7 +124,7 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
     assert.equal(await evaluate("document.querySelector('select[aria-label=\"Modalidad de comparación\"]')"),null)
     await evaluate("document.querySelector('input[name=comparison-destination][value=\"21\"]').click()")
     await evaluate("document.querySelector('.origin-subjects input[type=checkbox]').click()")
-    await evaluate(`(()=>{const el=document.querySelector('input[type=number]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'90');el.dispatchEvent(new Event('input',{bubbles:true}));})()`)
+    await evaluate(`(()=>{const el=document.querySelector('select[aria-label="Porcentaje de similitud"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,'90');el.dispatchEvent(new Event('change',{bubbles:true}));})()`)
     await click('Añadir equivalencia')
     await until("document.body.textContent.includes('Equivalencias guardadas (1)')")
     assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.correspondence-table thead tr:last-child th')).map(th=>th.textContent)"),['No.','Ciclo','Asignatura','Calif.','Ciclo','Asignatura','Calif.','Resultado','Similitud'])
@@ -133,12 +135,15 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
     await click('Finalizar análisis manual')
     assert.equal(await evaluate('window.__finished'),undefined,'Finalizar requiere confirmación explícita')
     await click('Confirmar y finalizar análisis')
-    await until("document.body.textContent.includes('Generar informe académico')")
-    assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Generar informe académico')).disabled"),true)
-    await evaluate("(()=>{const el=Array.from(document.querySelectorAll('label.field')).find(l=>l.textContent.includes('Número de oficio')).querySelector('input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'01-2026-HOM-PAOII-AE');el.dispatchEvent(new Event('input',{bubbles:true}));})()")
-    await click('Generar informe académico')
+    await until("document.querySelector('.official-report-preparation input[name=numero_oficio]')")
+    await evaluate("(()=>{const el=document.querySelector('input[name=numero_oficio]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'01-2026-HOM-PAOII-AE');el.dispatchEvent(new Event('input',{bubbles:true}));})()")
+    await click('Previsualizar documento')
+    await until("document.querySelector('.official-report-pdf')")
+    await click('Volver a revisar los campos')
+    await evaluate("document.querySelector('.official-report-confirm input').click()")
+    await click('Generar versión para firma')
     await until("document.body.textContent.includes('Pendiente de entrega del resultado')")
-    assert.equal(await evaluate('window.__reportBody.numero_oficio'),'01-2026-HOM-PAOII-AE')
+    assert.equal(await evaluate('window.__reportBody.vista_previa'),'preview-token')
     await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Firmar informe')")
     await send('Page.navigate',{url:`${base}/#/mallas/2?solicitud=40`})
     await until("document.body.textContent.includes('Importar asignaturas por CSV')")

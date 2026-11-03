@@ -16,10 +16,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Tests\PreparesOfficialReports;
 use Tests\TestCase;
 
 class EndToEndHomologacionTest extends TestCase
 {
+    use PreparesOfficialReports;
     use RefreshDatabase;
 
     public function test_http_flow_from_account_activation_to_academic_analysis_waits_for_signature(): void
@@ -79,7 +81,8 @@ class EndToEndHomologacionTest extends TestCase
         $this->postJson("/api/v1/coordinator/solicitudes/{$solicitudId}/compare-curricula", [
             'malla_origen_id' => $originCurriculumId, 'malla_destino_id' => $destinationCurriculumId,
         ])->assertCreated()->assertJsonPath('data.total_creditos_reconocidos', 4);
-        $this->postJson("/api/v1/coordinator/solicitudes/{$solicitudId}/technical-report")->assertCreated();
+        Solicitud::findOrFail($solicitudId)->carrera->update(['nombre' => 'Administración de Empresas']);
+        $this->publishOfficialReportViaHttp($solicitudId)->assertCreated();
         $this->assertSame('informe_pendiente_firma', Solicitud::query()->findOrFail($solicitudId)->ultimoHistorialEstado->estadoSolicitud->nombre);
         $this->asUser($student);
         $this->get("/api/v1/student/solicitudes/{$solicitudId}/informe/download", ['Accept' => 'application/json'])
