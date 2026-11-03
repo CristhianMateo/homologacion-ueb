@@ -2,7 +2,9 @@
 
 import dynamic from 'next/dynamic'
 import { FormEvent, useEffect, useState } from 'react'
-import { ArrowRight, Eye, EyeOff, GraduationCap, ShieldCheck } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Eye, EyeOff, GraduationCap, ShieldCheck, Mail, LockKeyhole, LoaderCircle } from 'lucide-react'
+import loginStyles from './login.module.css'
+import { AuthLayout, AuthCardHeader } from '@/components/app/auth-layout'
 import { ApiUser, getCurrentUser, getToken, loginRequest, logoutRequest, onUnauthorized, primaryRole, UserRole } from '@/lib/api'
 import { useHashRoute } from '@/lib/router'
 import { BrandMark } from '@/components/app/brand'
@@ -67,48 +69,33 @@ function LoginView({ onLogin, notice, onRecover }: { onLogin: (user: ApiUser) =>
   }
 
   return (
-    <main className="ueb-login">
-      <header className="ueb-login-header">
-        <div className="ueb-login-header-inner">
-          <div className="ueb-login-identity">
-            <img src="/LOGO%20UEB.webp" alt="Universidad Estatal de Bolívar" />
-            <span>Sistema de Homologación y Reconocimiento</span>
+    <AuthLayout>
+        <div className={`${loginStyles.formContainer} ueb-welcome-body`} id="acceso">
+          <AuthCardHeader />
+          <div className={loginStyles.welcomeIntro}>
+            <p className={loginStyles.formEyebrow}>ACCESO A TU CUENTA</p>
+            <h2 id="ueb-welcome-title">Bienvenido{' '}<br /><span>de nuevo.</span></h2>
+            <div className={loginStyles.welcomeOrbit} aria-hidden="true"><span /><GraduationCap size={29} strokeWidth={1.5} /></div>
+            <p className={loginStyles.subtitle}>Tu próximo paso académico comienza aquí.</p>
           </div>
-          <a href="#acceso" className="ueb-login-header-action">Iniciar sesión <ArrowRight size={16} aria-hidden="true" /></a>
-        </div>
-      </header>
-      <div className="ueb-login-main">
-        <section className="ueb-login-hero" aria-labelledby="ueb-hero-title">
-          <span className="ueb-login-hero-watermark" aria-hidden="true">GUARANDA, ECUADOR</span>
-          <div className="ueb-login-hero-copy">
-            <p className="ueb-login-hero-kicker">SISTEMA ACADÉMICO INTEGRAL</p>
-            <h1 id="ueb-hero-title">Tu trayectoria<br /><strong>también cuenta.</strong></h1>
-            <p>Gestiona la homologación de tus estudios con transparencia, agilidad y el respaldo de la Universidad Estatal de Bolívar.</p>
-            <span className="ueb-login-location"><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" />Guaranda · Ecuador</span>
-          </div>
-        </section>
-        <section className="ueb-welcome-card" id="acceso" aria-labelledby="ueb-welcome-title">
-          <div className="ueb-login-panel-top">
-            <div className="ueb-login-panel-brand"><span><GraduationCap size={22} aria-hidden="true" /></span><div><strong>UEB</strong><small>Universidad Estatal de Bolívar</small></div></div>
-            <span className="ueb-login-help" aria-hidden="true">?</span>
-          </div>
-          <div className="ueb-welcome-body">
-            <img className="ueb-login-mascot" src="/images/foxi-login.png" alt="Foxi, mascota de la Universidad Estatal de Bolívar" />
-            <h2 id="ueb-welcome-title">Bienvenido de nuevo</h2>
-            <p className="login-subtitle">Ingresa tus credenciales para continuar con tu solicitud.</p>
-          {notice && <p className="form-notice" role="status">{notice}</p>}
-          <form onSubmit={handleSubmit}>
-            <label>Correo institucional<input type="email" placeholder="nombre@ejemplo.com" value={email} onChange={(event) => { setEmail(event.target.value); setError('') }} autoComplete="username" required /></label>
-            <label>Contraseña<div className="password-field"><input type={showPassword ? 'text' : 'password'} placeholder="••••••••" value={password} onChange={(event) => { setPassword(event.target.value); setError('') }} autoComplete="current-password" required /><button type="button" className="password-toggle" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}</button></div></label>
-            <div className="form-row"><label className="remember"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> <span>Recordarme</span></label><button type="button" className="link-button" onClick={onRecover}>¿Olvidaste tu contraseña?</button></div>
-            {error && <p className="form-error" role="alert">{error}</p>}<button className="primary-button" type="submit" disabled={loading}>{loading ? 'Validando...' : 'Ingresar al sistema'} {!loading && <ArrowRight size={17} />}</button>
+          {notice && <p className={loginStyles.notice} role="status">{notice}</p>}
+          <form onSubmit={handleSubmit} className={loginStyles.form} aria-busy={loading}>
+            <div className={loginStyles.field}>
+              <label htmlFor="login-email">Correo electrónico <span>Tu cuenta registrada</span></label>
+              <div className={loginStyles.inputWrap}><Mail size={18} aria-hidden="true" /><input id="login-email" name="email" type="email" placeholder="nombre@ueb.edu.ec" value={email} onChange={(event) => { setEmail(event.target.value); setError('') }} autoComplete="username" autoCapitalize="none" spellCheck={false} required aria-invalid={!!error} aria-describedby={error ? 'login-error' : undefined} /></div>
+            </div>
+            <div className={loginStyles.field}>
+              <label htmlFor="login-password">Contraseña</label>
+              <div className={loginStyles.inputWrap}><LockKeyhole size={18} aria-hidden="true" /><input id="login-password" name="password" type={showPassword ? 'text' : 'password'} placeholder="Ingresa tu contraseña" value={password} onChange={(event) => { setPassword(event.target.value); setError('') }} autoComplete="current-password" required aria-invalid={!!error} aria-describedby={error ? 'login-error' : undefined} /><button type="button" className={loginStyles.passwordToggle} aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} title={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button></div>
+            </div>
+            <div className={loginStyles.options}><label className={loginStyles.remember}><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /><span>Recordarme</span></label><button type="button" className={loginStyles.recover} onClick={onRecover}>¿Olvidaste tu contraseña?</button></div>
+            {error && <p id="login-error" className={loginStyles.error} role="alert">{error}</p>}
+            <button className={loginStyles.submit} type="submit" disabled={loading}><span>{loading ? 'Validando credenciales…' : 'Ingresar a mi espacio'}</span>{loading ? <LoaderCircle size={19} className={loginStyles.spinner} aria-hidden="true" /> : <ArrowRight size={19} aria-hidden="true" />}</button>
           </form>
-          <div className="login-note"><ShieldCheck size={15} /> Tus datos están protegidos por la infraestructura institucional.</div>
+          <div className={loginStyles.security}><ShieldCheck size={17} aria-hidden="true" /><p>Tu información, en buenas manos.<br /><span>Acceso seguro a tu gestión académica.</span></p></div>
+          <div className={loginStyles.help}><span>¿Primera vez en el sistema?</span><button type="button" onClick={onRecover}>Recupera tu acceso <ArrowUpRight size={14} aria-hidden="true" /></button></div>
         </div>
-          <footer className="ueb-login-panel-footer"><span>© {new Date().getFullYear()} UEB</span><span>Soporte técnico</span><span>Política de privacidad</span></footer>
-        </section>
-      </div>
-    </main>
+    </AuthLayout>
   )
 }
 
