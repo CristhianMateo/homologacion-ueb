@@ -127,7 +127,7 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
     await evaluate(`(()=>{const el=document.querySelector('select[aria-label="Porcentaje de similitud"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(el,'90');el.dispatchEvent(new Event('change',{bubbles:true}));})()`)
     await click('Añadir equivalencia')
     await until("document.body.textContent.includes('Equivalencias guardadas (1)')")
-    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.correspondence-table thead tr:last-child th')).map(th=>th.textContent)"),['No.','Ciclo','Asignatura','Calif.','Ciclo','Asignatura','Calif.','Resultado','Similitud'])
+    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.correspondence-table thead tr:last-child th')).map(th=>th.textContent)"),['No.','Ciclo','Asignatura','Calif.','Ciclo','Asignatura','Calif.','Resultado','Similitud (%)'])
     assert.equal(await evaluate('window.__saved.porcentaje_coincidencia'),90)
     assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true,'El análisis no desborda el móvil')
     await click('Continuar a revisión final')
@@ -146,7 +146,7 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
     assert.equal(await evaluate('window.__reportBody.vista_previa'),'preview-token')
     await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Firmar informe')")
     await send('Page.navigate',{url:`${base}/#/mallas/2?solicitud=40`})
-    await until("document.body.textContent.includes('Importar asignaturas por CSV')")
+    await until("document.body.textContent.includes('Agregar asignaturas')")
     assert.equal(await evaluate("document.body.textContent.includes('Volver al expediente #40')"),true,'Conserva el regreso al expediente')
     const csv=join(profile,'materias.csv');await writeFile(csv,'codigo_asignatura;nombre_asignatura;numero_creditos;nivel_ciclo\nCSV-1;Nueva asignatura;4;primero\n')
     const dom=await send('DOM.getDocument');const input=await send('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'input[type=file]'})
@@ -161,7 +161,7 @@ test('coordinador confirma documentos, sigue pasos de análisis e importa asigna
       await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<600})
       assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true,`Mallas sin desbordamiento a ${width}px`)
       if(process.env.UEB_UI_SCREENSHOT_DIR && width===1440) {
-        await evaluate("Array.from(document.querySelectorAll('.panel')).find(p=>p.textContent.includes('Importar asignaturas por CSV')).scrollIntoView({block:'start'})")
+        await evaluate("Array.from(document.querySelectorAll('.panel')).find(p=>p.textContent.includes('Agregar asignaturas')).scrollIntoView({block:'start'})")
         const capture=await send('Page.captureScreenshot',{format:'png'})
         await writeFile(join(process.env.UEB_UI_SCREENSHOT_DIR,'malla-csv-escritorio.png'),Buffer.from(capture.data,'base64'))
       }

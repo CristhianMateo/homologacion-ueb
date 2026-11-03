@@ -90,8 +90,8 @@ test('formularios, checklist y panel conservan controles en móvil y escritorio'
     for (const width of [390, 1440]) {
       await send('Emulation.setDeviceMetricsOverride', {width, height: 1000, deviceScaleFactor: 1, mobile: width < 600})
       await send('Page.navigate', {url: `${base}/restablecer-contrasena?token=prueba&email=estudiante%40example.test`})
-      await until("document.querySelectorAll('.password-input-wrap').length >= 2")
-      const layout = await evaluate(`Array.from(document.querySelectorAll('.password-input-wrap')).map(w => {
+      await until("document.querySelectorAll('div:has(>input[autocomplete=new-password])').length >= 2")
+      const layout = await evaluate(`Array.from(document.querySelectorAll('div:has(>input[autocomplete=new-password])')).map(w => {
         const input = w.querySelector('input'), icon = w.querySelector(':scope > svg'), button = w.querySelector('button');
         const i = input.getBoundingClientRect(), s = icon.getBoundingClientRect(), b = button?.getBoundingClientRect();
         const style = getComputedStyle(input);
