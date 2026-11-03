@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Eye, EyeOff, FileText, Pencil, Send, X } from 'lucide-react'
 import { api, pdfPreview, upload } from '@/lib/api'
 import { Alert, Field, fieldError, useAction } from './ui'
+import { DemonstrationSignature } from './demonstration-signature'
 import { PdfSignaturePositioner, type SignaturePosition } from './pdf-signature-positioner'
 
 type Authorization = { documento: number; version: number; sha256: string }
@@ -33,6 +34,7 @@ export function DocumentPreviewDialog({ id, title, previewPath, canSign = false,
   const [file, setFile] = useState<File | null>(null)
   const [password, setPassword] = useState('')
   const [visible, setVisible] = useState(false)
+  const [provisionalActive, setProvisionalActive] = useState(false)
   useEffect(() => {
     const element = dialog.current
     const previous = window.document.body.style.overflow
@@ -52,7 +54,7 @@ export function DocumentPreviewDialog({ id, title, previewPath, canSign = false,
     if (fileInput.current) fileInput.current.value = ''
   }
   function close() {
-    if (action.busy) return
+    if (action.busy || provisionalActive) return
     clearSecrets()
     if (changed.current) onChanged()
     onClose()
@@ -100,7 +102,7 @@ export function DocumentPreviewDialog({ id, title, previewPath, canSign = false,
     } finally { clearSecrets() }
   }
   return <dialog className="document-preview-dialog" ref={dialog} aria-labelledby="document-dialog-title" onCancel={event => { event.preventDefault(); close() }}>
-    <header className="document-dialog-header"><div><FileText size={24} aria-hidden="true" /><div><h2 id="document-dialog-title">{title}</h2><p>{step === 'edit' ? 'Corrige los textos y guarda una nueva versión.' : step === 'sign' ? 'Ubica el sello y selecciona tu certificado para firmar.' : 'Revisa el documento antes de continuar.'}</p></div></div><button type="button" className="btn btn-ghost" aria-label="Cerrar documento" disabled={action.busy} onClick={close}><X size={22} /></button></header>
+    <header className="document-dialog-header"><div><FileText size={24} aria-hidden="true" /><div><h2 id="document-dialog-title">{title}</h2><p>{step === 'edit' ? 'Corrige los textos y guarda una nueva versión.' : step === 'sign' ? 'Ubica el sello y selecciona tu certificado para firmar.' : 'Revisa el documento antes de continuar.'}</p></div></div><button type="button" className="btn btn-ghost" aria-label="Cerrar documento" disabled={action.busy || provisionalActive} onClick={close}><X size={22} /></button></header>
     <div className="document-dialog-body">
       <Alert error={action.error} message={action.message} />
       {step === 'preview' && <>{previewError ? <Alert error={previewError} onRetry={() => setPreviewAttempt(value => value + 1)} /> : preview ? <iframe title={title === 'Informe técnico' ? 'Vista previa del informe técnico' : 'Previsualización PDF del expediente'} src={preview} /> : <p role="status">Cargando documento…</p>}</>}
@@ -114,9 +116,10 @@ export function DocumentPreviewDialog({ id, title, previewPath, canSign = false,
       </form>}
     </div>
     <footer className="document-dialog-footer">
-      <button type="button" className="btn btn-outline" disabled={action.busy} onClick={close}>Cancelar</button>
-      {canSign && allowEdit && requestId && step !== 'edit' && <button type="button" className="btn btn-outline" disabled={action.busy || !preview} onClick={() => void beginEditing()}><Pencil size={16} />Editar</button>}
-      {step === 'edit' ? <><button type="button" className="btn btn-outline" disabled={action.busy} onClick={() => { setEdit(null); setStep('preview') }}>Volver al documento</button><button type="submit" form="document-edit-form" className="btn btn-primary" disabled={action.busy}>Guardar y previsualizar</button></> : canSign && (step === 'sign' ? <button type="submit" form="document-signature-form" className="btn btn-primary" disabled={action.busy || !file || !password || !position || (sendToSecretariat && !secondPosition)}><Send size={17} />{action.busy ? 'Firmando y enviando…' : 'Firmar y enviar'}</button> : <button type="button" className="btn btn-primary" disabled={action.busy || !preview} onClick={() => void beginSigning()}><Send size={17} />{action.busy ? 'Preparando firma…' : 'Firmar y enviar'}</button>)}
+      <button type="button" className="btn btn-outline" disabled={action.busy || provisionalActive} onClick={close}>Cancelar</button>
+      {canSign && allowEdit && requestId && step !== 'edit' && <button type="button" className="btn btn-outline" disabled={action.busy || provisionalActive || !preview} onClick={() => void beginEditing()}><Pencil size={16} />Editar</button>}
+      {step === 'edit' ? <><button type="button" className="btn btn-outline" disabled={action.busy} onClick={() => { setEdit(null); setStep('preview') }}>Volver al documento</button><button type="submit" form="document-edit-form" className="btn btn-primary" disabled={action.busy}>Guardar y previsualizar</button></> : canSign && (step === 'sign' ? <button type="submit" form="document-signature-form" className="btn btn-primary" disabled={action.busy || !file || !password || !position || (sendToSecretariat && !secondPosition)}><Send size={17} />{action.busy ? 'Firmando y enviando…' : 'Firmar y enviar'}</button> : <button type="button" className="btn btn-primary" disabled={action.busy || provisionalActive || !preview} onClick={() => void beginSigning()}><Send size={17} />{action.busy ? 'Preparando firma…' : 'Firmar y enviar'}</button>)}
+      {canSign && step === 'preview' && !needsPreparation.current && <DemonstrationSignature key={documentId} id={documentId} disabled={action.busy || !preview} onActiveChange={setProvisionalActive} onSigned={() => { onChanged(); onClose() }} />}
     </footer>
   </dialog>
 }

@@ -1925,3 +1925,8 @@ html[data-theme=dark] .dashboard-shell .dashboard-content .intake-form-section {
 .official-report-confirm { display: grid; gap: 1rem; margin-top: 1.25rem; }
 .official-report-pdf { display: block; width: 100%; height: 72vh; border: 0; background: white; }
 html[data-theme=dark] .official-report-preparation :is(fieldset,details,.official-report-grade) { border-color: #486382; }
+
+.signature-method-actions { display:flex; align-items:flex-start; flex-wrap:wrap; gap:.75rem; }
+.provisional-signature { min-width:0; max-width:100%; }
+.provisional-signature form { max-width:36rem; padding:1rem; border:1px solid var(--border,#94a3b8); border-radius:.75rem; }
+.document-dialog-footer:has(.provisional-signature form) { flex-wrap:wrap; }
