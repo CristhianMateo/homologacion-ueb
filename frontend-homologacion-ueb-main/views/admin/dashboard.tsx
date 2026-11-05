@@ -8,6 +8,7 @@ import { href } from '@/lib/router'
 import { roleLabels } from '@/components/app/shell'
 import { Alert, Empty, Loading, PageHeader, Pager, Panel, useAction, useAsync } from '@/components/app/ui'
 import { RegisterList } from './importar-estudiantes'
+import type { RegisterCatalog } from './student-register-form'
 
 const number = (value: number) => value.toLocaleString('es-EC')
 
@@ -59,12 +60,14 @@ export function AdminDashboardView() {
 
 export function AdminStudentsView({ academic = false }: { academic?: boolean }) {
   const action = useAction()
+  const catalog = useAsync(() => api<{data: RegisterCatalog}>('/admin/catalogs').then(result => result.data), [])
   return <>
     <PageHeader icon={academic ? BookOpen : GraduationCap} kicker="ADMINISTRACIÓN" title={academic ? 'Información académica' : 'Gestión de estudiantes'} subtitle={academic ? 'Consulta la carrera y el ciclo académico de los estudiantes del padrón.' : 'Consulta el padrón y busca por identificación o apellidos completos o parciales.'} actions={!academic && <div className="admin-settings-links"><button type="button" className="btn btn-outline" disabled={action.busy} onClick={() => action.run(() => download('/admin/student-register/template', 'plantilla-estudiantes.csv'))}><Download size={16} />Descargar plantilla</button><a className="btn btn-primary" href={href('importar-estudiantes')}><Upload size={16} />Importar estudiantes</a></div>} />
     {!academic && <Alert error={action.error} message={action.message} />}
     {!academic && <div className="admin-settings-links"><a className="btn btn-outline" href={href('estudiantes/cuentas')}><Users size={16} />Consultar cuentas de estudiantes</a><a className="btn btn-outline" href={href('importaciones')}><FileText size={16} />Historial de importaciones</a></div>}
     {academic && <Panel title="Administración institucional"><p className="muted">Accede a las configuraciones administrativas existentes del sistema.</p><div className="admin-settings-links"><a className="btn btn-outline" href={href('catalogos')}>Facultades y carreras</a><a className="btn btn-outline" href={href('requisitos')}>Configuración de requisitos</a><a className="btn btn-outline" href={href('plantillas')}>Plantillas institucionales</a><a className="btn btn-outline" href={href('firma-electronica')}>Configuración de firma electrónica</a></div></Panel>}
-    <RegisterList refresh={0} base="/admin" readOnly={academic} />
+    <Alert error={catalog.error} onRetry={catalog.reload} />
+    <RegisterList refresh={0} base="/admin" readOnly={academic} careerOptions={catalog.data?.carreras ?? []} />
   </>
 }
 
