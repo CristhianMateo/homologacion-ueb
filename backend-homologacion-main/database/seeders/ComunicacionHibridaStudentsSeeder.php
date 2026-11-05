@@ -34,7 +34,10 @@ class ComunicacionHibridaStudentsSeeder extends Seeder
         }
 
         $result = DB::transaction(function () use ($path, $career, $admin, $service): array {
-            $preview = $service->preview(new UploadedFile($path, basename($path), 'text/csv', null, true), $career->id, $admin);
+            $preview = $service->preview(new UploadedFile($path, basename($path), 'text/csv', null, true), $career->id, $admin, false, [
+                'facultad_id' => $career->facultad_id, 'carrera_id' => $career->id,
+                'modalidad_id' => $career->modalidades()->whereRaw('LOWER(nombre) = ?', ['híbrida'])->where('activa', true)->firstOrFail()->id,
+            ]);
             $issues = [];
             foreach ($preview->filas as $row) {
                 $messages = [...($row['errores'] ?? []), ...($row['advertencias'] ?? [])];

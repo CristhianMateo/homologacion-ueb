@@ -52,6 +52,25 @@ class SecretaryWorkflowTest extends CoordinatorWorkflowTestCase
         return ['registro_id' => $student->id, 'coordinador_carrera_id' => $c['assignment']->id, 'tramite_proceso_id' => $c['solicitud']->tramite_proceso_id, 'modalidad_id' => $m->id, 'procedencia' => 'externa', 'universidad_origen' => 'Universidad de Cuenca', 'carrera_origen' => 'Software', 'tipo_institucion' => 'publica', 'periodo_cursado' => 'Primer ciclo / semestre'];
     }
 
+    public function test_intake_preserves_the_modality_assigned_by_the_administrator(): void
+    {
+        $c = $this->scenario();
+        $secretary = $this->secretary($c);
+        $record = $this->register($c, $secretary);
+        $body = $this->body($c, $record);
+        $assigned = Modalidad::where('nombre', 'Híbrida')->firstOrFail();
+        $c['career']->modalidades()->syncWithoutDetaching([$assigned->id]);
+        $record->update(['modalidad_id' => $assigned->id]);
+        $users = User::count();
+        $requests = Solicitud::count();
+
+        $this->postJson('/api/v1/secretary/solicitudes', $body)->assertUnprocessable()->assertJsonValidationErrors('modalidad_id');
+
+        $this->assertDatabaseCount('users', $users);
+        $this->assertDatabaseCount('solicitudes', $requests);
+        $this->assertSame($assigned->id, $record->refresh()->modalidad_id);
+    }
+
     public function test_secretary_can_browse_all_active_careers_of_her_faculty_only(): void
     {
         $c = $this->scenario();

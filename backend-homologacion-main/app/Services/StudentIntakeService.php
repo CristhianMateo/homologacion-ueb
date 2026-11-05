@@ -44,6 +44,9 @@ class StudentIntakeService
             abort_if(isset($data['facultad_id']) && $assignment->carrera->facultad_id !== (int) $data['facultad_id'], 422, 'La carrera no pertenece a la facultad seleccionada.');
             abort_if($recognition && $assignment->coordinador_id !== $actor->id, 403, 'Seleccione su propia coordinación.');
             abort_unless($assignment->carrera_id === $record->carrera_id, 422, 'La coordinación debe pertenecer a la carrera del estudiante.');
+            if ($record->modalidad_id !== null && (int) $record->modalidad_id !== (int) $data['modalidad_id']) {
+                throw ValidationException::withMessages(['modalidad_id' => 'La modalidad debe coincidir con la registrada en el padrón por Administración.']);
+            }
             abort_unless($assignment->carrera->modalidades()->whereKey($data['modalidad_id'])->where('activa', true)->exists(), 422, 'La modalidad no está habilitada en esta carrera.');
             $origin = $data['procedencia'] === 'interna' ? Carrera::with('facultad')->findOrFail($data['carrera_origen_id']) : null;
             abort_if($origin && (! $origin->activa || ($origin->facultad && ! $origin->facultad->activa)), 422, 'La carrera de origen está inactiva.');

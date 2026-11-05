@@ -37,9 +37,14 @@ class StudentImportService
         });
     }
 
-    public function preview(UploadedFile $file, ?int $careerId, User $actor, bool $parallelOnly = false): StudentImport
+    public function preview(UploadedFile $file, ?int $careerId, User $actor, bool $parallelOnly = false, ?array $destination = null): StudentImport
     {
         abort_unless($actor->hasRole(['administrador', 'coordinador']), 403);
+        if ($destination !== null) {
+            abort_unless($actor->hasRole('administrador'), 403);
+            $destination = $this->resolveDestination($destination);
+            $careerId = $destination['carrera_id'];
+        }
         $careers = Carrera::query()->with('facultad')->get();
         abort_unless(mb_check_encoding(file_get_contents($file->getRealPath()), 'UTF-8'), 422, 'Guarde el archivo como CSV UTF-8 e intente nuevamente.');
         $handle = fopen($file->getRealPath(), 'r');
@@ -61,7 +66,7 @@ class StudentImportService
                 return StudentImport::create(['usuario_id' => $actor->id, 'filas' => $rows, 'expires_at' => now()->addHour()]);
             }
             $legacy = ! in_array('carrera', $header, true) && $careerId !== null;
-            $required = ['tipo_identificacion', 'cedula', 'nombres', 'apellidos', ...($legacy ? [] : ['carrera'])];
+            $required = ['tipo_identificacion', 'cedula', 'nombres', 'apellidos', ...($legacy || $destination !== null ? [] : ['carrera'])];
             abort_unless(count($header) === count(array_unique($header)) && array_diff($required, $header) === [] && array_diff($header, self::HEADERS_WITH_PARALLEL) === [], 422, 'Revise las columnas del CSV. Se requieren tipo_identificacion, cedula, nombres, apellidos y carrera. Correo, celular, ciclo y paralelo son opcionales; puede descargar la plantilla actual.');
             $rows = [];
             $seenIds = [];
@@ -79,15 +84,24 @@ class StudentImportService
                     continue;
                 }
                 $data = array_combine($header, array_map(fn ($v) => trim((string) $v), array_pad($values, count($header), '')));
+                if ($destination !== null && blank($data['carrera'] ?? null)) {
+                    $data['carrera'] = $destination['carrera'];
+                }
                 $careerName = mb_strtolower(trim($data['carrera'] ?? ''));
                 $matches = $careers->filter(fn (Carrera $career): bool => $legacy ? $career->id === $careerId : mb_strtolower(trim($career->nombre)) === $careerName);
                 $data['carrera_id'] = $matches->count() === 1 ? $matches->first()->id : null;
+                if ($destination !== null) {
+                    $data['modalidad_id'] = $destination['modalidad_id'];
+                }
                 $data['cedula'] = strtoupper($data['cedula'] ?? '');
                 $data['email'] = strtolower($data['email'] ?? '') ?: null;
                 $data['paralelo'] = strtoupper(trim($data['paralelo'] ?? ''));
                 $data['paralelo'] = $data['paralelo'] === '' ? null : $data['paralelo'];
                 [$data, $warnings] = $this->normalizeOptionalFields($data, $matches->count() === 1 ? $matches->first() : null);
                 $result = $this->validateRow($data, $actor, true);
+                if ($destination !== null && (int) ($data['carrera_id'] ?? 0) !== $destination['carrera_id']) {
+                    $result = ['estado' => 'error', 'errores' => ['La carrera del CSV no coincide con el destino seleccionado.']];
+                }
                 if ($result['estado'] !== 'error' && (isset($seenIds[$data['cedula']]) || ($data['email'] !== null && isset($seenEmails[$data['email']])))) {
                     $result = ['estado' => 'error', 'errores' => ['La identificación o el correo se repite dentro del archivo.']];
                 }
@@ -102,7 +116,24 @@ class StudentImportService
             fclose($handle);
         }
 
-        return StudentImport::create(['usuario_id' => $actor->id, 'filas' => $rows, 'expires_at' => now()->addHour()]);
+        return StudentImport::create(['usuario_id' => $actor->id, 'filas' => $rows, 'destino' => $destination, 'expires_at' => now()->addHour()]);
+    }
+
+    /** @param array{facultad_id: int|string, carrera_id: int|string, modalidad_id: int|string} $destination */
+    private function resolveDestination(array $destination): array
+    {
+        $career = Carrera::with(['facultad', 'modalidades'])->find($destination['carrera_id']);
+        if (! $career || ! $career->activa || ! $career->facultad?->activa || $career->facultad_id !== (int) $destination['facultad_id']) {
+            throw ValidationException::withMessages(['carrera_id' => 'Seleccione una carrera activa de la facultad elegida.']);
+        }
+        $modality = $career->modalidades->firstWhere('id', (int) $destination['modalidad_id']);
+        if (! $modality || ! $modality->activa) {
+            throw ValidationException::withMessages(['modalidad_id' => 'La modalidad debe estar activa y pertenecer a la carrera seleccionada.']);
+        }
+
+        return ['facultad_id' => (int) $career->facultad_id, 'facultad' => $career->facultad->nombre,
+            'carrera_id' => (int) $career->id, 'carrera' => $career->nombre,
+            'modalidad_id' => (int) $modality->id, 'modalidad' => $modality->nombre];
     }
 
     private function previewParallels($handle, array $header, string $delimiter, User $actor): array
@@ -189,6 +220,7 @@ class StudentImportService
             'nombres' => ['required', 'string', 'max:120'], 'apellidos' => ['required', 'string', 'max:120'],
             'email' => ['nullable', 'email', 'max:255'], 'numero_celular' => ['nullable', 'regex:/\A[0-9]{10}\z/'],
             'carrera_id' => ['required', 'integer', 'exists:carreras,id'],
+            'modalidad_id' => ['nullable', 'integer', 'exists:modalidades,id'],
             'ciclo_academico' => ['nullable', 'integer', 'between:1,'.($career?->numero_ciclos ?? 10)],
             'paralelo' => ['nullable', 'string', 'regex:/\A[A-Z0-9]{1,10}\z/']], [
                 'required' => 'Complete :attribute.', 'in' => ':attribute no corresponde a una opción permitida.',
@@ -207,6 +239,9 @@ class StudentImportService
             return ['estado' => 'error', 'errores' => ['La carrera o facultad está inactiva.']];
         }
         $existing = StudentRegister::where('cedula', $data['cedula'])->first();
+        if ($existing && isset($data['modalidad_id']) && $existing->modalidad_id !== null && (int) $existing->modalidad_id !== (int) $data['modalidad_id']) {
+            return ['estado' => 'error', 'errores' => ['El estudiante ya está registrado en otra modalidad. No se cambió su destino.']];
+        }
         if ($allowUpdates && $existing) {
             if ($existing->tipo_identificacion !== $data['tipo_identificacion'] || (int) $existing->carrera_id !== (int) $data['carrera_id']) {
                 return ['estado' => 'error', 'errores' => ['El tipo de identificación o la carrera no coincide con el padrón. Revise la fila antes de importar.']];
@@ -219,7 +254,7 @@ class StudentImportService
                 return ['estado' => 'error', 'errores' => ['El correo ya pertenece a otro estudiante o cuenta.']];
             }
             $changes = [];
-            foreach (['nombres', 'apellidos', 'email', 'numero_celular', 'ciclo_academico', 'paralelo'] as $field) {
+            foreach (['nombres', 'apellidos', 'email', 'numero_celular', 'ciclo_academico', 'paralelo', 'modalidad_id'] as $field) {
                 $value = $data[$field] ?? null;
                 if ($value !== null && (string) $value !== (string) ($existing->$field ?? '')) {
                     $changes[$field] = ['antes' => $existing->$field, 'despues' => $value];
@@ -273,10 +308,14 @@ class StudentImportService
             if ($batch->confirmado_at) {
                 return $batch;
             }
+            abort_if($batch->expires_at->isPast(), 409, 'La vista previa caducó. Cargue nuevamente el archivo.');
+            if ($batch->destino !== null) {
+                abort_unless($actor->hasRole('administrador'), 403);
+                $this->resolveDestination($batch->destino);
+            }
             if (! $acceptWarnings && collect($batch->filas)->contains(fn ($row) => $row['estado'] !== 'error' && ! empty($row['advertencias']))) {
                 throw ValidationException::withMessages(['aceptar_advertencias' => 'Revise y acepte las advertencias antes de importar datos opcionales pendientes.']);
             }
-            abort_if($batch->expires_at->isPast(), 409, 'La vista previa caducó. Cargue nuevamente el archivo.');
             $counts = ['creados' => 0, 'existentes' => 0, 'errores' => 0, 'ciclos_completados' => 0, 'correos_completados' => 0, 'paralelos_actualizados' => 0];
             $rows = [];
             foreach ($batch->filas as $row) {

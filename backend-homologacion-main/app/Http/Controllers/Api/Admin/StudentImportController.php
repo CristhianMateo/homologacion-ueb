@@ -48,7 +48,10 @@ class StudentImportController extends Controller
 
     public function preview(ImportStudentsRequest $r, StudentImportService $s): JsonResponse
     {
-        return response()->json(['data' => $s->preview($r->file('archivo'), $r->filled('carrera_id') ? (int) $r->validated('carrera_id') : null, $r->user(), $r->validated('modo') === 'paralelos')], 201);
+        $destination = $r->user()->hasRole('administrador') && $r->validated('modo') !== 'paralelos'
+            ? $r->safe()->only(['facultad_id', 'carrera_id', 'modalidad_id']) : null;
+
+        return response()->json(['data' => $s->preview($r->file('archivo'), $r->filled('carrera_id') ? (int) $r->validated('carrera_id') : null, $r->user(), $r->validated('modo') === 'paralelos', $destination)], 201);
     }
 
     public function confirm(Request $r, int $import, StudentImportService $s): JsonResponse
@@ -71,7 +74,7 @@ class StudentImportController extends Controller
             $q->whereNull('ciclo_academico');
         }
         $q->when($data['registro'] ?? null, fn ($q, $id) => $q->whereKey($id));
-        $q->with('carrera:id,nombre,numero_ciclos');
+        $q->with(['carrera:id,nombre,numero_ciclos', 'modalidad:id,nombre']);
         $q->with(['account:id', 'account.solicitudesComoEstudiante' => fn ($query) => $query
             ->when(! $r->user()->hasRole('administrador'), fn ($query) => $query->where('coordinador_id', $r->user()->id))
             ->whereHas('tramiteProceso.tipoTramite', fn ($type) => $type->where('nombre', 'reconocimiento'))

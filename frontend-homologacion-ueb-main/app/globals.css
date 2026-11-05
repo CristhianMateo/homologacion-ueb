@@ -1990,3 +1990,19 @@ html[data-theme=dark] .dashboard-shell :is(.curriculum-detail-summary,.curriculu
 html[data-theme=dark] .dashboard-shell .curriculum-csv-help summary { color:#a6ccff; }
 html[data-theme=dark] .dashboard-shell .curriculum-state.is-active { background:#173e36; color:#a3e7cb; }
 @media(max-width:600px) { .dashboard-shell .curriculum-csv-intro { align-items:flex-start; flex-direction:column; } .dashboard-shell .curriculum-entry-options .btn { flex:1; } .dashboard-shell .curriculum-csv-intro .btn { width:100%; justify-content:center; } }
+
+/* Destination chosen before an administrator imports a student list. */
+.import-destination-panel .panel-body > .muted { margin-top: 0; }
+.import-destination-grid { display: grid; grid-template-columns: 1.45fr 1fr 1fr; gap: 18px; margin-block: 20px; }
+.import-destination-grid > label { min-width: 0; }
+.import-destination-label { display: flex; align-items: center; gap: 8px; margin: 6px 0 9px; color: #1f6fd1; font-size: 11px; font-weight: 600; }
+.import-destination-grid select { width: 100%; min-width: 0; }
+.import-destination-grid select:disabled { cursor: not-allowed; opacity: .6; }
+.import-destination-summary { display: grid; gap: 5px; padding: 17px 20px; margin-block: 16px; border: 1px solid #cfe0f7; border-left: 4px solid #1f6fd1; border-radius: 12px; background: #f4f8ff; color: #17324f; }
+.import-destination-summary > span { font-size: 11px; color: #526b83; }
+.import-destination-summary > strong { font-size: 16px; }
+.import-destination-summary > small { font-size: 11px; color: #526b83; }
+html[data-theme=dark] .import-destination-summary { background: #182b43; border-color: #486382; border-left-color: #7eb8ff; color: #e0e9f5; }
+html[data-theme=dark] .import-destination-summary :is(span,small) { color: #c0d2e8; }
+html[data-theme=dark] .import-destination-label { color: #8abfff; }
+@media (max-width: 900px) { .import-destination-grid { grid-template-columns: 1fr; gap: 12px; } }

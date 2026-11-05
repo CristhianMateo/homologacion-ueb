@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Carrera;
+use App\Models\Facultad;
+use App\Models\Modalidad;
 use App\Models\Solicitud;
 use App\Models\StudentImport;
 use App\Models\StudentRegister;
@@ -347,6 +350,17 @@ class StudentImportTest extends CoordinatorWorkflowTestCase
         return $u;
     }
 
+    private function adminDestination(Carrera $career): array
+    {
+        if ($career->facultad_id === null) {
+            $career->update(['facultad_id' => Facultad::factory()->create()->id]);
+        }
+        $modality = Modalidad::where('nombre', 'Presencial')->firstOrFail();
+        $career->modalidades()->syncWithoutDetaching([$modality->id]);
+
+        return ['facultad_id' => $career->facultad_id, 'carrera_id' => $career->id, 'modalidad_id' => $modality->id];
+    }
+
     private function csv(string $rows): UploadedFile
     {
         return UploadedFile::fake()->createWithContent('estudiantes.csv', implode(',', array_slice(StudentImportService::HEADERS, 0, -1))."\n".$rows);
@@ -360,7 +374,7 @@ class StudentImportTest extends CoordinatorWorkflowTestCase
         $users = User::count();
         $requests = Solicitud::count();
         $file = $this->csv("pasaporte,AB12345,Ana,Perez,ana@example.test,0991234567\npasaporte,AB12345,Ana,Perez,ana@example.test,0991234567\ncedula,0000000000,Juan,Perez,juan@example.test,0991234567\n");
-        $id = $this->postJson('/api/v1/admin/student-imports/preview', ['archivo' => $file, 'carrera_id' => $c['career']->id])->assertCreated()->assertJsonPath('data.filas.0.estado', 'nuevo')->assertJsonPath('data.filas.1.estado', 'error')->assertJsonPath('data.filas.2.estado', 'error')->json('data.id');
+        $id = $this->postJson('/api/v1/admin/student-imports/preview', ['archivo' => $file, ...$this->adminDestination($c['career'])])->assertCreated()->assertJsonPath('data.filas.0.estado', 'nuevo')->assertJsonPath('data.filas.1.estado', 'error')->assertJsonPath('data.filas.2.estado', 'error')->json('data.id');
         $this->assertSame(0, StudentRegister::count());
         $url = '/api/v1/admin/student-imports/'.$id.'/confirm';
         $this->postJson($url)->assertOk()->assertJsonPath('data.resultado.creados', 1)->assertJsonPath('data.resultado.errores', 2);
@@ -376,11 +390,11 @@ class StudentImportTest extends CoordinatorWorkflowTestCase
     {
         $c = $this->scenario();
         $this->admin();
-        $data = ['archivo' => $this->csv("pasaporte,ZX12345,Ana,Perez,ana@example.test,0991234567\n"), 'carrera_id' => $c['career']->id];
+        $data = ['archivo' => $this->csv("pasaporte,ZX12345,Ana,Perez,ana@example.test,0991234567\n"), ...$this->adminDestination($c['career'])];
         $id = $this->postJson('/api/v1/admin/student-imports/preview', $data)->assertCreated()->json('data.id');
         $this->postJson('/api/v1/admin/student-imports/'.$id.'/confirm')->assertOk();
         $this->postJson('/api/v1/admin/student-imports/preview', $data)->assertCreated()->assertJsonPath('data.filas.0.estado', 'existente');
-        $this->postJson('/api/v1/admin/student-imports/preview', ['archivo' => $this->csv("pasaporte,ZX12345,Otro,Perez,ana@example.test,0991234567\n"), 'carrera_id' => $c['career']->id])->assertCreated()->assertJsonPath('data.filas.0.estado', 'existente')->assertJsonPath('data.filas.0.cambios.nombres.antes', 'Ana')->assertJsonPath('data.filas.0.cambios.nombres.despues', 'Otro');
+        $this->postJson('/api/v1/admin/student-imports/preview', ['archivo' => $this->csv("pasaporte,ZX12345,Otro,Perez,ana@example.test,0991234567\n"), ...$this->adminDestination($c['career'])])->assertCreated()->assertJsonPath('data.filas.0.estado', 'existente')->assertJsonPath('data.filas.0.cambios.nombres.antes', 'Ana')->assertJsonPath('data.filas.0.cambios.nombres.despues', 'Otro');
         $this->assertSame('Ana', StudentRegister::sole()->nombres);
     }
 
@@ -426,12 +440,12 @@ class StudentImportTest extends CoordinatorWorkflowTestCase
     {
         $c = $this->scenario();
         $admin = $this->admin();
-        $id = $this->postJson('/api/v1/admin/student-imports/preview', ['archivo' => $this->csv("pasaporte,RT12345,Ana,Perez,ana@example.test,0991234567\n"), 'carrera_id' => $c['career']->id])->assertCreated()->json('data.id');
+        $id = $this->postJson('/api/v1/admin/student-imports/preview', ['archivo' => $this->csv("pasaporte,RT12345,Ana,Perez,ana@example.test,0991234567\n"), ...$this->adminDestination($c['career'])])->assertCreated()->json('data.id');
         $other = $this->admin();
         $this->postJson('/api/v1/admin/student-imports/'.$id.'/confirm')->assertNotFound();
         $this->asUser($admin);
         $c['career']->update(['activa' => false]);
-        $this->postJson('/api/v1/admin/student-imports/'.$id.'/confirm')->assertOk()->assertJsonPath('data.resultado.errores', 1);
+        $this->postJson('/api/v1/admin/student-imports/'.$id.'/confirm')->assertUnprocessable()->assertJsonValidationErrors('carrera_id');
         $this->assertSame(0, StudentRegister::count());
         $batch = StudentImport::findOrFail($id);
         $batch->update(['confirmado_at' => null, 'expires_at' => now()->subSecond()]);
@@ -445,6 +459,6 @@ class StudentImportTest extends CoordinatorWorkflowTestCase
         $c = $this->scenario();
         $this->admin();
         $this->get('/api/v1/admin/student-register/template')->assertOk()->assertHeader('Content-Type', 'text/csv; charset=UTF-8');
-        $this->postJson('/api/v1/admin/student-imports/preview', ['archivo' => UploadedFile::fake()->createWithContent('bad.csv', 'incorrecto'), 'carrera_id' => $c['career']->id])->assertUnprocessable();
+        $this->postJson('/api/v1/admin/student-imports/preview', ['archivo' => UploadedFile::fake()->createWithContent('bad.csv', 'incorrecto'), ...$this->adminDestination($c['career'])])->assertUnprocessable();
     }
 }

@@ -5,7 +5,7 @@ import { api, ApiError } from '@/lib/api'
 import { identificationError } from '@/lib/cedula'
 import { Alert, Field, Panel, fieldError, useAction } from '@/components/app/ui'
 
-export type RegisterCatalog = { facultades?: {id: number; nombre: string; activa: boolean}[]; carreras: {id: number; nombre: string; activa: boolean; facultad_id?: number | null; numero_ciclos?: number}[] }
+export type RegisterCatalog = { facultades?: {id: number; nombre: string; activa: boolean}[]; carreras: {id: number; nombre: string; activa: boolean; facultad_id?: number | null; numero_ciclos?: number; modalidades?: {id:number;nombre:string;activa:boolean}[]}[] }
 
 export function StudentRegisterForm({ base, catalog, onSaved }: { base: '/admin' | '/coordinator'; catalog: RegisterCatalog; onSaved: () => void }) {
   const blank = { tipo_identificacion: 'cedula', cedula: '', nombres: '', apellidos: '', email: '', numero_celular: '', facultad_id: '', carrera_id: '', ciclo_academico: '', paralelo: 'A' }
