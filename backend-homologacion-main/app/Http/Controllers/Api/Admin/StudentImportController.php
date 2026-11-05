@@ -67,7 +67,7 @@ class StudentImportController extends Controller
 
     public function index(Request $r): JsonResponse
     {
-        $data = $r->validate(['facultad_id' => ['nullable', 'integer', 'exists:facultades,id'], 'search' => ['nullable', 'string', 'max:120'], 'carrera_id' => ['nullable', 'integer', 'min:1'], 'page' => ['nullable', 'integer', 'min:1'], 'per_page' => ['nullable', 'integer', Rule::in([20, 50, 100])], 'ciclo' => ['nullable', 'integer', 'between:1,10'], 'sin_ciclo' => ['nullable', 'boolean'], 'registro' => ['nullable', 'integer']]);
+        $data = $r->validate(['facultad_id' => ['nullable', 'integer', 'exists:facultades,id'], 'paralelo' => ['nullable', 'string', 'regex:/\A[A-Z0-9]{1,10}\z/'], 'search' => ['nullable', 'string', 'max:120'], 'carrera_id' => ['nullable', 'integer', 'min:1'], 'page' => ['nullable', 'integer', 'min:1'], 'per_page' => ['nullable', 'integer', Rule::in([20, 50, 100])], 'ciclo' => ['nullable', 'integer', 'between:1,10'], 'sin_ciclo' => ['nullable', 'boolean'], 'registro' => ['nullable', 'integer']]);
         $q = $this->registerQuery($r, $data);
         $q->when($data['ciclo'] ?? null, fn ($q, $cycle) => $q->where('ciclo_academico', $cycle));
         if ($r->boolean('sin_ciclo')) {
@@ -96,17 +96,20 @@ class StudentImportController extends Controller
             $query->whereIn('carrera_id', $request->user()->carrerasCoordinadas()->pluck('carreras.id'));
         }
 
-        return $query->when($filters['facultad_id'] ?? null, fn ($q, $faculty) => $q->whereHas('carrera', fn ($c) => $c->where('facultad_id', $faculty)))->when($filters['carrera_id'] ?? null, fn ($q, $career) => $q->where('carrera_id', $career));
+        return $query->when(isset($filters['paralelo']) && $filters['paralelo'] !== '', fn ($q) => $q->where('paralelo', $filters['paralelo']))->when($filters['facultad_id'] ?? null, fn ($q, $faculty) => $q->whereHas('carrera', fn ($c) => $c->where('facultad_id', $faculty)))->when($filters['carrera_id'] ?? null, fn ($q, $career) => $q->where('carrera_id', $career));
     }
 
     public function cycleSummary(Request $request): JsonResponse
     {
-        $filters = $request->validate(['facultad_id' => ['nullable', 'integer', 'exists:facultades,id'], 'search' => ['nullable', 'string', 'max:120'], 'carrera_id' => ['nullable', 'integer', 'min:1']]);
+        $filters = $request->validate(['facultad_id' => ['nullable', 'integer', 'exists:facultades,id'], 'paralelo' => ['nullable', 'string', 'regex:/\A[A-Z0-9]{1,10}\z/'], 'search' => ['nullable', 'string', 'max:120'], 'carrera_id' => ['nullable', 'integer', 'min:1']]);
+        $parallelFilters = $filters;
+        unset($parallelFilters['paralelo']);
+        $parallels = $this->registerQuery($request, $parallelFilters)->whereNotNull('paralelo')->where('paralelo', '!=', '')->distinct()->orderBy('paralelo')->pluck('paralelo');
         $groups = $this->registerQuery($request, $filters)->select('ciclo_academico')->selectRaw('COUNT(*) AS total')->groupBy('ciclo_academico')->orderBy('ciclo_academico')->get();
         $total = (int) $groups->sum('total');
         $unknown = (int) ($groups->firstWhere('ciclo_academico', null)?->total ?? 0);
 
-        return response()->json(['data' => ['total' => $total, 'con_ciclo' => $total - $unknown, 'sin_ciclo' => $unknown, 'ciclos' => $groups->whereNotNull('ciclo_academico')->map(fn ($group) => ['ciclo' => (int) $group->ciclo_academico, 'total' => (int) $group->total])->values()]]);
+        return response()->json(['data' => ['paralelos' => $parallels, 'total' => $total, 'con_ciclo' => $total - $unknown, 'sin_ciclo' => $unknown, 'ciclos' => $groups->whereNotNull('ciclo_academico')->map(fn ($group) => ['ciclo' => (int) $group->ciclo_academico, 'total' => (int) $group->total])->values()]]);
     }
 
     public function assignCycles(Request $request): JsonResponse

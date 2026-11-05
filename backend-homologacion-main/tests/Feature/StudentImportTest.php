@@ -154,6 +154,21 @@ class StudentImportTest extends CoordinatorWorkflowTestCase
         $this->getJson($base.'?per_page=100')->assertOk()->assertJsonPath('per_page', 100)->assertJsonCount(3, 'data');
     }
 
+    public function test_parallel_filter_combines_with_cycle_and_keeps_coordinator_scope(): void
+    {
+        $c = $this->scenario();
+        $match = $this->cycleRecord($c, 'PA', ['ciclo_academico' => 1, 'paralelo' => 'B']);
+        $this->cycleRecord($c, 'PB', ['ciclo_academico' => 1, 'paralelo' => 'A']);
+        $this->cycleRecord($c, 'PC', ['ciclo_academico' => 2, 'paralelo' => 'B']);
+        $this->cycleRecord($c, 'PD', ['carrera_id' => $c['otherCareer']->id, 'ciclo_academico' => 1, 'paralelo' => 'C']);
+        $base = '/api/v1/coordinator/student-register';
+        $this->getJson($base.'?ciclo=1&paralelo=B')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $match->id);
+        $this->getJson($base.'/cycle-summary?paralelo=B')->assertOk()->assertJsonPath('data.total', 2)->assertJsonPath('data.paralelos', ['A', 'B'])->assertJsonCount(2, 'data.ciclos');
+        $this->getJson($base.'?paralelo=C')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson($base.'?paralelo=B-1')->assertUnprocessable()->assertJsonValidationErrors('paralelo');
+        $this->getJson($base.'/cycle-summary?paralelo=B-1')->assertUnprocessable()->assertJsonValidationErrors('paralelo');
+    }
+
     public function test_confirmed_bulk_assignment_moves_students_between_cycles_without_changing_requests(): void
     {
         $c = $this->scenario('en_proceso');
