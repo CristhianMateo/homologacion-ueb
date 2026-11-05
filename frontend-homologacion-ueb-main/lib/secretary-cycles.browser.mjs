@@ -66,6 +66,54 @@ test('CSV permite confirmar ciclos faltantes aunque todos los estudiantes ya exi
 })
 
 
+test('CSV permite revisar y confirmar solo cambios de paralelo',{timeout:30000},async()=>{
+ await withBrowser(`
+ window.__confirmed=false;
+ const original=window.fetch.bind(window);window.fetch=async(url,options={})=>{const path=new URL(typeof url==='string'?url:url.url,location.origin).pathname.split('/api/v1')[1];if(!path)return original(url,options);
+ if(path==='/me')return Response.json({user:{id:1,nombres_completos:'Administrador',roles:['administrador'],cuenta_activa:true}});
+ if(path==='/admin/catalogs')return Response.json({data:{facultades:[],carreras:[{id:1,nombre:'Administración',activa:true}]}});
+ const batch={id:8,confirmado_at:null,filas:[{fila:2,estado:'existente',actualizar_paralelo:true,paralelo_actual:'A',errores:[],datos:{nombres:'Ana',apellidos:'Prueba',cedula:'TEST1',email:'test@example.test',carrera:'Administración',paralelo:'B'}}]};
+ if(path==='/admin/student-imports/preview')return Response.json({data:batch},{status:201});
+ if(path==='/admin/student-imports/8/confirm'){window.__confirmed=true;return Response.json({data:{...batch,confirmado_at:'2026-11-03T10:00:00Z',resultado:{creados:0,existentes:1,errores:0,paralelos_actualizados:1}}})}
+ return Response.json({data:[],sin_leer:0});};
+ `,'importar-estudiantes',async({until,evaluate,file,profile})=>{
+  await until("document.querySelector('input[type=file]')")
+  const csv=join(profile,'paralelos.csv');await writeFile(csv,'tipo_identificacion,cedula,nombres,apellidos,carrera,paralelo\npasaporte,TEST1,Ana,Prueba,Administración,B\n')
+  await file('input[type=file]',csv)
+  await evaluate("document.querySelector('input[type=file]').form.requestSubmit()")
+  await until("document.querySelector('.import-preview')?.textContent.includes('A -> B')")
+  assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Confirmar importación de 1 filas válidas').disabled"),false)
+  await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Confirmar importación de 1 filas válidas').click()")
+  await until("document.body.innerText.includes('Paralelos actualizados: 1')")
+  assert.equal(await evaluate('window.__confirmed'),true)
+ })
+})
+
+test('la carga masiva revisa y confirma cambios de estudiantes existentes',{timeout:30000},async()=>{
+ await withBrowser(`
+ window.__importMode=null;window.__confirmed=false;
+ const original=window.fetch.bind(window);window.fetch=async(url,options={})=>{const path=new URL(typeof url==='string'?url:url.url,location.origin).pathname.split('/api/v1')[1];if(!path)return original(url,options);
+ if(path==='/me')return Response.json({user:{id:4,nombres_completos:'Coordinador',roles:['coordinador'],cuenta_activa:true}});
+ if(path==='/coordinator/catalogo'||path==='/coordinator/student-register/catalog')return Response.json({data:{carreras:[{id:1,nombre:'Administración',activa:true}],tramites:[]}});
+ const batch={id:8,confirmado_at:null,filas:[{fila:2,estado:'existente',actualizar_paralelo:true,paralelo_actual:'A',cambios:{paralelo:{antes:'A',despues:'B'},apellidos:{antes:'Prueba',despues:'Corregido'}},errores:[],datos:{nombres:'Ana',apellidos:'Corregido',cedula:'TEST1',email:null,carrera:'Administración',paralelo:'B'}}]};
+ if(path==='/coordinator/student-imports/preview'){window.__importMode=options.body.get('modo');return Response.json({data:batch},{status:201})}
+ if(path==='/coordinator/student-imports/8/confirm'){window.__confirmed=true;return Response.json({data:{...batch,confirmado_at:'2026-11-03T10:00:00Z',resultado:{creados:0,existentes:1,errores:0,paralelos_actualizados:1}}})}
+ return Response.json({data:[],sin_leer:0});};
+ `,'estudiantes/importar',async({until,evaluate,file,profile})=>{
+  await until("document.querySelector('input[type=file]')")
+  assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Actualizar solo paralelos')"),false)
+  const csv=join(profile,'paralelos.csv');await writeFile(csv,'tipo_identificacion,cedula,nombres,apellidos,carrera,paralelo\npasaporte,TEST1,Ana,Corregido,Administración,B\n')
+  await file('input[type=file]',csv)
+  await evaluate("document.querySelector('input[type=file]').form.requestSubmit()")
+  await until("document.querySelector('.import-preview')?.textContent.includes('A -> B')")
+  assert.equal(await evaluate('window.__importMode'),null)
+  assert.equal(await evaluate("document.querySelector('.import-preview').textContent.includes('Apellidos: Prueba -> Corregido')"),true)
+  await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Confirmar importación de 1 filas válidas').click()")
+  await until("document.body.innerText.includes('Paralelos actualizados: 1')")
+  assert.equal(await evaluate('window.__confirmed'),true)
+ })
+})
+
 test('Carga flexible muestra instrucciones breves y exige aceptar advertencias antes de guardar',{timeout:30000},async()=>{
  await withBrowser(`
  window.__warningAccepted=null;

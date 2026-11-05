@@ -69,7 +69,7 @@ class EmailCredentialsTest extends CoordinatorWorkflowTestCase
         $oldToken = $user->createToken('old');
         Password::createToken($user);
         DB::table('sessions')->insert(['id' => 'old-session', 'user_id' => $user->id, 'payload' => '', 'last_activity' => time()]);
-        $this->postJson('/api/v1/admin/users/'.$user->id.'/credentials')->assertOk()->assertJsonPath('credentials_email_sent', true)->assertJsonPath('message', 'Enlace temporal para establecer contraseña reenviado. Los enlaces anteriores dejaron de ser válidos.');
+        $this->postJson('/api/v1/admin/users/'.$user->id.'/credentials')->assertOk()->assertJsonPath('credentials_email_sent', true)->assertJsonPath('message', 'Enlace para establecer contraseña reenviado. Los enlaces anteriores dejaron de ser válidos.');
         Notification::assertSentTo($user, AccountActivationNotification::class, function ($notification) use ($user): bool {
             return Password::tokenExists($user, $notification->token);
         });
@@ -157,7 +157,7 @@ class EmailCredentialsTest extends CoordinatorWorkflowTestCase
         $this->assertStringContainsString('60 minutos', $html);
     }
 
-    public function test_welcome_mail_contains_only_activation_link_and_expiry_instructions(): void
+    public function test_welcome_mail_contains_a_single_use_activation_link_without_expiry(): void
     {
         $user = User::factory()->make(['nombres_completos' => 'Ana Torres', 'email' => 'ana@example.test']);
         config(['app.frontend_url' => 'http://localhost:3000']);
@@ -167,7 +167,7 @@ class EmailCredentialsTest extends CoordinatorWorkflowTestCase
         $this->assertStringContainsString('ana@example.test', $html);
         $this->assertStringContainsString('/restablecer-contrasena?token=activation-token', $html);
         $this->assertStringContainsString('http://localhost:3000', $html);
-        $this->assertStringContainsString('60 minutos', $html);
+        $this->assertStringContainsString('no tiene fecha de caducidad', $html);
     }
 
     public function test_invalid_reset_token_does_not_change_password(): void

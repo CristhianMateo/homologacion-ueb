@@ -10,7 +10,7 @@ class AccountActivationNotification extends Notification
     /**
      * Create a new notification instance.
      */
-    public function __construct(public string $token) {}
+    public function __construct(public string $token, public bool $firstAccess = true) {}
 
     /**
      * Get the notification's delivery channels.
@@ -36,8 +36,8 @@ class AccountActivationNotification extends Notification
             ->line('Se ha creado tu cuenta en el Sistema de Homologación y Reconocimiento de la UEB.')
             ->line('Establece tu contraseña personal antes de ingresar. Tu identificación no es una contraseña.')
             ->action('Establecer mi contraseña', $url)
-            ->line('Este enlace es de un solo uso y caduca en '.config('auth.passwords.users.expire').' minutos. Si caduca, solicita otro desde Recuperar contraseña.')
-            ->view('mail.account-activation', ['nombre' => $notifiable->nombres_completos, 'email' => $notifiable->email, 'url' => $url, 'minutos' => config('auth.passwords.users.expire')]);
+            ->line($this->firstAccess ? 'Este enlace es de un solo uso y no tiene fecha de caducidad.' : 'Este enlace es de un solo uso y caduca en '.config('auth.passwords.users.expire').' minutos.')
+            ->view('mail.account-activation', ['nombre' => $notifiable->nombres_completos, 'email' => $notifiable->email, 'url' => $url, 'firstAccess' => $this->firstAccess, 'minutos' => config('auth.passwords.users.expire')]);
     }
 
     /**

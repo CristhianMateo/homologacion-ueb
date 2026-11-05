@@ -8,7 +8,7 @@ import { Alert, Field, Panel, fieldError, useAction } from '@/components/app/ui'
 export type RegisterCatalog = { facultades?: {id: number; nombre: string; activa: boolean}[]; carreras: {id: number; nombre: string; activa: boolean; facultad_id?: number | null; numero_ciclos?: number}[] }
 
 export function StudentRegisterForm({ base, catalog, onSaved }: { base: '/admin' | '/coordinator'; catalog: RegisterCatalog; onSaved: () => void }) {
-  const blank = { tipo_identificacion: 'cedula', cedula: '', nombres: '', apellidos: '', email: '', numero_celular: '', facultad_id: '', carrera_id: '', ciclo_academico: '' }
+  const blank = { tipo_identificacion: 'cedula', cedula: '', nombres: '', apellidos: '', email: '', numero_celular: '', facultad_id: '', carrera_id: '', ciclo_academico: '', paralelo: 'A' }
   const [form, setForm] = useState(blank)
   const [confirming, setConfirming] = useState(false)
   const action = useAction()
@@ -35,6 +35,7 @@ export function StudentRegisterForm({ base, catalog, onSaved }: { base: '/admin'
       <Field label="Correo electrónico" required error={fieldError(action.error, 'email')}><input name="email" required type="email" maxLength={255} disabled={action.busy} value={form.email} onChange={event => change('email', event.target.value)} /></Field>
       <Field label="Celular opcional" error={fieldError(action.error, 'numero_celular')}><input name="numero_celular" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} disabled={action.busy} value={form.numero_celular} onChange={event => change('numero_celular', event.target.value)} /></Field>
       <Field label="Ciclo académico opcional" hint="Si no lo conoces, déjalo sin confirmar y asígnalo después." error={fieldError(action.error, 'ciclo_academico')}><select name="ciclo_academico" disabled={action.busy || !career} value={form.ciclo_academico} onChange={event => change('ciclo_academico', event.target.value)}><option value="">Sin ciclo confirmado</option>{Array.from({length: career?.numero_ciclos ?? 10}, (_, index) => <option key={index + 1} value={index + 1}>Ciclo {index + 1}</option>)}</select></Field>
+      <Field label="Paralelo" hint="Si hay un solo paralelo, usa A." error={fieldError(action.error, 'paralelo')}><input name="paralelo" required maxLength={10} pattern="[A-Za-z0-9]{1,10}" disabled={action.busy} value={form.paralelo} onChange={event => change('paralelo', event.target.value.toUpperCase())} /></Field>
       {confirming && <p role="alert">Registrarás a <strong>{form.nombres} {form.apellidos}</strong> en <strong>{career?.nombre}</strong>. Revisa su identificación y correo antes de confirmar.</p>}
       <div className="form-actions">{confirming && <button type="button" className="btn btn-outline" disabled={action.busy} onClick={() => setConfirming(false)}>Volver a editar</button>}<button className="btn btn-primary" disabled={action.busy || !career}>{action.busy ? 'Guardando estudiante…' : confirming ? 'Confirmar registro manual' : 'Revisar registro manual'}</button></div>
     </form>

@@ -94,31 +94,40 @@ class UserService
     {
         abort_unless($user->creador_id === $creator->id, 403, 'Solo quien creó esta cuenta puede reenviar sus credenciales.');
         $temporaryPassword = Str::password(20).'a1';
-        DB::transaction(function () use ($user, $temporaryPassword): void {
+        $firstAccess = DB::transaction(function () use ($user, $temporaryPassword): bool {
             $user = User::query()->lockForUpdate()->findOrFail($user->id);
             abort_unless($user->cuenta_activa, 409, 'Active la cuenta antes de reenviar sus credenciales.');
+            $firstAccess = $user->must_change_password && $user->password_changed_at === null;
             $user->forceFill(['password' => Hash::make($temporaryPassword), 'password_temporal' => true, 'temporary_password_expires_at' => now()->addHours(config('auth.temporary_password_hours')), 'remember_token' => Str::random(60)])->save();
             $user->tokens()->delete();
             Password::deleteToken($user);
+            app(AccountActivationTokens::class)->delete($user);
             DB::table('sessions')->where('user_id', $user->id)->delete();
+
+            return $firstAccess;
         });
 
-        return $this->sendCredentials($user->refresh());
+        return $this->sendCredentials($user->refresh(), firstAccess: $firstAccess);
     }
 
-    public function sendCredentials(User $user, ?string $password = null): bool
+    public function sendCredentials(User $user, ?string $password = null, ?bool $firstAccess = null): bool
     {
         $transport = config('mail.mailers.'.config('mail.default').'.transport');
         if (! in_array($transport, ['smtp', 'array', 'sendmail', 'ses', 'postmark', 'resend', 'mailgun', 'mailtrap-sdk'], true)) {
             return false;
         }
+        $firstAccess ??= $user->must_change_password && $user->password_changed_at === null;
         try {
-            $token = Password::createToken($user);
-            $user->notify(new AccountActivationNotification($token));
+            $token = $firstAccess ? app(AccountActivationTokens::class)->create($user) : Password::createToken($user);
+            $user->notify(new AccountActivationNotification($token, $firstAccess));
 
             return true;
         } catch (Throwable $exception) {
-            Password::deleteToken($user);
+            if ($firstAccess) {
+                app(AccountActivationTokens::class)->delete($user);
+            } else {
+                Password::deleteToken($user);
+            }
             Log::warning('No se pudo enviar el correo de credenciales.', ['user_id' => $user->id, 'exception_type' => $exception::class]);
 
             return false;

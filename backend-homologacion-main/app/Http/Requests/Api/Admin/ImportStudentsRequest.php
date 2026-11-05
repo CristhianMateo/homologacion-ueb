@@ -13,6 +13,6 @@ class ImportStudentsRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['archivo' => ['required', 'file', 'mimes:csv,txt', 'max:2048'], 'carrera_id' => ['nullable', 'integer', 'exists:carreras,id']];
+        return ['archivo' => ['required', 'file', 'mimes:csv,txt', 'max:2048'], 'carrera_id' => ['nullable', 'integer', 'exists:carreras,id'], 'modo' => ['nullable', 'in:paralelos']];
     }
 }

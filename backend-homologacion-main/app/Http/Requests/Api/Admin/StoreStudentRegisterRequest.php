@@ -40,6 +40,7 @@ class StoreStudentRegisterRequest extends FormRequest
             'facultad_id' => ['required', 'integer', Rule::exists('facultades', 'id')->where('activa', true)],
             'carrera_id' => ['required', 'integer', $allowed],
             'ciclo_academico' => ['nullable', 'integer', 'between:1,'.($career?->numero_ciclos ?? 10)],
+            'paralelo' => ['sometimes', 'required', 'string', 'regex:/\A[A-Z0-9]{1,10}\z/'],
             'confirmar' => ['required', 'accepted'],
         ];
     }
@@ -52,6 +53,9 @@ class StoreStudentRegisterRequest extends FormRequest
         }
         if (is_string($this->input('email'))) {
             $fields['email'] = strtolower(trim($this->input('email')));
+        }
+        if (is_string($this->input('paralelo'))) {
+            $fields['paralelo'] = strtoupper(trim($this->input('paralelo')));
         }
         $this->merge($fields);
     }

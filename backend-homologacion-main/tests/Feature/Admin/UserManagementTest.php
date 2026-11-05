@@ -5,10 +5,10 @@ namespace Tests\Feature\Admin;
 use App\Models\Role;
 use App\Models\User;
 use App\Notifications\AccountActivationNotification;
+use App\Services\AccountActivationTokens;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Password;
 use Tests\TestCase;
 
 class UserManagementTest extends TestCase
@@ -41,7 +41,7 @@ class UserManagementTest extends TestCase
         $this->assertSame($admin->id, $created->creador_id);
         $this->assertTrue($created->cuenta_activa);
         $this->assertTrue($created->hasRole('Coordinador'));
-        Notification::assertSentTo($created, AccountActivationNotification::class, fn ($notification): bool => Password::tokenExists($created, $notification->token));
+        Notification::assertSentTo($created, AccountActivationNotification::class, fn ($notification): bool => app(AccountActivationTokens::class)->exists($created, $notification->token));
         $this->assertTrue($created->must_change_password);
         $this->assertNotSame('Password123!', $created->password);
     }

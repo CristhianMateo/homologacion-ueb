@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\AccountActivationTokens;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -63,7 +64,16 @@ class PasswordController extends Controller
             'password' => ['required', 'string', 'confirmed', PasswordRule::min(8)->mixedCase()->numbers()->symbols()],
         ]);
         $status = DB::transaction(function () use ($data): string {
-            User::query()->where('email', $data['email'])->lockForUpdate()->first();
+            $user = User::query()->where('email', $data['email'])->where('cuenta_activa', true)->lockForUpdate()->first();
+            $activations = app(AccountActivationTokens::class);
+            if ($user && $user->must_change_password && $user->password_changed_at === null && $activations->exists($user, $data['token'])) {
+                $this->ensureNewPassword($user, $data['password']);
+                $this->savePassword($user, $data['password']);
+                Password::deleteToken($user);
+                event(new PasswordReset($user));
+
+                return Password::PASSWORD_RESET;
+            }
 
             return Password::reset([...$data, 'cuenta_activa' => true], function (User $user, string $password): void {
                 $this->ensureNewPassword($user, $password);
@@ -82,6 +92,7 @@ class PasswordController extends Controller
     {
         $user->forceFill(['password' => Hash::make($password), 'must_change_password' => false, 'password_changed_at' => now(), 'temporary_password_expires_at' => null, 'remember_token' => Str::random(60)])->save();
         $user->tokens()->delete();
+        app(AccountActivationTokens::class)->delete($user);
         DB::table('sessions')->where('user_id', $user->id)->delete();
     }
 

@@ -43,12 +43,12 @@ class StudentImportController extends Controller
 
     public function template(): Response
     {
-        return response("\xEF\xBB\xBF".implode(',', StudentImportService::HEADERS_WITH_CYCLE)."\r\n", 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="plantilla-estudiantes.csv"', 'Cache-Control' => 'private, no-store']);
+        return response("\xEF\xBB\xBF".implode(',', StudentImportService::HEADERS_WITH_PARALLEL)."\r\n", 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="plantilla-estudiantes.csv"', 'Cache-Control' => 'private, no-store']);
     }
 
     public function preview(ImportStudentsRequest $r, StudentImportService $s): JsonResponse
     {
-        return response()->json(['data' => $s->preview($r->file('archivo'), $r->filled('carrera_id') ? (int) $r->validated('carrera_id') : null, $r->user())], 201);
+        return response()->json(['data' => $s->preview($r->file('archivo'), $r->filled('carrera_id') ? (int) $r->validated('carrera_id') : null, $r->user(), $r->validated('modo') === 'paralelos')], 201);
     }
 
     public function confirm(Request $r, int $import, StudentImportService $s): JsonResponse
@@ -146,13 +146,60 @@ class StudentImportController extends Controller
             $q->whereIn('carrera_id', $r->user()->carrerasCoordinadas()->pluck('carreras.id'));
         }
         $record = $q->findOrFail($registro);
-        $data = $r->validate(['numero_celular' => ['sometimes', 'nullable', 'string', 'regex:/\A[0-9]{10}\z/'], 'ciclo_academico' => ['sometimes', 'nullable', 'integer', 'between:1,'.($record->carrera->numero_ciclos ?? 10)]]);
-        DB::transaction(function () use ($record, $data): void {
-            StudentRegister::whereKey($record->id)->lockForUpdate()->firstOrFail()->update($data);
-            if (array_key_exists('numero_celular', $data) && $record->user_id) {
-                User::whereKey($record->user_id)->update(['numero_celular' => $data['numero_celular']]);
+        foreach (['nombres', 'apellidos', 'email', 'paralelo'] as $field) {
+            if (is_string($r->input($field))) {
+                $value = trim($r->input($field));
+                $r->merge([$field => match ($field) {
+                    'email' => $value === '' ? null : strtolower($value),
+                    'paralelo' => strtoupper($value),
+                    default => $value,
+                }]);
             }
-        });
+        }
+        $data = $r->validate([
+            'nombres' => ['sometimes', 'required', 'string', 'max:120'],
+            'apellidos' => ['sometimes', 'required', 'string', 'max:120'],
+            'email' => ['sometimes', 'nullable', 'email', 'max:255'],
+            'numero_celular' => ['sometimes', 'nullable', 'string', 'regex:/\A[0-9]{10}\z/'],
+            'ciclo_academico' => ['sometimes', 'nullable', 'integer', 'between:1,'.($record->carrera->numero_ciclos ?? 10)],
+            'paralelo' => ['sometimes', 'required', 'string', 'regex:/\A[A-Z0-9]{1,10}\z/'],
+        ]);
+        try {
+            DB::transaction(function () use ($record, $data): void {
+                $current = StudentRegister::whereKey($record->id)->lockForUpdate()->firstOrFail();
+                $personalChange = array_key_exists('nombres', $data) || array_key_exists('apellidos', $data) || array_key_exists('email', $data);
+                $account = $current->user_id ? User::whereKey($current->user_id)->lockForUpdate()->firstOrFail() : ($personalChange ? User::where('cedula', $current->cedula)->lockForUpdate()->first() : null);
+                if ($personalChange && $account && ($account->cedula !== $current->cedula || $account->tipo_identificacion !== $current->tipo_identificacion || ! $account->hasRole('estudiante') || $account->roles()->count() !== 1)) {
+                    throw ValidationException::withMessages(['registro' => 'La cuenta vinculada no coincide con este estudiante. Solicite revisión al administrador.']);
+                }
+                if (array_key_exists('email', $data)) {
+                    if ($data['email'] === null && $account) {
+                        throw ValidationException::withMessages(['email' => 'Una cuenta de estudiante necesita un correo para ingresar.']);
+                    }
+                    if ($data['email'] !== null && (StudentRegister::whereRaw('LOWER(email) = ?', [$data['email']])->whereKeyNot($current->id)->exists() || User::whereRaw('LOWER(email) = ?', [$data['email']])->when($account, fn ($query) => $query->whereKeyNot($account->id))->exists())) {
+                        throw ValidationException::withMessages(['email' => 'El correo ya pertenece a otro estudiante o cuenta.']);
+                    }
+                }
+                $current->update($data);
+                if ($account) {
+                    $accountData = collect($data)->only(['nombres', 'apellidos', 'email', 'numero_celular'])->all();
+                    if (array_key_exists('nombres', $data) || array_key_exists('apellidos', $data)) {
+                        $accountData['nombres_completos'] = trim($current->nombres.' '.$current->apellidos);
+                        $accountData['nombres'] = $current->nombres;
+                        $accountData['apellidos'] = $current->apellidos;
+                    }
+                    if (isset($data['email']) && $account->email !== $data['email']) {
+                        $accountData['email_verified_at'] = null;
+                    }
+                    $account->forceFill($accountData)->save();
+                }
+            });
+        } catch (QueryException $exception) {
+            if (in_array((string) $exception->getCode(), ['23505', '23000'], true)) {
+                throw ValidationException::withMessages(['email' => 'El correo ya pertenece a otro estudiante o cuenta.']);
+            }
+            throw $exception;
+        }
 
         return response()->json(['message' => 'Datos del padrón actualizados. Los expedientes anteriores conservan su ciclo registrado.', 'data' => $record->refresh()]);
     }

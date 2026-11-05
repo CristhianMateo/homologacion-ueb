@@ -52,3 +52,25 @@ test('La selección de carrera del Coordinador no aparece en Secretaría',{timeo
   assert.equal(await evaluate("document.querySelector('.coordinator-career-context')"),null)
  })
 })
+
+test('el padrón muestra el paralelo y permite actualizarlo',{timeout:30000},async()=>{
+ const mock = fixture(true).replace("if(path==='/coordinator/student-register')return Response.json({data:[],current_page:1,last_page:1,total:0});", `
+ if(path==='/coordinator/student-register')return Response.json({data:[{id:7,nombres:window.savedChanges?.nombres??'Ana',apellidos:window.savedChanges?.apellidos??'Pérez',cedula:'ABC123',email:window.savedChanges?.email??'ana@example.test',numero_celular:null,ciclo_academico:2,paralelo:window.savedChanges?.paralelo??'B',carrera:{nombre:'Administración de Empresas',numero_ciclos:8}}],current_page:1,last_page:1,total:1});
+ if(path==='/coordinator/student-register/7'&&options.method==='PATCH'){window.savedChanges=JSON.parse(options.body);return Response.json({data:window.savedChanges});}`)
+ await withBrowser(mock,'estudiantes',async({until,evaluate,fill})=>{
+  await until("document.querySelector('.data-table tbody tr')")
+  assert.match(await evaluate("document.querySelector('.data-table thead').textContent"),/Paralelo/)
+  assert.equal(await evaluate("document.querySelector('.data-table tbody tr').children[5].innerText"),'B')
+  await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Editar datos').click()")
+  await fill('input[name=nombres]','Ana María')
+  await fill('input[name=apellidos]','Pérez Ríos')
+  await fill('input[name=email]','corregido@example.test')
+  await fill('input[name=paralelo]','C')
+  await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Revisar cambios').click()")
+  await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Confirmar actualización').click()")
+  await until("window.savedChanges?.paralelo==='C'")
+  assert.deepEqual(await evaluate("[window.savedChanges.nombres,window.savedChanges.apellidos,window.savedChanges.email]"),['Ana María','Pérez Ríos','corregido@example.test'])
+  await until("document.querySelector('.data-table tbody tr')?.children[5].innerText==='C'")
+  await until("document.querySelector('.data-table tbody tr')?.textContent.includes('Ana María Pérez Ríos')")
+ })
+})

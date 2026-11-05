@@ -19,6 +19,8 @@ class StudentImportService
 
     public const HEADERS_WITH_CYCLE = [...self::HEADERS, 'ciclo_academico'];
 
+    public const HEADERS_WITH_PARALLEL = [...self::HEADERS_WITH_CYCLE, 'paralelo'];
+
     public function registerManually(array $data, User $actor): StudentRegister
     {
         abort_unless($actor->hasRole(['administrador', 'coordinador']), 403);
@@ -31,11 +33,11 @@ class StudentImportService
             }
             $user = User::where('cedula', $data['cedula'])->first();
 
-            return StudentRegister::create([...collect($data)->only(['tipo_identificacion', 'cedula', 'nombres', 'apellidos', 'email', 'numero_celular', 'carrera_id', 'ciclo_academico'])->all(), 'user_id' => $user?->id, 'importado_por_id' => $actor->id]);
+            return StudentRegister::create([...collect($data)->only(['tipo_identificacion', 'cedula', 'nombres', 'apellidos', 'email', 'numero_celular', 'carrera_id', 'ciclo_academico', 'paralelo'])->all(), 'user_id' => $user?->id, 'importado_por_id' => $actor->id]);
         });
     }
 
-    public function preview(UploadedFile $file, ?int $careerId, User $actor): StudentImport
+    public function preview(UploadedFile $file, ?int $careerId, User $actor, bool $parallelOnly = false): StudentImport
     {
         abort_unless($actor->hasRole(['administrador', 'coordinador']), 403);
         $careers = Carrera::query()->with('facultad')->get();
@@ -52,9 +54,15 @@ class StudentImportService
 
                 return $aliases[$name] ?? $name;
             }, str_getcsv($first, $delimiter, '"', ''));
+            if ($parallelOnly) {
+                abort_unless(count($header) === count(array_unique($header)) && array_diff(['cedula', 'paralelo'], $header) === [], 422, 'El archivo debe incluir las columnas identificacion o cedula y paralelo, sin encabezados repetidos.');
+                $rows = $this->previewParallels($handle, $header, $delimiter, $actor);
+
+                return StudentImport::create(['usuario_id' => $actor->id, 'filas' => $rows, 'expires_at' => now()->addHour()]);
+            }
             $legacy = ! in_array('carrera', $header, true) && $careerId !== null;
             $required = ['tipo_identificacion', 'cedula', 'nombres', 'apellidos', ...($legacy ? [] : ['carrera'])];
-            abort_unless(count($header) === count(array_unique($header)) && array_diff($required, $header) === [] && array_diff($header, self::HEADERS_WITH_CYCLE) === [], 422, 'Revise las columnas del CSV. Se requieren tipo_identificacion, cedula, nombres, apellidos y carrera. Correo, celular y ciclo son opcionales; puede descargar la plantilla actual.');
+            abort_unless(count($header) === count(array_unique($header)) && array_diff($required, $header) === [] && array_diff($header, self::HEADERS_WITH_PARALLEL) === [], 422, 'Revise las columnas del CSV. Se requieren tipo_identificacion, cedula, nombres, apellidos y carrera. Correo, celular, ciclo y paralelo son opcionales; puede descargar la plantilla actual.');
             $rows = [];
             $seenIds = [];
             $seenEmails = [];
@@ -76,8 +84,10 @@ class StudentImportService
                 $data['carrera_id'] = $matches->count() === 1 ? $matches->first()->id : null;
                 $data['cedula'] = strtoupper($data['cedula'] ?? '');
                 $data['email'] = strtolower($data['email'] ?? '') ?: null;
+                $data['paralelo'] = strtoupper(trim($data['paralelo'] ?? ''));
+                $data['paralelo'] = $data['paralelo'] === '' ? null : $data['paralelo'];
                 [$data, $warnings] = $this->normalizeOptionalFields($data, $matches->count() === 1 ? $matches->first() : null);
-                $result = $this->validateRow($data, $actor);
+                $result = $this->validateRow($data, $actor, true);
                 if ($result['estado'] !== 'error' && (isset($seenIds[$data['cedula']]) || ($data['email'] !== null && isset($seenEmails[$data['email']])))) {
                     $result = ['estado' => 'error', 'errores' => ['La identificación o el correo se repite dentro del archivo.']];
                 }
@@ -93,6 +103,48 @@ class StudentImportService
         }
 
         return StudentImport::create(['usuario_id' => $actor->id, 'filas' => $rows, 'expires_at' => now()->addHour()]);
+    }
+
+    private function previewParallels($handle, array $header, string $delimiter, User $actor): array
+    {
+        $rows = [];
+        $seen = [];
+        $line = 1;
+        while (($values = fgetcsv($handle, 0, $delimiter, '"', '')) !== false) {
+            $line++;
+            if (count($values) === 1 && blank($values[0])) {
+                continue;
+            }
+            abort_if(count($rows) >= 1000, 422, 'El límite es de 1000 estudiantes por archivo.');
+            if (count($values) > count($header)) {
+                $rows[] = ['fila' => $line, 'solo_paralelo' => true, 'datos' => [], 'estado' => 'error', 'errores' => ['La fila tiene más columnas que el encabezado.']];
+
+                continue;
+            }
+            $data = array_combine($header, array_map(fn ($value) => trim((string) $value), array_pad($values, count($header), '')));
+            $identification = strtoupper($data['cedula']);
+            $parallel = strtoupper($data['paralelo']);
+            $record = StudentRegister::query()->with('carrera:id,nombre')
+                ->when(! $actor->hasRole('administrador'), fn ($query) => $query->whereIn('carrera_id', $actor->carrerasCoordinadas()->select('carreras.id')))
+                ->where('cedula', $identification)->first();
+            $error = match (true) {
+                $identification === '' => 'Falta la identificación.',
+                isset($seen[$identification]) => 'La identificación se repite en el archivo.',
+                ! $record => 'No se encontró un estudiante autorizado con esa identificación.',
+                $parallel !== '' && ! preg_match('/\A[A-Z0-9]{1,10}\z/', $parallel) => 'El paralelo debe tener hasta 10 letras o números.',
+                default => null,
+            };
+            $seen[$identification] = true;
+            $rows[] = [
+                'fila' => $line, 'solo_paralelo' => true, 'registro_id' => $record?->id,
+                'datos' => ['cedula' => $identification, 'nombres' => $record?->nombres, 'apellidos' => $record?->apellidos, 'carrera' => $record?->carrera?->nombre, 'email' => $record?->email, 'ciclo_academico' => $record?->ciclo_academico, 'paralelo' => $parallel === '' ? null : $parallel],
+                'estado' => $error ? 'error' : 'existente', 'errores' => $error ? [$error] : [],
+                'paralelo_actual' => $record?->paralelo, 'actualizar_paralelo' => ! $error && $parallel !== '' && $parallel !== $record->paralelo,
+            ];
+        }
+        abort_unless(count($rows) > 0, 422, 'No hay estudiantes en el archivo.');
+
+        return $rows;
     }
 
     private function normalizeOptionalFields(array $data, ?Carrera $career): array
@@ -127,7 +179,7 @@ class StudentImportService
         return [$data, $warnings];
     }
 
-    public function validateRow(array $data, ?User $actor = null): array
+    public function validateRow(array $data, ?User $actor = null, bool $allowUpdates = false): array
     {
         $data['email'] = ($data['email'] ?? '') ?: null;
         $career = isset($data['carrera_id']) && filter_var($data['carrera_id'], FILTER_VALIDATE_INT) !== false ? Carrera::find($data['carrera_id']) : null;
@@ -137,7 +189,8 @@ class StudentImportService
             'nombres' => ['required', 'string', 'max:120'], 'apellidos' => ['required', 'string', 'max:120'],
             'email' => ['nullable', 'email', 'max:255'], 'numero_celular' => ['nullable', 'regex:/\A[0-9]{10}\z/'],
             'carrera_id' => ['required', 'integer', 'exists:carreras,id'],
-            'ciclo_academico' => ['nullable', 'integer', 'between:1,'.($career?->numero_ciclos ?? 10)]], [
+            'ciclo_academico' => ['nullable', 'integer', 'between:1,'.($career?->numero_ciclos ?? 10)],
+            'paralelo' => ['nullable', 'string', 'regex:/\A[A-Z0-9]{1,10}\z/']], [
                 'required' => 'Complete :attribute.', 'in' => ':attribute no corresponde a una opción permitida.',
                 'email' => 'El correo no tiene un formato válido.', 'regex' => 'Revise el formato de :attribute.',
                 'integer' => ':attribute debe ser un número entero.', 'between' => ':attribute está fuera del rango permitido.',
@@ -153,7 +206,38 @@ class StudentImportService
         if (! $career->activa || ($career->facultad && ! $career->facultad->activa)) {
             return ['estado' => 'error', 'errores' => ['La carrera o facultad está inactiva.']];
         }
-        $existing = StudentRegister::where('cedula', $data['cedula'])->when($data['email'] !== null, fn ($q) => $q->orWhere('email', $data['email']))->first();
+        $existing = StudentRegister::where('cedula', $data['cedula'])->first();
+        if ($allowUpdates && $existing) {
+            if ($existing->tipo_identificacion !== $data['tipo_identificacion'] || (int) $existing->carrera_id !== (int) $data['carrera_id']) {
+                return ['estado' => 'error', 'errores' => ['El tipo de identificación o la carrera no coincide con el padrón. Revise la fila antes de importar.']];
+            }
+            $account = $existing->user_id ? User::find($existing->user_id) : User::where('cedula', $existing->cedula)->first();
+            if ($account && ($account->cedula !== $existing->cedula || $account->tipo_identificacion !== $existing->tipo_identificacion || ! $account->hasRole('estudiante') || $account->roles()->count() !== 1)) {
+                return ['estado' => 'error', 'errores' => ['La cuenta vinculada no coincide con el estudiante. Solicite revisión al administrador.']];
+            }
+            if ($data['email'] !== null && (StudentRegister::whereRaw('LOWER(email) = ?', [$data['email']])->whereKeyNot($existing->id)->exists() || User::whereRaw('LOWER(email) = ?', [$data['email']])->when($account, fn ($query) => $query->whereKeyNot($account->id))->exists())) {
+                return ['estado' => 'error', 'errores' => ['El correo ya pertenece a otro estudiante o cuenta.']];
+            }
+            $changes = [];
+            foreach (['nombres', 'apellidos', 'email', 'numero_celular', 'ciclo_academico', 'paralelo'] as $field) {
+                $value = $data[$field] ?? null;
+                if ($value !== null && (string) $value !== (string) ($existing->$field ?? '')) {
+                    $changes[$field] = ['antes' => $existing->$field, 'despues' => $value];
+                }
+            }
+
+            $accountFields = array_intersect(array_keys($changes), ['nombres', 'apellidos', 'email', 'numero_celular']);
+            if (in_array('nombres', $accountFields, true) || in_array('apellidos', $accountFields, true)) {
+                $accountFields = array_unique([...$accountFields, 'nombres', 'apellidos', 'nombres_completos']);
+            }
+
+            return ['estado' => 'existente', 'errores' => [], 'registro_id' => $existing->id, 'cambios' => $changes,
+                'cuenta_actual' => $account ? ['id' => $account->id, 'datos' => $account->only($accountFields)] : null,
+                'completar_ciclo' => isset($changes['ciclo_academico']) && $existing->ciclo_academico === null,
+                'completar_email' => isset($changes['email']) && $existing->email === null,
+                'actualizar_paralelo' => isset($changes['paralelo']), 'paralelo_actual' => $existing->paralelo];
+        }
+        $existing ??= StudentRegister::when($data['email'] !== null, fn ($q) => $q->where('email', $data['email']), fn ($q) => $q->whereRaw('1 = 0'))->first();
         if ($existing) {
             $same = collect(['cedula', 'tipo_identificacion', 'nombres', 'apellidos', 'carrera_id'])->every(fn ($key) => (string) $existing->$key === (string) $data[$key]);
 
@@ -168,7 +252,9 @@ class StudentImportService
                 return ['estado' => 'error', 'errores' => ['El ciclo del CSV difiere del ciclo registrado. Revise y actualice el ciclo desde el padrón antes de importar; no se sobrescribirá.']];
             }
 
-            return ['estado' => 'existente', 'errores' => [], 'completar_ciclo' => $existing->ciclo_academico === null && $incomingCycle !== null, 'completar_email' => $existing->email === null && $data['email'] !== null];
+            $incomingParallel = $data['paralelo'] ?? null;
+
+            return ['estado' => 'existente', 'errores' => [], 'completar_ciclo' => $existing->ciclo_academico === null && $incomingCycle !== null, 'completar_email' => $existing->email === null && $data['email'] !== null, 'actualizar_paralelo' => $incomingParallel !== null && $incomingParallel !== $existing->paralelo, 'paralelo_actual' => $existing->paralelo];
         }
         $user = User::where('cedula', $data['cedula'])->when($data['email'] !== null, fn ($q) => $q->orWhere('email', $data['email']))->first();
         if ($user && (! $user->hasRole('estudiante') || $user->roles()->count() !== 1 || $user->cedula !== $data['cedula'] || ($data['email'] !== null && strtolower($user->email) !== $data['email']) || $user->tipo_identificacion !== $data['tipo_identificacion'] || ! $user->cuenta_activa || ($user->nombres_completos !== trim($data['nombres'].' '.$data['apellidos'])))) {
@@ -191,7 +277,7 @@ class StudentImportService
                 throw ValidationException::withMessages(['aceptar_advertencias' => 'Revise y acepte las advertencias antes de importar datos opcionales pendientes.']);
             }
             abort_if($batch->expires_at->isPast(), 409, 'La vista previa caducó. Cargue nuevamente el archivo.');
-            $counts = ['creados' => 0, 'existentes' => 0, 'errores' => 0, 'ciclos_completados' => 0, 'correos_completados' => 0];
+            $counts = ['creados' => 0, 'existentes' => 0, 'errores' => 0, 'ciclos_completados' => 0, 'correos_completados' => 0, 'paralelos_actualizados' => 0];
             $rows = [];
             foreach ($batch->filas as $row) {
                 if ($row['estado'] === 'error') {
@@ -201,19 +287,68 @@ class StudentImportService
                     continue;
                 }
                 $data = $row['datos'];
-                $existing = StudentRegister::where('cedula', $data['cedula'])->when(($data['email'] ?? null) !== null, fn ($q) => $q->orWhere('email', $data['email']))->lockForUpdate()->first();
-                $result = $this->validateRow($data, $actor);
+                if ($row['solo_paralelo'] ?? false) {
+                    $existing = StudentRegister::query()
+                        ->when(! $actor->hasRole('administrador'), fn ($query) => $query->whereIn('carrera_id', $actor->carrerasCoordinadas()->select('carreras.id')))
+                        ->whereKey($row['registro_id'])->where('cedula', $data['cedula'])->lockForUpdate()->first();
+                    if (! $existing || ($existing->paralelo !== $row['paralelo_actual'] && $existing->paralelo !== $data['paralelo'])) {
+                        $counts['errores']++;
+                        $rows[] = [...$row, 'estado' => 'error', 'errores' => ['El registro o su paralelo cambió desde la vista previa. Cargue nuevamente el archivo.']];
+
+                        continue;
+                    }
+                    if (($row['actualizar_paralelo'] ?? false) && $existing->paralelo !== $data['paralelo']) {
+                        $existing->update(['paralelo' => $data['paralelo']]);
+                        $counts['paralelos_actualizados']++;
+                    }
+                    $counts['existentes']++;
+                    $rows[] = $row;
+
+                    continue;
+                }
+                $existing = StudentRegister::where('cedula', $data['cedula'])->lockForUpdate()->first();
+                if ($existing) {
+                    $existing->user_id ? User::whereKey($existing->user_id)->lockForUpdate()->first() : User::where('cedula', $existing->cedula)->lockForUpdate()->first();
+                }
+                $result = $this->validateRow($data, $actor, true);
+                if (($row['estado'] === 'existente' || $result['estado'] === 'existente') && (($row['registro_id'] ?? null) !== ($result['registro_id'] ?? null) || ($row['cambios'] ?? []) != ($result['cambios'] ?? []) || ($row['cuenta_actual'] ?? null) != ($result['cuenta_actual'] ?? null))) {
+                    $result = ['estado' => 'error', 'errores' => ['Los datos cambiaron desde la vista previa. Cargue nuevamente el archivo para revisarlos.']];
+                }
+                if (($result['actualizar_paralelo'] ?? false) && (! ($row['actualizar_paralelo'] ?? false) || ($row['paralelo_actual'] ?? null) !== $existing?->paralelo)) {
+                    $result = ['estado' => 'error', 'errores' => ['El paralelo cambió desde la vista previa. Cargue nuevamente el archivo para revisar el cambio.']];
+                }
                 if ($result['estado'] === 'nuevo') {
                     $user = User::where('cedula', $data['cedula'])->first();
-                    StudentRegister::create([...collect($data)->except('carrera')->all(), 'user_id' => $user?->id, 'importado_por_id' => $actor->id]);
+                    StudentRegister::create([...collect($data)->except('carrera')->all(), 'paralelo' => $data['paralelo'] ?? 'A', 'user_id' => $user?->id, 'importado_por_id' => $actor->id]);
                     $counts['creados']++;
                 } elseif ($result['estado'] === 'existente') {
+                    $changes = $result['cambios'];
+                    $updates = collect($changes)->map(fn ($change) => $change['despues'])->all();
+                    if ($updates) {
+                        $account = $existing->user_id ? User::whereKey($existing->user_id)->lockForUpdate()->first() : User::where('cedula', $existing->cedula)->lockForUpdate()->first();
+                        $existing->update($updates);
+                        if ($account) {
+                            $accountUpdates = collect($updates)->only(['nombres', 'apellidos', 'email', 'numero_celular'])->all();
+                            if (isset($updates['nombres']) || isset($updates['apellidos'])) {
+                                $accountUpdates['nombres'] = $existing->nombres;
+                                $accountUpdates['apellidos'] = $existing->apellidos;
+                                $accountUpdates['nombres_completos'] = trim($existing->nombres.' '.$existing->apellidos);
+                            }
+                            if (isset($updates['email'])) {
+                                $accountUpdates['email_verified_at'] = null;
+                            }
+                            if ($accountUpdates) {
+                                $account->forceFill($accountUpdates)->save();
+                            }
+                        }
+                    }
+                    if ($result['actualizar_paralelo'] ?? false) {
+                        $counts['paralelos_actualizados']++;
+                    }
                     if ($result['completar_ciclo'] ?? false) {
-                        $existing->update(['ciclo_academico' => (int) $data['ciclo_academico']]);
                         $counts['ciclos_completados']++;
                     }
                     if ($result['completar_email'] ?? false) {
-                        $existing->update(['email' => $data['email']]);
                         $counts['correos_completados']++;
                     }
                     $counts['existentes']++;
