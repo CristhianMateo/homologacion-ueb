@@ -58,7 +58,7 @@ export function StudentPerfil() {
   return (
     <>
       <div className="api-info">Tienes {p.procesos_registrados ?? 0} proceso(s) registrado(s). Puedes consultar sus estados e historial en Mis solicitudes.</div>
-      <PageHeader icon={UserRound} kicker="MI CUENTA" title="Perfil y antecedentes" subtitle="Tus datos personales los administra la universidad; solo puedes actualizar tu número de celular." />
+      <PageHeader icon={UserRound} kicker="MI CUENTA" title="Perfil y antecedentes" />
       <div className="grid-2">
         <Panel title="Datos personales">
           <Alert error={celularAction.error} message={celularAction.message} />

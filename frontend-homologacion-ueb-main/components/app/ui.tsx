@@ -115,7 +115,6 @@ export function PageHeader({ kicker, title, subtitle, back, actions, icon: Icon 
       <div>
         {back && <a className="back-link" href={href(back)}><ArrowLeft size={14} /> Volver</a>}
         <nav className="page-breadcrumb" aria-label="Ubicación actual"><span>{kicker || 'Espacio de trabajo'}</span><span aria-hidden="true">/</span><span aria-current="page">{title}</span></nav>
-        {kicker && <p className="section-kicker">{kicker}</p>}
         <h2 className="page-title">{Icon && <span className="page-title-icon"><Icon size={21} aria-hidden="true" /></span>}{title}</h2>
         {subtitle && <p className="page-subtitle">{subtitle}</p>}
       </div>

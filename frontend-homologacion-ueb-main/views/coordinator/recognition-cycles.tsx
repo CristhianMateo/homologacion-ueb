@@ -73,7 +73,6 @@ export function RecognitionCycles() {
   }
 
   return <Panel title="Reconocimiento por ciclos" className="recognition-register" actions={<span className="recognition-register-label"><GraduationCap size={16} aria-hidden="true" /> Padrón de estudiantes</span>}>
-    <p className="recognition-intro">Filtra por ciclo y paralelo, elige al estudiante y continúa con su reconocimiento. Si aún no tiene ciclo, puedes asignarlo desde esta pantalla.</p>
     <div className="recognition-overview" aria-label="Resumen del padrón">
       <div><span className="recognition-stat-icon"><Users size={20} aria-hidden="true" /></span><div><strong>{totals?.total ?? '—'}</strong><span>Estudiantes{search ? ' encontrados' : ''}</span></div></div>
       <div><span className="recognition-stat-icon"><Layers size={20} aria-hidden="true" /></span><div><strong>{totals?.con_ciclo ?? '—'}</strong><span>Con ciclo confirmado</span></div></div>

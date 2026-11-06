@@ -27,6 +27,7 @@ class AcademicAnalysisService
             $this->validateSimilarity($locked, $data['porcentaje_coincidencia']);
             abort_unless($this->workflow->currentState($locked) === 'en_proceso', 409, 'La solicitud no está en etapa de análisis académico.');
             [$origins, $destination] = $this->validatedGroup($locked, $data);
+            [$originGrades, $calculatedGrade] = $this->originGrades($data, $origins);
             $origin = $origins->first();
             abort_if($locked->comparacionesAsignaturas()->where([
                 'asignatura_origen_id' => $origin->id,
@@ -38,14 +39,15 @@ class AcademicAnalysisService
                 'asignatura_destino_id' => $destination->id,
                 'porcentaje_coincidencia' => $data['porcentaje_coincidencia'],
                 'observacion' => $data['observacion'] ?? null,
-                'calificacion_origen' => $data['calificacion_origen'] ?? null,
-                'calificacion_destino' => $locked->isRecognition() ? ($data['calificacion_origen'] ?? null) : ($data['calificacion_destino'] ?? null),
+                'calificacion_origen' => $calculatedGrade ?? ($data['calificacion_origen'] ?? null),
+                'calificacion_destino' => $calculatedGrade ?? ($locked->isRecognition() ? ($data['calificacion_origen'] ?? null) : ($data['calificacion_destino'] ?? null)),
+                'calificaciones_origen' => $originGrades,
             ]);
             $comparison->asignaturasOrigen()->sync($origins->modelKeys());
             $this->recalculate($locked, $coordinator);
 
             return $comparison;
-        })->load(['asignaturaOrigen.mallaCurricular', 'asignaturasOrigen.mallaCurricular', 'asignaturaDestino.mallaCurricular']);
+        })->fresh(['asignaturaOrigen.mallaCurricular', 'asignaturasOrigen.mallaCurricular', 'asignaturaDestino.mallaCurricular']);
     }
 
     /** @param array{asignatura_origen_id: int, asignatura_destino_id: int, porcentaje_coincidencia: float|int|string, observacion?: string|null} $data */
@@ -57,19 +59,22 @@ class AcademicAnalysisService
             $this->validateSimilarity($solicitud, $data['porcentaje_coincidencia']);
             abort_unless($this->workflow->currentState($solicitud) === 'en_proceso', 409, 'La solicitud no está en etapa de análisis académico.');
             [$origins, $destination] = $this->validatedGroup($solicitud, $data, $comparison->id);
+            [$originGrades, $calculatedGrade] = $this->originGrades($data, $origins);
+            $sameOrigins = $origins->modelKeys() === $comparison->asignaturasOrigen()->pluck('asignaturas_creditos.id')->all();
             $comparison->update([
                 'asignatura_origen_id' => $origins->first()->id,
                 'asignatura_destino_id' => $destination->id,
                 'porcentaje_coincidencia' => $data['porcentaje_coincidencia'],
                 'observacion' => $data['observacion'] ?? null,
-                'calificacion_origen' => array_key_exists('calificacion_origen', $data) ? $data['calificacion_origen'] : $comparison->calificacion_origen,
-                'calificacion_destino' => $solicitud->isRecognition() && array_key_exists('calificacion_origen', $data) ? $data['calificacion_origen'] : (array_key_exists('calificacion_destino', $data) && ! $solicitud->isRecognition() ? $data['calificacion_destino'] : $comparison->calificacion_destino),
+                'calificacion_origen' => $calculatedGrade ?? (array_key_exists('calificacion_origen', $data) ? $data['calificacion_origen'] : ($sameOrigins ? $comparison->calificacion_origen : null)),
+                'calificacion_destino' => $calculatedGrade ?? ($solicitud->isRecognition() && array_key_exists('calificacion_origen', $data) ? $data['calificacion_origen'] : (array_key_exists('calificacion_destino', $data) && ! $solicitud->isRecognition() ? $data['calificacion_destino'] : ($sameOrigins ? $comparison->calificacion_destino : null))),
+                'calificaciones_origen' => $originGrades ?? ($sameOrigins ? $comparison->calificaciones_origen : null),
             ]);
             $comparison->asignaturasOrigen()->sync($origins->modelKeys());
             $this->recalculate($solicitud, $coordinator);
 
             return $comparison;
-        })->load(['asignaturaOrigen.mallaCurricular', 'asignaturasOrigen.mallaCurricular', 'asignaturaDestino.mallaCurricular']);
+        })->fresh(['asignaturaOrigen.mallaCurricular', 'asignaturasOrigen.mallaCurricular', 'asignaturaDestino.mallaCurricular']);
     }
 
     /** @param array{conclusion_general?: string, total_creditos_reconocidos?: int} $data Datos antiguos ignorados; el resultado se calcula en el servidor. */
@@ -185,6 +190,32 @@ class AcademicAnalysisService
         abort_if((clone $others)->where(fn ($query) => $query->whereIn('asignatura_origen_id', $ids)->orWhereHas('asignaturasOrigen', fn ($sources) => $sources->whereIn('asignaturas_creditos.id', $ids)))->exists(), 409, 'Una materia de origen ya está utilizada en otra equivalencia. No puede reconocer sus créditos dos veces.');
 
         return [$origins, $destination];
+    }
+
+    /**
+     * @param  Collection<int, AsignaturaCredito>  $origins
+     * @return array{array<string, float>|null, float|null}
+     */
+    private function originGrades(array $data, Collection $origins): array
+    {
+        if (! array_key_exists('calificaciones_origen', $data)) {
+            return [null, null];
+        }
+
+        $grades = $data['calificaciones_origen'];
+        $expected = $origins->modelKeys();
+        $received = array_map('intval', array_keys($grades));
+        sort($received);
+        if ($received !== $expected) {
+            throw ValidationException::withMessages(['calificaciones_origen' => 'Registre una nota para cada materia de origen seleccionada.']);
+        }
+
+        $normalized = [];
+        foreach ($origins as $origin) {
+            $normalized[(string) $origin->id] = (float) $grades[$origin->id];
+        }
+
+        return [$normalized, round(array_sum($normalized) / count($normalized), 2)];
     }
 
     private function validateSimilarity(Solicitud $solicitud, float|int|string $percentage): void

@@ -35,6 +35,6 @@ export function CoordinatorCareerLabel({ compact = false }: { compact?: boolean 
   const selected = scope.careers.find(c => String(c.id) === scope.careerId)
   if (compact) return <span className="coordinator-profile-career">{selected?.nombre ?? (scope.careers.length ? `${scope.careers.length} carreras asignadas` : 'Sin carrera asignada')}</span>
   return <div className="coordinator-career-context">
-    {scope.careers.length > 1 ? <label>Carrera de trabajo<select aria-label="Carrera de trabajo del Coordinador" value={scope.careerId} onChange={event => scope.setCareerId(event.target.value)}><option value="">Todas mis carreras</option>{scope.careers.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select><small>Filtra el padrón y los trámites. Cada expediente conserva su carrera.</small></label> : <div><span>Carrera asignada</span><strong>{selected?.nombre ?? 'Sin carrera asignada. Solicita su asignación al Administrador.'}</strong></div>}
+    {scope.careers.length > 1 ? <label>Carrera de trabajo<select aria-label="Carrera de trabajo del Coordinador" value={scope.careerId} onChange={event => scope.setCareerId(event.target.value)}><option value="">Todas mis carreras</option>{scope.careers.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label> : <div><span>Carrera asignada</span><strong>{selected?.nombre ?? 'Sin carrera asignada. Solicita su asignación al Administrador.'}</strong></div>}
   </div>
 }

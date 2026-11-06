@@ -931,6 +931,7 @@ body { font-family: "Manrope", "Segoe UI", sans-serif; }
 .dashboard-notification-link { display: grid; grid-template-columns: 1fr auto 15px; align-items: center; gap: 9px; margin-top: 15px; padding: 11px 12px; border: 1px solid #dce8f4; border-radius: 10px; color: #28577f; text-decoration: none; font-size: 11px; background: #f7fbff; }
 .dashboard-notification-link strong { min-width: 24px; padding: 4px 7px; border-radius: 20px; text-align: center; color: #1d65b1; background: #e6f1fc; }
 .dashboard-notification-link svg { color: #8ba5bd; }
+.notification .notification-count { position: absolute; top: -3px; right: -7px; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid #d94b69; border-radius: 999px; background: #fff0f3; color: #b4233b; box-shadow: 0 0 0 2px #fff; font-size: 10px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; pointer-events: none; }
 @media (max-width: 950px) { .dashboard-grid { grid-template-columns: 1fr; } .dashboard-side { grid-template-columns: 1fr 1fr; } .dashboard-welcome-art { right: 4%; } }
 @media (max-width: 650px) { .dashboard-welcome { min-height: 220px; padding: 25px 22px; } .dashboard-welcome-art { right: -30px; opacity: .13; } .dashboard-welcome h2 { font-size: 25px; max-width: 75%; } .dashboard-welcome p:not(.section-kicker) { max-width: 76%; } .dashboard-side { grid-template-columns: 1fr; } .dashboard-section-head { padding: 16px; } .dashboard-section-head .outline-button { font-size: 10px; padding: 7px 9px; } }
 
@@ -977,6 +978,17 @@ body { font-family: "Manrope", "Segoe UI", sans-serif; }
 .analysis-steps button:disabled { opacity: .55; cursor: not-allowed; }
 .analysis-stage { padding: 20px; border: 1px solid #dce6f2; border-radius: 12px; margin: 16px 0; }
 .manual-comparison-form { grid-template-columns: repeat(2,minmax(0,1fr)); padding: 20px; border: 1px solid #dce6f2; border-radius: 12px; }
+.manual-comparison-form .percentage-field { grid-column:1/-1; min-width:0; margin:0; padding:0; border:0; }
+.percentage-field legend { margin-bottom:9px; color:#143758; font-weight:600; }
+.percentage-options { display:flex; flex-wrap:wrap; gap:10px; }
+.percentage-options button { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-width:92px; padding:10px 14px; border:1px solid #b8cde8; border-radius:10px; background:#fff; color:#174574; font:inherit; font-weight:600; cursor:pointer; }
+.percentage-options button:hover { border-color:#2463ac; background:#f0f6ff; }
+.percentage-options button.is-selected { border-color:#1d62b7; background:#e5f0ff; color:#0d4e99; box-shadow:inset 0 0 0 1px #1d62b7; }
+.percentage-options button:focus-visible { outline:3px solid #7db4fa; outline-offset:2px; }
+.percentage-field > input[type=number] { display:block; width:min(240px,100%); margin-top:12px; }
+.percentage-field > .field-hint,.percentage-field > .field-error { display:block; margin-top:8px; }
+html[data-theme=dark] .dashboard-shell .percentage-options button { background:#1a3049; border-color:#6d89a8; color:#e4efff; }
+html[data-theme=dark] .dashboard-shell .percentage-options button.is-selected { background:#204b7c; border-color:#8ebfff; color:#fff; }
 .manual-comparison-form > .field:first-child,.manual-comparison-form .origin-subjects { grid-column: 1 / -1; }
 .manual-comparison-form .origin-subjects { max-height: 360px; overflow: auto; }
 .manual-comparison-form .form-actions,.analysis-credit-summary { grid-column: 1 / -1; }
@@ -1161,6 +1173,13 @@ input.csv-file-input:disabled::file-selector-button { cursor: not-allowed; }
 .curriculum-side label span { min-width:0; }
 .curriculum-side small { display:block; color:#526b89; margin-top:4px; }
 .curriculum-side input[type=search] { width:100%; }
+.curriculum-subject-list .subject-option { margin-bottom:8px; border:1px solid #e0e8f4; border-radius:10px; background:#fff; }
+.curriculum-subject-list .subject-option.selected { background:#eaf3ff; border-color:#2463ac; }
+.curriculum-subject-list .subject-option > label { margin:0; border:0; background:transparent; }
+.curriculum-subject-list .subject-grade { display:flex; align-items:center; gap:10px; padding:0 12px 12px 42px; }
+.curriculum-subject-list .subject-grade label { display:block; margin:0; padding:0; border:0; background:transparent; font-weight:600; }
+.curriculum-subject-list .subject-grade input { width:110px; min-width:0; padding:8px; }
+.curriculum-subject-list .destination-grade-badge { display:inline-flex; flex:none; align-items:center; gap:4px; min-width:max-content; align-self:center; margin-left:auto; padding:5px 8px; border:1px solid #9fc5f5; border-radius:999px; background:#dbeafe; color:#123b72; font-size:.82rem; font-weight:700; }
 .correspondence-table { table-layout:fixed; }
 .correspondence-table th,.correspondence-table td { width:50%; overflow-wrap:anywhere; vertical-align:top; }
 .secretary-module-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; }
@@ -1441,6 +1460,7 @@ input.csv-file-input:disabled::file-selector-button { cursor: not-allowed; }
 .equivalence-subject+.equivalence-subject { border-top:1px solid #d5c5b9; padding-top:8px; margin-top:8px; }
 .equivalence-approved { color:#28663f; }.equivalence-pending { color:#9b4d37; }
 .equivalence-table .row-actions { flex-wrap:wrap; justify-content:center; margin-top:9px; }
+.equivalence-table .comparison-edit-button { display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; min-height:38px; padding:0; border-radius:9px; }
 .equivalence-note { font-size:11px; line-height:1.8; color:#6b7d8b; margin:10px 0 20px; }
 .comparison-preview-trigger { display:inline-flex; align-items:center; justify-content:center; width:42px; height:42px; padding:0!important; border-radius:11px; }
 .comparison-preview-dialog { position:fixed; inset:0; margin:auto; width:min(1220px,calc(100vw - 40px)); max-width:calc(100vw - 24px); max-height:calc(100dvh - 48px); padding:0; border:1px solid #dbe4ef; border-radius:16px; color:#18324b; background:#fff; box-shadow:0 24px 90px #10274140; overflow:auto; }

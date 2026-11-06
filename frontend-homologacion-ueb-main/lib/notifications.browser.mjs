@@ -17,11 +17,17 @@ for (const role of ['estudiante','coordinador','secretaria','decano','administra
  test(`notificaciones ${role}: lectura privada, contador actualizado y refresco al volver`,{timeout:60000},async()=>{
   await withBrowser(mock(role),'notificaciones',async({until,evaluate})=>{
    await until("document.querySelector('.notice-list .btn') && document.querySelector('.notification').getAttribute('aria-label').includes('1 notificaciones')")
+   assert.equal(await evaluate("document.querySelector('.notification-count')?.textContent"),'1')
+   assert.equal(await evaluate("getComputedStyle(document.querySelector('.notification-count')).color"),'rgb(180, 35, 59)')
    await evaluate("document.querySelector('.notice-list .btn').click()")
    await until("window.noticeRead && !document.querySelector('.notice-list .btn') && document.querySelector('.notification').getAttribute('aria-label')==='Notificaciones'")
+   assert.equal(await evaluate("document.querySelector('.notification-count')"),null)
    assert.equal(await evaluate('window.patchPaths[0]'),role==='estudiante'?'/student/notificaciones/notice-1/leer':'/notifications/notice-1/leer')
    await evaluate("window.extraNotice=true;window.dispatchEvent(new Event('focus'))")
    await until("document.querySelector('.notification').getAttribute('aria-label').includes('1 notificaciones')")
+   assert.equal(await evaluate("document.querySelector('.notification-count')?.textContent"),'1')
+   await evaluate("window.noticeRead=false;window.dispatchEvent(new Event('focus'))")
+   await until("document.querySelector('.notification-count')?.textContent==='2'")
    assert.equal(await evaluate('location.hash'),'#/notificaciones')
   })
  })

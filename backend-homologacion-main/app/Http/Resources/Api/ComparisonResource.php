@@ -28,6 +28,7 @@ class ComparisonResource extends JsonResource
             'observacion' => $this->resource->observacion,
             'calificacion_origen' => $this->resource->calificacion_origen,
             'calificacion_destino' => $this->resource->calificacion_destino,
+            'calificaciones_origen' => $this->resource->calificaciones_origen === null ? null : (object) $this->resource->calificaciones_origen,
             'created_at' => $this->resource->created_at,
             'updated_at' => $this->resource->updated_at,
         ];

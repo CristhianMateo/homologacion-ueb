@@ -76,7 +76,7 @@ const roleCopy: Record<UserRole, { title: string; subtitle: string; cta: string;
   secretaria: { title: 'Gestión de expedientes', subtitle: 'Recepción, remisión y entrega de resultados.', cta: 'Ver expedientes', path: 'solicitudes' },
   estudiante: { title: 'Mi proceso de homologación', subtitle: 'Consulta tus avances, documentos y equivalencias académicas.', cta: 'Ver mi avance', path: 'solicitudes' },
   administrador: { title: 'Control administrativo', subtitle: 'Supervisa usuarios, permisos y el flujo completo de homologaciones.', cta: 'Gestionar usuarios', path: 'usuarios' },
-  coordinador: { title: 'Panel de homologación', subtitle: 'Revisa el estado de los trámites y mantén el proceso académico en movimiento.', cta: 'Revisar solicitudes', path: 'solicitudes' },
+  coordinador: { title: 'Panel de homologación', subtitle: '\u00a0', cta: 'Revisar solicitudes', path: 'solicitudes' },
 }
 
 const avatarColors = ['blue', 'red', 'purple']

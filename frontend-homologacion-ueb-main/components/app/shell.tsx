@@ -140,7 +140,7 @@ export function AppShell({ user, role, section, onLogout, children }: { user: Ap
           <div className="header-title"><button className="menu-button" aria-expanded={menuOpen} aria-controls="workspace-menu" onClick={() => setMenuOpen(true)} aria-label="Abrir menú"><Menu size={21} /></button><div><p>{todayLabel()}</p><h1>{greeting()}, {firstName(user.nombres_completos)} <span>✦</span></h1><CoordinatorCareerLabel /></div></div>
           <div className="header-actions"><AccessibilityPreferences/>
             <span className={`role-chip role-${role}`}><RoleIcon size={14} aria-hidden="true" />{roleLabels[role]}</span>
-            {<a className="icon-button notification" href={href('notificaciones')} aria-label={unread ? `${unread} notificaciones sin leer` : 'Notificaciones'}><Bell size={19} />{unread > 0 && <i />}</a>}
+            <a className="icon-button notification" href={href('notificaciones')} aria-label={unread ? `${unread} notificaciones sin leer` : 'Notificaciones'}><Bell size={19} />{unread > 0 && <span className="notification-count" aria-hidden="true">{unread}</span>}</a>
             <div className="header-avatar">{initials(user.nombres_completos)}</div>
             {institutional && <div className="admin-header-account"><strong>{user.nombres_completos}</strong><span>Rol: {roleLabels[role]}</span></div>}
           </div>

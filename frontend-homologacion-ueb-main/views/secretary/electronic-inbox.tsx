@@ -33,7 +33,7 @@ export function SecretaryElectronicInbox() {
   function submit(event: FormEvent) { event.preventDefault(); setSearch(draft.trim()); setPage(1) }
 
   return <div className="secretary-electronic-inbox">
-    <PageHeader icon={FileCheck2} kicker="SECRETARÍA DEL DECANATO" title="Informes y resoluciones" subtitle="Recibe informes, genera resoluciones y continúa el envío al Decano y al Coordinador." />
+    <PageHeader icon={FileCheck2} kicker="SECRETARÍA DEL DECANATO" title="Informes y resoluciones" />
     <section className="secretary-inbox-explainer" aria-label="Funcionamiento de la bandeja"><div className="secretary-explainer-icon"><FileText size={26} aria-hidden="true" /></div><div><h3>Bandeja electrónica de Homologación</h3><p>Aquí aparecen los informes que el Coordinador ya firmó y remitió a tu Secretaría. Desde cada expediente puedes continuar la siguiente acción autorizada y consultar sus documentos e historial.</p></div></section>
     <ol className="secretary-electronic-steps" aria-label="Circuito de informes y resoluciones">{[
       { title: 'Recibir informe', description: 'Remitido y firmado por Coordinación', icon: Inbox },

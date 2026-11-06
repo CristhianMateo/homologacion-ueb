@@ -11,6 +11,32 @@ use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
 class ManualAcademicAnalysisTest extends CoordinatorWorkflowTestCase
 {
+    public function test_individual_origin_grades_copy_or_average_into_one_destination(): void
+    {
+        $context = $this->scenario('en_proceso');
+        [, $destination, $first, $second, $target] = $this->pair($context);
+        $url = '/api/v1/coordinator/solicitudes/'.$context['solicitud']->id.'/comparisons';
+        $base = ['asignatura_destino_id' => $target->id, 'porcentaje_coincidencia' => 90];
+
+        $firstResponse = $this->postJson($url, [...$base, 'asignaturas_origen_ids' => [$first->id], 'calificaciones_origen' => [$first->id => 8.25]])
+            ->assertCreated()->assertJsonPath('data.calificacion_destino', '8.25');
+        $this->assertSame(8.25, $firstResponse->json('data.calificaciones_origen')[$first->id] ?? null);
+
+        $otherTarget = $destination->asignaturas()->create(['codigo_asignatura' => 'DES-2', 'nombre_asignatura' => 'Otra materia', 'numero_creditos' => 4, 'nivel_ciclo' => 'segundo']);
+        $this->postJson($url, ['asignaturas_origen_ids' => [$second->id], 'asignatura_destino_id' => $otherTarget->id, 'porcentaje_coincidencia' => 90, 'calificaciones_origen' => []])
+            ->assertUnprocessable()->assertJsonValidationErrors('calificaciones_origen');
+        $this->postJson($url, ['asignaturas_origen_ids' => [$second->id], 'asignatura_destino_id' => $otherTarget->id, 'porcentaje_coincidencia' => 90, 'calificaciones_origen' => [$first->id => 8]])
+            ->assertUnprocessable()->assertJsonValidationErrors('calificaciones_origen');
+
+        $id = $context['solicitud']->comparacionesAsignaturas()->firstOrFail()->id;
+        $body = [...$base, 'asignaturas_origen_ids' => [$first->id, $second->id], 'calificaciones_origen' => [$first->id => 8.25, $second->id => 9.5]];
+        $this->putJson('/api/v1/coordinator/comparisons/'.$id, $body)
+            ->assertOk()->assertJsonPath('data.calificacion_origen', '8.88')->assertJsonPath('data.calificacion_destino', '8.88')
+            ->assertJsonPath('data.calificaciones_origen.'.$second->id, 9.5);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.0.calificaciones_origen.'.$first->id, 8.25);
+        $this->assertEquals(8.88, $context['solicitud']->fresh()->resultado->criterios_aplicados['asignaturas'][0]['calificacion_destino']);
+    }
+
     public function test_both_procedures_accept_80_and_custom_values_but_reject_lower_percentages(): void
     {
         $this->scenario();

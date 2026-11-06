@@ -34,6 +34,8 @@ class UpdateComparisonRequest extends FormRequest
             'observacion' => ['nullable', 'string', 'max:2000'],
             'calificacion_origen' => ['nullable', 'numeric', 'between:0,10'],
             'calificacion_destino' => ['nullable', 'numeric', 'between:0,10'],
+            'calificaciones_origen' => ['sometimes', 'array', 'min:1', 'max:2'],
+            'calificaciones_origen.*' => ['required', 'numeric', 'between:0,10', 'decimal:0,2'],
         ];
     }
 

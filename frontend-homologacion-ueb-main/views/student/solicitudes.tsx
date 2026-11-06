@@ -15,7 +15,7 @@ export function StudentSolicitudes() {
 
   return (
     <>
-      <PageHeader icon={ClipboardCheck} kicker="MIS TRÁMITES" title="Mis solicitudes" subtitle="Consulta el avance de las solicitudes registradas por tu coordinador. Entrega los documentos presencialmente." />
+      <PageHeader icon={ClipboardCheck} kicker="MIS TRÁMITES" title="Mis solicitudes" />
       <Panel title="Historial de solicitudes" actions={
         <select className="compact" value={estado} onChange={(e) => { setEstado(e.target.value); setPage(1) }} aria-label="Filtrar por estado">
           <option value="">Todos los estados</option>

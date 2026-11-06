@@ -60,7 +60,7 @@ export function MallasList() {
 
   return (
     <>
-      <PageHeader icon={BookOpen} kicker="PLANES DE ESTUDIO" title="Mallas curriculares" subtitle="Registra la malla institucional de tu carrera y la malla de origen de cada estudiante para poder compararlas." actions={!creating && <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> Nueva malla</button>} />
+      <PageHeader icon={BookOpen} kicker="PLANES DE ESTUDIO" title="Mallas curriculares" subtitle={'\u00a0'} actions={!creating && <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> Nueva malla</button>} />
       {requestContext() && <div className="workflow-next"><strong>Estás preparando las mallas del expediente #{requestContext()}.</strong> <a className="btn btn-outline" href={href(`solicitudes/${requestContext()}`)}>Volver al expediente</a></div>}
       <div className="analysis-guide"><strong>1. Crea o abre una malla · 2. Agrega sus materias · 3. Compara en el expediente</strong><p>Institucional: plan de la carrera UEB, reutilizable para sus estudiantes. Origen: plan cursado por un estudiante. En ambos casos puedes agregar materias manualmente o importar todas por CSV.</p></div>
       {creating && <NuevaMalla onCancel={() => setCreating(false)} />}
