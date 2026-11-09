@@ -92,7 +92,7 @@ class UserService
 
     public function resendCredentials(User $user, User $creator): bool
     {
-        abort_unless($user->creador_id === $creator->id, 403, 'Solo quien creó esta cuenta puede reenviar sus credenciales.');
+        abort_unless($user->creador_id === $creator->id || ($creator->hasRole('administrador') && $user->id !== $creator->id && $user->password_changed_at === null && ($user->must_change_password || $user->password_temporal)), 403, 'Solo quien creó la cuenta o un administrador con una cuenta pendiente puede reenviar sus credenciales.');
         $temporaryPassword = Str::password(20).'a1';
         $firstAccess = DB::transaction(function () use ($user, $temporaryPassword): bool {
             $user = User::query()->lockForUpdate()->findOrFail($user->id);

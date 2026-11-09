@@ -100,6 +100,18 @@ class EmailCredentialsTest extends CoordinatorWorkflowTestCase
         $this->assertDatabaseHas('antecedentes_academicos', ['estudiante_id' => $id, 'carrera_origen' => 'Industrial']);
     }
 
+    public function test_admin_can_resend_activation_for_pending_accounts_created_by_another_user(): void
+    {
+        Notification::fake();
+        $this->admin();
+        $creator = User::factory()->create();
+        $user = User::factory()->create(['creador_id' => $creator->id, 'cuenta_activa' => true, 'must_change_password' => true, 'password_temporal' => true, 'password_changed_at' => null]);
+        $this->postJson('/api/v1/admin/users/'.$user->id.'/credentials')->assertOk()->assertJsonPath('credentials_email_sent', true);
+        Notification::assertSentTo($user, AccountActivationNotification::class);
+        $user->update(['must_change_password' => false, 'password_temporal' => false, 'password_changed_at' => now()]);
+        $this->postJson('/api/v1/admin/users/'.$user->id.'/credentials')->assertForbidden();
+    }
+
     public function test_resend_rejects_other_creators_and_inactive_accounts(): void
     {
         Notification::fake();
