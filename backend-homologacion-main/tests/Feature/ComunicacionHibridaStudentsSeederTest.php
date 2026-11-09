@@ -67,7 +67,8 @@ class ComunicacionHibridaStudentsSeederTest extends TestCase
             (new ComunicacionHibridaStudentsSeeder($csv))->run(app(StudentImportService::class));
             $this->fail('Se esperaba rechazar una carrera diferente.');
         } catch (RuntimeException $exception) {
-            $this->assertStringContainsString('La carrera debe ser Comunicación', $exception->getMessage());
+            $this->assertStringContainsString('Fila 2', $exception->getMessage());
+            $this->assertStringContainsString('no coincide con la carrera seleccionada', $exception->getMessage());
         }
 
         $this->assertDatabaseCount('student_registers', 0);
