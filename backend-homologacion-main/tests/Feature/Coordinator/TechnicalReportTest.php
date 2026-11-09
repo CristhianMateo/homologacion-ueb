@@ -5,6 +5,7 @@ namespace Tests\Feature\Coordinator;
 use App\Models\EstadoDocumento;
 use App\Models\MallaCurricular;
 use App\Models\TramiteProceso;
+use App\Services\InstitutionalTemplateService;
 use App\Services\RecognitionReportPdf;
 use Illuminate\Support\Facades\Storage;
 use Tests\PreparesOfficialReports;
@@ -12,6 +13,27 @@ use Tests\PreparesOfficialReports;
 class TechnicalReportTest extends CoordinatorWorkflowTestCase
 {
     use PreparesOfficialReports;
+
+    public function test_recognition_reports_order_comparisons_by_numeric_destination_cycle(): void
+    {
+        $c = $this->scenario('revisado');
+        $s = $c['solicitud'];
+        $s->update(['tramite_proceso_id' => TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'reconocimiento'))->firstOrFail()->id]);
+        $origin = MallaCurricular::create(['nombre' => 'Anterior', 'tipo' => 'origen', 'estudiante_id' => $c['student']->id, 'creador_id' => $c['coordinator']->id]);
+        $destination = MallaCurricular::create(['nombre' => 'Vigente', 'tipo' => 'institucional', 'carrera_id' => $c['career']->id, 'creador_id' => $c['coordinator']->id]);
+        foreach ([10, 2, 1] as $cycle) {
+            $source = $origin->asignaturas()->create(['codigo_asignatura' => 'O'.$cycle, 'nombre_asignatura' => 'Origen '.$cycle, 'numero_creditos' => 4, 'nivel_ciclo' => $cycle]);
+            $target = $destination->asignaturas()->create(['codigo_asignatura' => 'D'.$cycle, 'nombre_asignatura' => 'Destino '.$cycle, 'numero_creditos' => 4, 'nivel_ciclo' => $cycle]);
+            $s->comparacionesAsignaturas()->create(['asignatura_origen_id' => $source->id, 'asignatura_destino_id' => $target->id, 'porcentaje_coincidencia' => 95]);
+        }
+        $s->resultado()->create(['coordinador_id' => $c['coordinator']->id, 'malla_origen_id' => $origin->id, 'malla_destino_id' => $destination->id, 'conclusion_general' => 'total', 'total_creditos_reconocidos' => 12]);
+        $s = $s->fresh()->load(['comparacionesAsignaturas.asignaturasOrigen', 'comparacionesAsignaturas.asignaturaOrigen', 'comparacionesAsignaturas.asignaturaDestino', 'tramiteProceso.tipoTramite']);
+        $rows = app(InstitutionalTemplateService::class)->rows($s);
+        $this->assertSame(['1', '2', '10'], array_column($rows, 'ciclo'));
+        $html = app(RecognitionReportPdf::class)->html($s, 'TEST');
+        $this->assertTrue(strpos($html, 'Destino 1</') < strpos($html, 'Destino 2</'));
+        $this->assertTrue(strpos($html, 'Destino 2</') < strpos($html, 'Destino 10</'));
+    }
 
     public function test_recognition_report_uses_reference_format_and_registered_data(): void
     {

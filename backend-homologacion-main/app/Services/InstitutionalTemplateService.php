@@ -82,7 +82,11 @@ class InstitutionalTemplateService
 
     public function rows(Solicitud $s): array
     {
-        return $s->comparacionesAsignaturas->values()->map(function ($c, $i) use ($s): array {
+        $comparisons = $s->isRecognition()
+            ? $s->comparacionesAsignaturas->sortBy(fn ($c) => is_numeric($c->asignaturaDestino?->nivel_ciclo) ? (int) $c->asignaturaDestino->nivel_ciclo : PHP_INT_MAX)
+            : $s->comparacionesAsignaturas;
+
+        return $comparisons->values()->map(function ($c, $i) use ($s): array {
             $sources = $c->asignaturasOrigen->isNotEmpty() ? $c->asignaturasOrigen : collect([$c->asignaturaOrigen]);
 
             return ['fila' => (string) ($i + 1), 'origen' => $sources->map(fn ($a) => $a->codigo_asignatura.' · '.$a->nombre_asignatura)->implode(' + '), 'destino' => $c->asignaturaDestino->codigo_asignatura.' · '.$c->asignaturaDestino->nombre_asignatura, 'creditos_origen' => (string) $sources->sum('numero_creditos'), 'creditos_destino' => (string) $c->asignaturaDestino->numero_creditos, 'coincidencia' => (string) $c->porcentaje_coincidencia.' %', 'ciclo' => (string) $c->asignaturaDestino->nivel_ciclo, 'observacion' => $c->observacion ?? '', 'ciclo_origen' => $sources->pluck('nivel_ciclo')->implode(' / '), 'calificacion_origen' => $c->calificacion_origen ?? 'N/R', 'calificacion_destino' => $c->calificacion_destino ?? 'N/R', 'resultado' => $s->acceptsSimilarity((float) $c->porcentaje_coincidencia) && $sources->sum('numero_creditos') >= $c->asignaturaDestino->numero_creditos ? 'Aprueba' : 'No aprueba'];

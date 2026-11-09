@@ -110,7 +110,7 @@ test('compara mallas lado a lado y guarda grupos de origen sin elegir modalidad'
     await until("!document.querySelector('.manual-comparison-form')")
     await evaluate("document.querySelector('.correspondence-table').scrollIntoView({block:'end'})")
     assert.equal(await evaluate("document.querySelectorAll('.correspondence-table tbody .row-actions button').length"),1)
-    await evaluate("document.querySelector('.correspondence-table button[aria-label^=\"Editar equivalencia de\"]').click()")
+    await evaluate("document.querySelector('.correspondence-table button[aria-label^=\"Editar comparación de\"]').click()")
     await until("document.querySelectorAll('.curriculum-side input[type=checkbox]:checked').length===2")
     assert.equal(await evaluate("Array.from(document.querySelectorAll('.comparison-save button')).some(button=>button.textContent==='Eliminar equivalencia')"),true)
     await until("document.activeElement===document.querySelector('.manual-comparison-form')")

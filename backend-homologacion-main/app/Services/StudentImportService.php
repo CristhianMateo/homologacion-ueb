@@ -65,8 +65,8 @@ class StudentImportService
 
                 return StudentImport::create(['usuario_id' => $actor->id, 'filas' => $rows, 'expires_at' => now()->addHour()]);
             }
-            $legacy = ! in_array('carrera', $header, true) && $careerId !== null;
-            $required = ['tipo_identificacion', 'cedula', 'nombres', 'apellidos', ...($legacy || $destination !== null ? [] : ['carrera'])];
+            $legacy = $careerId !== null;
+            $required = ['tipo_identificacion', 'cedula', 'nombres', 'apellidos', ...($legacy ? [] : ['carrera'])];
             abort_unless(count($header) === count(array_unique($header)) && array_diff($required, $header) === [] && array_diff($header, self::HEADERS_WITH_PARALLEL) === [], 422, 'Revise las columnas del CSV. Se requieren tipo_identificacion, cedula, nombres, apellidos y carrera. Correo, celular, ciclo y paralelo son opcionales; puede descargar la plantilla actual.');
             $rows = [];
             $seenIds = [];
@@ -89,6 +89,10 @@ class StudentImportService
                 }
                 $careerName = mb_strtolower(trim($data['carrera'] ?? ''));
                 $matches = $careers->filter(fn (Carrera $career): bool => $legacy ? $career->id === $careerId : mb_strtolower(trim($career->nombre)) === $careerName);
+                $careerMismatch = $legacy && $careerName !== '' && $matches->count() === 1 && $careerName !== mb_strtolower(trim($matches->first()->nombre));
+                if ($legacy && $matches->count() === 1 && ! $careerMismatch) {
+                    $data['carrera'] = $matches->first()->nombre;
+                }
                 $data['carrera_id'] = $matches->count() === 1 ? $matches->first()->id : null;
                 if ($destination !== null) {
                     $data['modalidad_id'] = $destination['modalidad_id'];
@@ -98,10 +102,9 @@ class StudentImportService
                 $data['paralelo'] = strtoupper(trim($data['paralelo'] ?? ''));
                 $data['paralelo'] = $data['paralelo'] === '' ? null : $data['paralelo'];
                 [$data, $warnings] = $this->normalizeOptionalFields($data, $matches->count() === 1 ? $matches->first() : null);
-                $result = $this->validateRow($data, $actor, true);
-                if ($destination !== null && (int) ($data['carrera_id'] ?? 0) !== $destination['carrera_id']) {
-                    $result = ['estado' => 'error', 'errores' => ['La carrera del CSV no coincide con el destino seleccionado.']];
-                }
+                $result = $careerMismatch
+                    ? ['estado' => 'error', 'errores' => ['La carrera de la fila no coincide con la carrera seleccionada.']]
+                    : $this->validateRow($data, $actor, true);
                 if ($result['estado'] !== 'error' && (isset($seenIds[$data['cedula']]) || ($data['email'] !== null && isset($seenEmails[$data['email']])))) {
                     $result = ['estado' => 'error', 'errores' => ['La identificación o el correo se repite dentro del archivo.']];
                 }

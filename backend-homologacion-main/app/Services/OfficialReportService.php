@@ -301,7 +301,10 @@ class OfficialReportService
     {
         $rows = [];
         $approved = collect();
-        foreach ($s->comparacionesAsignaturas as $i => $c) {
+        $comparisons = $s->isRecognition()
+            ? $s->comparacionesAsignaturas->sortBy(fn ($c) => is_numeric($c->asignaturaDestino?->nivel_ciclo) ? (int) $c->asignaturaDestino->nivel_ciclo : PHP_INT_MAX)->values()
+            : $s->comparacionesAsignaturas;
+        foreach ($comparisons as $i => $c) {
             $sources = $c->asignaturasOrigen->isNotEmpty() ? $c->asignaturasOrigen : collect([$c->asignaturaOrigen]);
             $destination = $c->asignaturaDestino;
             $accepts = $s->acceptsSimilarity((float) $c->porcentaje_coincidencia) && $sources->sum('numero_creditos') >= $destination->numero_creditos;

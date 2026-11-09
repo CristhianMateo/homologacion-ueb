@@ -60,6 +60,9 @@ class AcademicReportPdf
             $row['ciclo'] ??= $subject?->nivel_ciclo ?? 'No registrado';
         }
         unset($row);
+        if ($recognition) {
+            $rows = collect($rows)->sortBy(fn ($row) => is_numeric($row['ciclo'] ?? null) ? (int) $row['ciclo'] : PHP_INT_MAX)->values()->all();
+        }
         $recognized = array_values(array_filter($rows, fn ($row) => $row['creditos_reconocidos'] > 0));
         $pending = array_values(array_filter($rows, fn ($row) => $row['creditos_reconocidos'] <= 0));
         $this->paragraph(($hasReportNumber ? 'Oficio No. ' : 'Memorando No. ').$texts['numero'], 10);

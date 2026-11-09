@@ -401,6 +401,24 @@ class StudentImportTest extends CoordinatorWorkflowTestCase
         $this->get('/api/v1/admin/student-imports/'.$id.'/errors')->assertOk();
     }
 
+    public function test_admin_selected_career_applies_to_blank_rows_and_rejects_conflicting_careers(): void
+    {
+        $c = $this->scenario();
+        $this->admin();
+        $csv = implode(',', StudentImportService::HEADERS)."\n"
+            ."pasaporte,SEL123,Ana,Perez,,,\n"
+            ."pasaporte,SEL124,Juan,Perez,,,Otra carrera\n";
+        $id = $this->postJson('/api/v1/admin/student-imports/preview', [
+            'archivo' => UploadedFile::fake()->createWithContent('estudiantes.csv', $csv),
+            ...$this->adminDestination($c['career']),
+        ])->assertCreated()->assertJsonPath('data.filas.0.estado', 'nuevo')
+            ->assertJsonPath('data.filas.0.datos.carrera', $c['career']->nombre)
+            ->assertJsonPath('data.filas.1.estado', 'error')->json('data.id');
+        $this->postJson('/api/v1/admin/student-imports/'.$id.'/confirm')->assertOk()
+            ->assertJsonPath('data.resultado.creados', 1)->assertJsonPath('data.resultado.errores', 1);
+        $this->assertDatabaseHas('student_registers', ['cedula' => 'SEL123', 'carrera_id' => $c['career']->id]);
+    }
+
     public function test_reimport_previews_changed_names_without_creating_duplicates(): void
     {
         $c = $this->scenario();
