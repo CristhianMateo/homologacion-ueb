@@ -1167,6 +1167,7 @@ input.csv-file-input:disabled::file-selector-button { cursor: not-allowed; }
 .curriculum-comparison { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; align-items:stretch; }
 .curriculum-side { min-width:0; padding:18px; border:1px solid #d9e5f5; border-radius:14px; background:#f8fbff; }
 .manual-comparison-form .curriculum-comparison > .curriculum-side { grid-column:auto; max-height:none; overflow:visible; }
+.cycle-equivalences .curriculum-comparison > .curriculum-side { grid-column:auto; max-height:none; overflow:visible; }
 .curriculum-side legend { font-weight:700; padding:0 8px; }
 .curriculum-subject-list { max-height:450px; overflow:auto; margin-top:14px; }
 .curriculum-side label { display:flex; gap:12px; padding:12px; margin-bottom:8px; border:1px solid #e0e8f4; border-radius:10px; background:white; }
