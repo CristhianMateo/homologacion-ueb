@@ -21,7 +21,7 @@ class WorkflowController extends Controller
     public function index(Request $request, DecanatoWorkflowService $service): JsonResponse
     {
         $data = $request->validate(['search' => ['nullable', 'string', 'max:120'], 'page' => ['nullable', 'integer', 'min:1']]);
-        $query = $service->query($request->user())->with(['solicitud.estudiante:id,nombres_completos,cedula', 'solicitud.carrera:id,nombre']);
+        $query = $service->query($request->user())->with(['solicitud.estudiante:id,nombres_completos,cedula', 'solicitud.carrera:id,nombre', 'solicitud.tramiteProceso.tipoTramite']);
         if ($term = $data['search'] ?? null) {
             $query->whereHas('solicitud.estudiante', fn ($s) => $s->where(fn ($q) => $q->whereLike('nombres_completos', '%'.$term.'%')->orWhereLike('cedula', '%'.$term.'%')));
         }
@@ -31,7 +31,7 @@ class WorkflowController extends Controller
 
     public function show(Request $request, int $solicitud, DecanatoWorkflowService $service): JsonResponse
     {
-        $e = $service->owned($request->user(), $solicitud)->load(['solicitud.estudiante:id,nombres_completos,cedula', 'solicitud.carrera:id,nombre', 'solicitud.coordinador:id,nombres_completos']);
+        $e = $service->owned($request->user(), $solicitud)->load(['solicitud.estudiante:id,nombres_completos,cedula', 'solicitud.carrera:id,nombre', 'solicitud.tramiteProceso.tipoTramite', 'solicitud.coordinador:id,nombres_completos']);
         $capabilityRequest = $e->solicitud->withoutRelations();
         $docs = $e->documentos()->whereIn('tipo', ['informe', 'resolucion'])->when($request->user()->hasRole('decano'), fn ($q) => $q->whereNotNull('remitido_at'))->orderByDesc('id')->get()->map(fn ($doc) => [...$doc->toArray(), 'pdf_disponible' => (bool) $doc->ruta_pdf, 'firmado' => $doc->firma_verificada_at !== null, 'puede_preparar_firma_real' => app(AcademicDocumentService::class)->canPrepareRealSignature($request->user(), $capabilityRequest, $doc)]);
         $deans = User::role('decano')->where('cuenta_activa', true)->whereHas('facultadesDecano', fn ($q) => $q->where('facultades.id', $e->facultad_id)->where('activa', true))->get(['id', 'nombres_completos']);

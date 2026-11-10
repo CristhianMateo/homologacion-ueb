@@ -1,6 +1,7 @@
 'use client'
 
 import dynamic from 'next/dynamic'
+import { AcademicGrades } from '@/views/coordinator/academic-grades'
 import { FormEvent, useEffect, useState } from 'react'
 import { ArrowRight, ArrowUpRight, Eye, EyeOff, GraduationCap, ShieldCheck, Mail, LockKeyhole, LoaderCircle } from 'lucide-react'
 import loginStyles from './login.module.css'
@@ -130,6 +131,7 @@ function RoleRoutes({ user, role, segments }: { user: ApiUser; role: UserRole; s
   }
 
   if (role === 'coordinador') {
+    if (section === 'registro-notas') return <AcademicGrades />
     if (section === 'iniciar-reconocimiento') return <SecretaryStudents base="/coordinator" />
     if (section === 'homologacion' || section === 'reconocimiento') return <SolicitudesList base="/coordinator" careers={user.carreras_coordinadas} procedure={section} />
     if (section === 'importar-estudiantes') return <AdminStudentImport base="/coordinator" />

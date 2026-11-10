@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\Admin\StudentController;
 use App\Http\Controllers\Api\Admin\StudentImportController;
 use App\Http\Controllers\Api\Admin\UserController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\Coordinator\AcademicGradesController;
 use App\Http\Controllers\Api\Coordinator\AnalysisResultController as CoordinatorAnalysisResultController;
 use App\Http\Controllers\Api\Coordinator\CatalogController as CoordinatorCatalogController;
 use App\Http\Controllers\Api\Coordinator\ComparisonController as CoordinatorComparisonController;
@@ -211,6 +212,11 @@ Route::prefix('v1')->group(function (): void {
 
             Route::get('/procedure-change/catalog', [ProcedureChangeController::class, 'catalog']);
             Route::patch('/solicitudes/{solicitud}/procedure', [ProcedureChangeController::class, 'update'])->whereNumber('solicitud');
+            Route::get('/academic-grades/curricula', [AcademicGradesController::class, 'curricula']);
+            Route::get('/academic-grades', [AcademicGradesController::class, 'index']);
+            Route::get('/academic-grades/{student}', [AcademicGradesController::class, 'show'])->whereNumber('student');
+            Route::put('/academic-grades/{student}', [AcademicGradesController::class, 'store'])->whereNumber('student');
+            Route::get('/solicitudes/{solicitud}/academic-grades', [AcademicGradesController::class, 'recognition'])->whereNumber('solicitud');
             Route::get('/student-register/catalog', [StudentRegisterController::class, 'catalog']);
             Route::get('/student-register/cycle-summary', [StudentImportController::class, 'cycleSummary']);
             Route::post('/student-register', [StudentImportController::class, 'store'])->middleware('throttle:20,1');

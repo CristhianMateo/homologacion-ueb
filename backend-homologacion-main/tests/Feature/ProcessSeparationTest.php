@@ -18,24 +18,30 @@ class ProcessSeparationTest extends CoordinatorWorkflowTestCase
 {
     use PreparesOfficialReports;
 
-    public function test_recognition_without_documentary_requirements_reaches_academic_report_without_secretary(): void
+    public function test_new_recognition_without_checklist_uses_registered_grades_and_prepares_decanato_report(): void
     {
         $c = $this->scenario();
         $c['career']->update(['nombre' => 'Administración de Empresas']);
-        [, $body] = $this->intake($c, true);
+        [$record, $body] = $this->intake($c, true);
+        $faculty = Facultad::create(['nombre' => 'Facultad de reconocimiento', 'activa' => true]);
+        $c['career']->update(['facultad_id' => $faculty->id]);
+        $secretary = User::factory()->create();
+        $secretary->assignRole('secretaria');
+        $secretary->carrerasSecretaria()->attach($c['career']);
         $id = $this->postJson('/api/v1/coordinator/student-register/solicitudes', $body)->assertCreated()->json('data.id');
         $solicitud = Solicitud::findOrFail($id);
         $origin = MallaCurricular::create(['nombre' => 'Origen de prueba', 'tipo' => 'origen', 'estudiante_id' => $solicitud->estudiante_id, 'carrera_id' => $c['career']->id, 'creador_id' => $c['coordinator']->id]);
         $destination = MallaCurricular::create(['nombre' => 'Destino de prueba', 'tipo' => 'institucional', 'carrera_id' => $c['career']->id, 'creador_id' => $c['coordinator']->id]);
         $source = $origin->asignaturas()->create(['codigo_asignatura' => 'OR-1', 'nombre_asignatura' => 'Programación', 'numero_creditos' => 4, 'nivel_ciclo' => 'primero']);
         $target = $destination->asignaturas()->create(['codigo_asignatura' => 'DE-1', 'nombre_asignatura' => 'Programación de destino', 'numero_creditos' => 4, 'nivel_ciclo' => 'primero']);
+        $this->putJson('/api/v1/coordinator/academic-grades/'.$record->id, ['malla_id' => $origin->id, 'ciclo' => 1, 'version' => 0, 'notas' => [$source->id => 8.5], 'completar' => true])->assertOk();
         $url = '/api/v1/coordinator/solicitudes/'.$id;
         $this->postJson($url.'/comparisons', ['asignaturas_origen_ids' => [$source->id], 'asignatura_destino_id' => $target->id, 'porcentaje_coincidencia' => 90])->assertCreated();
         $this->postJson($url.'/compare-curricula', ['malla_origen_id' => $origin->id, 'malla_destino_id' => $destination->id])->assertCreated();
         $this->postJson($url.'/state', ['estado' => 'pendiente_entrega'])->assertStatus(409);
         $this->publishOfficialReportViaHttp($id)->assertCreated();
-        $this->assertSame('informe_pendiente_firma', $solicitud->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
-        $this->assertNull($solicitud->fresh()->secretaria_id);
+        $this->assertSame('decanato_informe_pendiente_firma', $solicitud->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
+        $this->assertSame($secretary->id, $solicitud->fresh()->secretaria_id);
         $this->assertSame(0, $solicitud->documentos()->count());
         $this->get($url.'/technical-report')->assertOk()->assertHeader('Content-Type', 'application/pdf');
     }

@@ -45,7 +45,7 @@ test('un error de validación conserva los campos y no genera el informe',{timeo
   await fill('input[name=puntaje_admision]','900')
   await fill('textarea[name=recomendacion_matricula]','Texto de recomendación.')
   await evaluate("document.querySelector('.official-report-preparation form').requestSubmit()")
-  await until("document.body.innerText.includes('Número de oficio obligatorio.')")
+  await until("document.body?.innerText.includes('Número de oficio obligatorio.')")
   assert.equal(await evaluate("document.querySelector('input[name=numero_oficio]').value"),'001')
   assert.equal(await evaluate('window.published'),null)
  })
@@ -53,7 +53,21 @@ test('un error de validación conserva los campos y no genera el informe',{timeo
 
 test('no aplica el modelo de Administración a una carrera sin formato asignado',{timeout:60000},async()=>{
  await withBrowser(fixture(false),'solicitudes/40',async({until,evaluate})=>{
-  await until("document.body.innerText.includes('Esta carrera necesita su propio modelo institucional')")
+  await until("document.body?.innerText.includes('Esta carrera necesita su propio modelo institucional')")
   assert.equal(await evaluate("!!document.querySelector('.official-report-preparation form')"),false)
  })
 })
+
+
+test('el formulario muestra solo pendientes y permite revisar los datos precargados',{timeout:60000},async()=>{
+ const data=fixture().replace("type:'text'},{key:'fecha_informe'", "type:'text',automatico:true},{key:'fecha_informe'").replace("type:'date'},{key:'puntaje_admision'", "type:'date',automatico:true},{key:'puntaje_admision'").replace("destino:'Materia de destino'}]", "destino:'Materia de destino',nota_origen_registrada:true,nota_destino_registrada:true}]");
+ await withBrowser(data,'solicitudes/40',async({until,evaluate})=>{
+  await until("document.querySelector('.official-report-adjustments')");
+  assert.equal(await evaluate("document.querySelector('.official-report-adjustments').open"),false);
+  assert.equal(await evaluate("!!document.querySelector('input[name=puntaje_admision]')"),true);
+  assert.equal(await evaluate("!!document.querySelector('.official-report-grade')"),false);
+  assert.equal(await evaluate("document.querySelector('input[name=numero_oficio]').closest('details').classList.contains('official-report-adjustments')"),true);
+  await evaluate("document.querySelector('.official-report-adjustments summary').click()");
+  assert.equal(await evaluate("document.querySelector('.official-report-adjustments').open"),true);
+ });
+});

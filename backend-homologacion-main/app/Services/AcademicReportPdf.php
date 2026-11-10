@@ -60,9 +60,7 @@ class AcademicReportPdf
             $row['ciclo'] ??= $subject?->nivel_ciclo ?? 'No registrado';
         }
         unset($row);
-        if ($recognition) {
-            $rows = collect($rows)->sortBy(fn ($row) => is_numeric($row['ciclo'] ?? null) ? (int) $row['ciclo'] : PHP_INT_MAX)->values()->all();
-        }
+        $rows = collect($rows)->sortBy(fn ($row) => is_numeric($row['ciclo'] ?? null) ? (int) $row['ciclo'] : PHP_INT_MAX)->values()->all();
         $recognized = array_values(array_filter($rows, fn ($row) => $row['creditos_reconocidos'] > 0));
         $pending = array_values(array_filter($rows, fn ($row) => $row['creditos_reconocidos'] <= 0));
         $this->paragraph(($hasReportNumber ? 'Oficio No. ' : 'Memorando No. ').$texts['numero'], 10);
@@ -182,32 +180,7 @@ class AcademicReportPdf
 
     public function renderResolution(DecanatoExpediente $expediente, array $content): string
     {
-        $s = $expediente->solicitud;
-        $this->pages = [];
-        $this->content = '';
-        $this->requestId = $s->id;
-        $this->footerLabel = 'Proyecto de resolución';
-        $this->reportTitle = 'PROYECTO DE RESOLUCIÓN - PLANTILLA PROVISIONAL';
-        $this->newPage();
-        $this->paragraph('Referencia: '.$content['numero']);
-        $this->paragraph('Facultad: '.$s->carrera->facultad->nombre);
-        $this->paragraph('Estudiante: '.$s->estudiante->nombres_completos.' | Identificación: '.$s->estudiante->cedula);
-        $this->paragraph('Carrera: '.$s->carrera->nombre);
-        if (($content['origen_decision'] ?? null) === 'informe_tecnico') {
-            $this->paragraph('Resultado del informe técnico: '.($content['resultado_academico'] ?? '').'. Fecha de generación: '.($content['fecha_generacion'] ?? ''));
-            $this->paragraph('Resolución elaborada desde el expediente para revisión y firma del Decano.');
-        } else {
-            $this->paragraph('Decisión del Consejo: '.$expediente->consejo_resultado.' | Fecha: '.$expediente->consejo_fecha?->format('d/m/Y'));
-            $this->paragraph('Referencia oficial del Consejo: '.$expediente->consejo_referencia);
-        }
-        foreach (['antecedentes' => 'Antecedentes', 'fundamentos' => 'Fundamentos', 'disposiciones' => 'Disposiciones'] as $key => $title) {
-            $this->section($title);
-            $this->paragraph($content[$key] ?? '');
-        }
-        $this->paragraph('Este documento usa una plantilla provisional pendiente de validación institucional. El nombre de una persona o una imagen no acredita firma electrónica.', 9);
-        $this->pages[] = $this->content;
-
-        return $this->document();
+        return app(ResolutionReportPdf::class)->render($expediente, $content);
     }
 
     private function newPage(): void

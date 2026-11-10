@@ -24,8 +24,8 @@ class OfficialReportService
         $field = fn (string $key, string $label, string $group, string $type = 'text', mixed $value = ''): array => compact('key', 'label', 'group', 'type', 'value');
         $deans = User::role('decano')->where('cuenta_activa', true)->whereHas('facultadesDecano', fn ($q) => $q->where('facultades.id', $s->carrera->facultad_id))->limit(2)->get();
         $fields = [
-            $field('tratamiento_estudiante', 'Tratamiento del estudiante en el documento', 'Estudiante', 'student_title', 'señorita'),
-            $field('numero_oficio', 'Número de oficio del informe', 'Oficio'),
+            $field('tratamiento_estudiante', 'Tratamiento del estudiante en el documento', 'Estudiante', 'student_title', 'estudiante'),
+            $field('numero_oficio', 'Número de oficio del informe', 'Oficio', 'text', 'INF-'.($s->isRecognition() ? 'REC' : 'HOM').'-'.now('America/Guayaquil')->year.'-'.$s->id),
             $field('fecha_informe', 'Fecha del informe', 'Oficio', 'date', now('America/Guayaquil')->toDateString()),
             $field('decano_tratamiento', 'Tratamiento del decano (Dr., Ing., etc.)', 'Destinatario'),
             $field('decano_nombre', 'Nombre del decano destinatario', 'Destinatario', 'text', $deans->count() === 1 ? $deans->first()->nombres_completos : ''),
@@ -59,7 +59,25 @@ class OfficialReportService
         foreach ($specific as $definition) {
             $fields[] = $field(...$definition);
         }
-        $fields[] = $field('recomendacion_matricula', 'Indicación de matrícula y asignaturas pendientes', 'Recomendación', 'textarea');
+        $fields[] = $field('recomendacion_matricula', 'Indicación de matrícula y asignaturas pendientes', 'Recomendación', 'textarea', 'Continuar el trámite conforme al resultado del informe técnico y a las asignaturas aprobadas y pendientes detalladas en la comparativa.');
+        foreach ($fields as &$definition) {
+            if ($definition['key'] === 'modalidad_origen') {
+                $definition['automatico'] = filled($definition['value']);
+            }
+            if ($definition['key'] === 'ciclos_malla') {
+                $levels = $s->resultado?->mallaDestino?->asignaturas->pluck('nivel_ciclo')->filter(fn ($level) => is_numeric($level) && (int) $level > 0);
+                if ($levels?->isNotEmpty() && $levels->count() === $s->resultado->mallaDestino->asignaturas->count()) {
+                    $definition['value'] = (int) $levels->max();
+                    $definition['automatico'] = true;
+                }
+            }
+            $definition['required'] = ! in_array($definition['key'], ['decano_tratamiento', 'coordinador_tratamiento'], true);
+            $definition['automatico'] = $definition['automatico'] ?? in_array($definition['key'], ['numero_oficio', 'fecha_informe', 'fecha_solicitud', 'tratamiento_estudiante', 'decano_tratamiento', 'coordinador_tratamiento', 'recomendacion_matricula'], true);
+            if ($definition['key'] === 'decano_nombre') {
+                $definition['automatico'] = filled($definition['value']);
+            }
+        }
+        unset($definition);
         $defaults = collect($fields)->mapWithKeys(fn ($f) => [$f['key'] => $f['value']])->all();
         $defaults['calificaciones'] = $s->comparacionesAsignaturas->mapWithKeys(fn ($c) => [(string) $c->id => ['origen' => $c->calificacion_origen ?? '', 'destino' => $c->calificacion_destino ?? '', 'estado_origen' => 'Aprobado']])->all();
         $saved = $s->resultado?->informe_borrador ?? [];
@@ -88,11 +106,13 @@ class OfficialReportService
     {
         $schema = $this->schema($s);
         abort_unless($schema['disponible'], 422, 'Esta carrera aún no tiene su modelo asignado. El formato de Administración de Empresas no se aplica automáticamente a otras carreras.');
+        Validator::make($payload, ['datos' => ['required', 'array']])->validate();
+        $payload['datos'] = array_replace($schema['datos'], $payload['datos']);
         $required = $complete ? 'required' : 'nullable';
         $rules = ['datos' => ['required', 'array:'.implode(',', [...array_column($schema['campos'], 'key'), 'calificaciones'])]];
         foreach ($schema['campos'] as $f) {
-            $rules['datos.'.$f['key']] = [$required, ...match ($f['type']) {
-                'communication_type' => ['string', 'in:oficio,memorando'], 'student_title' => ['string', 'in:señorita,señor'], 'date' => ['date_format:Y-m-d'], 'number' => ['numeric', 'between:0,1000'],
+            $rules['datos.'.$f['key']] = [($f['required'] ?? true) ? $required : 'nullable', ...match ($f['type']) {
+                'communication_type' => ['string', 'in:oficio,memorando'], 'student_title' => ['string', 'in:señorita,señor,estudiante'], 'date' => ['date_format:Y-m-d'], 'number' => ['numeric', 'between:0,1000'],
                 default => ['string', 'max:'.($f['type'] === 'textarea' ? 4000 : 255)],
             }];
         }
@@ -133,6 +153,9 @@ class OfficialReportService
         $data = Validator::make($payload, $rules, ['required' => 'Complete :attribute antes de generar el informe.', 'date_format' => 'Ingrese una fecha válida para :attribute.', 'numeric' => 'Ingrese un número válido para :attribute.', 'between.numeric' => ':attribute debe estar entre :min y :max.', 'in' => 'Seleccione una opción válida para :attribute.', 'max.string' => ':attribute permite hasta :max caracteres.'], $attributes)->validate()['datos'];
         if ($complete) {
             foreach ($schema['automaticos'] as $label => $value) {
+                if ($s->isRecognition() && in_array($label, ['Institución de origen', 'Carrera de origen'], true)) {
+                    continue;
+                }
                 if (! filled($value)) {
                     throw ValidationException::withMessages(['datos' => 'Complete '.$label.' en el expediente antes de generar el informe.']);
                 }
@@ -301,9 +324,7 @@ class OfficialReportService
     {
         $rows = [];
         $approved = collect();
-        $comparisons = $s->isRecognition()
-            ? $s->comparacionesAsignaturas->sortBy(fn ($c) => is_numeric($c->asignaturaDestino?->nivel_ciclo) ? (int) $c->asignaturaDestino->nivel_ciclo : PHP_INT_MAX)->values()
-            : $s->comparacionesAsignaturas;
+        $comparisons = $s->comparacionesAsignaturas->sortBy(fn ($c) => is_numeric($c->asignaturaDestino?->nivel_ciclo) ? (int) $c->asignaturaDestino->nivel_ciclo : PHP_INT_MAX)->values();
         foreach ($comparisons as $i => $c) {
             $sources = $c->asignaturasOrigen->isNotEmpty() ? $c->asignaturasOrigen : collect([$c->asignaturaOrigen]);
             $destination = $c->asignaturaDestino;
@@ -315,11 +336,12 @@ class OfficialReportService
             $rows[] = ['fila' => (string) ($i + 1), 'numero_destino' => (string) ($i + 1), 'ciclo_origen' => $sources->pluck('nivel_ciclo')->implode(' / '), 'periodo_origen' => $data['periodo_origen'] ?? '', 'origen' => $sources->pluck('nombre_asignatura')->implode(' + '), 'creditos_origen' => (string) $sources->sum('numero_creditos'), 'calificacion_origen' => rtrim(rtrim(number_format((float) $grades['origen'], 2, ',', ''), '0'), ','), 'estado_origen' => $grades['estado_origen'], 'ciclo_destino' => (string) $destination->nivel_ciclo, 'destino' => $destination->nombre_asignatura, 'creditos_destino' => (string) $destination->numero_creditos, 'calificacion_destino' => rtrim(rtrim(number_format((float) $grades['destino'], 2, ',', ''), '0'), ','), 'coincidencia' => rtrim(rtrim(number_format((float) $c->porcentaje_coincidencia, 2, ',', ''), '0'), ','), 'resultado' => $accepts ? ($s->isRecognition() ? 'Aprueba' : 'Homologada') : ($s->isRecognition() ? 'No aprueba' : 'No homologada')];
         }
         $pending = ($s->resultado->mallaDestino?->asignaturas ?? collect())->whereNotIn('id', $approved->pluck('id'))->groupBy('nivel_ciclo');
-        $values = [...$data, 'estudiante' => $s->estudiante->nombres_completos, 'estudiante_mayusculas' => mb_strtoupper($s->estudiante->nombres_completos), 'cedula' => $s->estudiante->cedula, 'carrera' => $s->carrera->nombre, 'carrera_origen' => $s->carrera_origen, 'universidad_origen' => $s->procedencia_estudios, 'modalidad' => $data['modalidad'] ?? $s->resultado->mallaDestino?->modalidad?->nombre ?? '', 'coordinador_con_tratamiento' => trim($data['coordinador_tratamiento'].' '.$s->coordinador->nombres_completos), 'decano_con_tratamiento' => trim($data['decano_tratamiento'].' '.$data['decano_nombre']), 'total_asignaturas' => (string) $approved->unique('id')->count()];
+        $values = [...$data, 'estudiante' => $s->estudiante->nombres_completos, 'estudiante_mayusculas' => mb_strtoupper($s->estudiante->nombres_completos), 'cedula' => $s->estudiante->cedula, 'carrera' => $s->carrera->nombre, 'carrera_origen' => $s->carrera_origen, 'universidad_origen' => $s->procedencia_estudios, 'modalidad' => $data['modalidad'] ?? $s->resultado->mallaDestino?->modalidad?->nombre ?? '', 'coordinador_con_tratamiento' => trim(($data['coordinador_tratamiento'] ?? '').' '.$s->coordinador->nombres_completos), 'decano_con_tratamiento' => trim(($data['decano_tratamiento'] ?? '').' '.$data['decano_nombre']), 'total_asignaturas' => (string) $approved->unique('id')->count()];
         $female = $data['tratamiento_estudiante'] === 'señorita';
-        $values['articulo_estudiante'] = $female ? 'la' : 'el';
-        $values['articulo_estudiante_mayuscula'] = $female ? 'La' : 'El';
-        $values['portador_estudiante'] = $female ? 'portadora' : 'portador';
+        $neutral = $data['tratamiento_estudiante'] === 'estudiante';
+        $values['articulo_estudiante'] = $neutral ? 'el/la' : ($female ? 'la' : 'el');
+        $values['articulo_estudiante_mayuscula'] = $neutral ? 'El/la' : ($female ? 'La' : 'El');
+        $values['portador_estudiante'] = $neutral ? 'portador/a' : ($female ? 'portadora' : 'portador');
         unset($values['calificaciones']);
         foreach ($data as $key => $value) {
             if (str_starts_with($key, 'fecha_') && is_string($value)) {

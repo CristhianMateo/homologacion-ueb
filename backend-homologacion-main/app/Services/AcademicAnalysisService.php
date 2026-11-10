@@ -7,6 +7,7 @@ use App\Models\ComparacionAsignatura;
 use App\Models\MallaCurricular;
 use App\Models\ResultadoSolicitud;
 use App\Models\Solicitud;
+use App\Models\StudentRegister;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +28,7 @@ class AcademicAnalysisService
             $this->validateSimilarity($locked, $data['porcentaje_coincidencia']);
             abort_unless($this->workflow->currentState($locked) === 'en_proceso', 409, 'La solicitud no está en etapa de análisis académico.');
             [$origins, $destination] = $this->validatedGroup($locked, $data);
-            [$originGrades, $calculatedGrade] = $this->originGrades($data, $origins);
+            [$originGrades, $calculatedGrade] = $this->originGrades($data, $origins, $locked);
             $origin = $origins->first();
             abort_if($locked->comparacionesAsignaturas()->where([
                 'asignatura_origen_id' => $origin->id,
@@ -59,7 +60,7 @@ class AcademicAnalysisService
             $this->validateSimilarity($solicitud, $data['porcentaje_coincidencia']);
             abort_unless($this->workflow->currentState($solicitud) === 'en_proceso', 409, 'La solicitud no está en etapa de análisis académico.');
             [$origins, $destination] = $this->validatedGroup($solicitud, $data, $comparison->id);
-            [$originGrades, $calculatedGrade] = $this->originGrades($data, $origins);
+            [$originGrades, $calculatedGrade] = $this->originGrades($data, $origins, $solicitud);
             $sameOrigins = $origins->modelKeys() === $comparison->asignaturasOrigen()->pluck('asignaturas_creditos.id')->all();
             $comparison->update([
                 'asignatura_origen_id' => $origins->first()->id,
@@ -86,6 +87,7 @@ class AcademicAnalysisService
             abort_unless($this->workflow->requirementsApproved($locked), 409, 'Los requisitos previos no están aprobados.');
             abort_unless($locked->comparacionesAsignaturas()->exists(), 409, 'Debe registrar al menos una comparación académica.');
             // El cliente no decide ni la conclusión ni los créditos.
+            $this->refreshRegisteredGrades($locked);
             $this->assertValidSimilarities($locked);
             $result = $this->recalculate($locked, $coordinator);
             $this->workflow->transition($locked, 'revisado', $coordinator, 'Equivalencias revisadas manualmente. Créditos y cobertura calculados con las materias seleccionadas.');
@@ -110,6 +112,7 @@ class AcademicAnalysisService
             $destinationSubjects = $destination->asignaturas()->orderBy('id')->lockForUpdate()->get();
             abort_if($originSubjects->isEmpty() || $destinationSubjects->isEmpty() || $destinationSubjects->sum('numero_creditos') <= 0, 422, 'Las mallas deben tener asignaturas y la de destino debe tener créditos positivos.');
             abort_unless($locked->comparacionesAsignaturas()->exists() || filled($data['observacion'] ?? null), 422, 'Registre equivalencias manuales o indique por qué no existen equivalencias antes de finalizar.');
+            $this->refreshRegisteredGrades($locked);
             $this->assertValidSimilarities($locked);
             $result = $this->recalculate($locked, $coordinator, $origin, $destination, $data['observacion'] ?? null);
             $this->workflow->transition($locked, 'revisado', $coordinator, 'Comparación manual de mallas completada: '.$result->total_creditos_reconocidos.' créditos reconocidos; cobertura '.$result->porcentaje_cobertura.'%.');
@@ -192,12 +195,34 @@ class AcademicAnalysisService
         return [$origins, $destination];
     }
 
+    private function refreshRegisteredGrades(Solicitud $request): void
+    {
+        if (! $request->isRecognition() || ! $request->circuito_electronico) {
+            return;
+        }
+        foreach ($request->comparacionesAsignaturas()->with(['asignaturaOrigen', 'asignaturasOrigen'])->get() as $comparison) {
+            $sources = $comparison->asignaturasOrigen->isNotEmpty() ? $comparison->asignaturasOrigen : collect([$comparison->asignaturaOrigen]);
+            [$grades, $mean] = $this->originGrades([], $sources, $request);
+            $comparison->update(['calificaciones_origen' => $grades, 'calificacion_origen' => $mean, 'calificacion_destino' => $mean]);
+        }
+    }
+
     /**
      * @param  Collection<int, AsignaturaCredito>  $origins
      * @return array{array<string, float>|null, float|null}
      */
-    private function originGrades(array $data, Collection $origins): array
+    private function originGrades(array $data, Collection $origins, ?Solicitud $request = null): array
     {
+        if ($request?->isRecognition() && $request->circuito_electronico) {
+            $record = StudentRegister::where('user_id', $request->estudiante_id)->where('carrera_id', $request->carrera_id)->first();
+            $notes = $record ? app(AcademicGradesService::class)->notes($record, $origins->first()->malla_curricular_id) : [];
+            foreach ($origins as $source) {
+                if (! array_key_exists($source->id, $notes)) {
+                    throw ValidationException::withMessages(['calificaciones_origen' => 'Complete el Registro de Notas de cada asignatura seleccionada antes de reconocerla.']);
+                }
+            }
+            $data['calificaciones_origen'] = $origins->mapWithKeys(fn ($source) => [$source->id => $notes[$source->id]])->all();
+        }
         if (! array_key_exists('calificaciones_origen', $data)) {
             return [null, null];
         }

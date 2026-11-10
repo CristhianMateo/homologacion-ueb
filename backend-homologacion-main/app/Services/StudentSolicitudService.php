@@ -89,7 +89,7 @@ class StudentSolicitudService
             }
             $solicitud = $student->solicitudesComoEstudiante()->create([
                 'secretaria_id' => ! $recognition ? $actor->id : null,
-                'circuito_electronico' => ! $recognition,
+                'circuito_electronico' => true,
                 'documentacion_versionada' => true,
                 'ciclo_academico' => $background?->ciclo_academico,
                 'coordinador_id' => $coordinator->id, 'carrera_id' => $assignment->carrera_id,

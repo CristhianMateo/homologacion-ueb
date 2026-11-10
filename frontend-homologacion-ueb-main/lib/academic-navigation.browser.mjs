@@ -53,6 +53,8 @@ for(const theme of ['light','dark'])test(`comparacion ${theme}: conserva materia
   const screenshot=await send('Page.captureScreenshot',{format:'png'})
   await writeFile(resolve(`../backend-homologacion-main/storage/framework/cache/academic-cycles-${theme}.png`),Buffer.from(screenshot.data,'base64'))
   await evaluate("document.querySelector('.manual-comparison-form').requestSubmit()")
+    await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Confirmar y guardar automáticamente')")
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Confirmar y guardar automáticamente').click()")
   await until('window.__writes.length===1')
   assert.deepEqual(await evaluate('window.__writes[0].asignaturas_origen_ids'),[11,12])
   assert.equal(await evaluate('window.__writes[0].asignatura_destino_id'),21)
@@ -70,7 +72,7 @@ for(const theme of ['light','dark'])test(`comparacion ${theme}: conserva materia
 test('navegación: unifica estudiantes y conserva las mallas autorizadas',{timeout:60000},async()=>{
  await withBrowser(fixture,'mallas',async({until,evaluate,fill})=>{
   await until("document.querySelector('select[aria-label=Tipo]')")
-  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.sidebar nav a')).map(a=>a.getAttribute('href'))"),['#/','#/estudiantes','#/mallas','#/homologacion','#/reconocimiento','#/decanato','#/notificaciones'])
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.sidebar nav a')).map(a=>a.getAttribute('href'))"),['#/','#/estudiantes','#/mallas','#/homologacion','#/registro-notas','#/reconocimiento','#/decanato','#/notificaciones'])
   assert.equal(await evaluate("document.querySelector('select[aria-label=\"Filtrar mallas por carrera\"]')"),null)
   await fill('select[aria-label=Tipo]','origen')
   await until("window.__queries.some(q=>q.includes('/coordinator/curricula')&&q.includes('tipo=origen'))")

@@ -47,6 +47,41 @@ class OfficialReportTest extends CoordinatorWorkflowTestCase
         return [...$c, 'solicitud' => $s, 'data' => $data, 'url' => '/api/v1/coordinator/solicitudes/'.$s->id.'/technical-report'];
     }
 
+    public function test_automatic_fields_do_not_need_to_be_submitted_again(): void
+    {
+        $c = $this->prepared();
+        $service = app(OfficialReportService::class);
+        $schema = $service->schema($c['solicitud']);
+        $data = $c['data'];
+        foreach ($schema['campos'] as $field) {
+            if ($field['automatico']) {
+                unset($data[$field['key']]);
+            }
+        }
+        unset($data['calificaciones']);
+        $validated = $service->validate($c['solicitud'], ['datos' => $data], true);
+        $this->assertSame('estudiante', $validated['tratamiento_estudiante']);
+        $this->assertSame('', $validated['coordinador_tratamiento']);
+        $this->assertStringStartsWith('INF-HOM-', $validated['numero_oficio']);
+        $this->assertSame(now('America/Guayaquil')->toDateString(), $validated['fecha_informe']);
+        $this->assertNotEmpty($validated['recomendacion_matricula']);
+    }
+
+    public function test_recognition_and_homologation_request_different_missing_information(): void
+    {
+        $c = $this->prepared(true);
+        $service = app(OfficialReportService::class);
+        $recognition = $service->schema($c['solicitud']);
+        $keys = array_column($recognition['campos'], 'key');
+        $this->assertContains('resolucion_ces', $keys);
+        $this->assertNotContains('puntaje_admision', $keys);
+        $this->assertStringStartsWith('INF-REC-', $recognition['datos']['numero_oficio']);
+        $c['solicitud']->update(['tramite_proceso_id' => TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->firstOrFail()->id]);
+        $homologation = $service->schema($c['solicitud']->fresh());
+        $this->assertContains('puntaje_admision', array_column($homologation['campos'], 'key'));
+        $this->assertNotContains('resolucion_ces', array_column($homologation['campos'], 'key'));
+    }
+
     private function converter(): void
     {
         $mock = \Mockery::mock(OfficePdfConverter::class);
@@ -74,7 +109,7 @@ class OfficialReportTest extends CoordinatorWorkflowTestCase
         $this->assertNull($c['solicitud']->resultado->ruta_informe_tecnico);
         $this->postJson($c['url'].'/preview', ['datos' => $c['data']])->assertStatus(409);
         $revision = $c['solicitud']->fresh()->resultado->informe_borrador['revision'];
-        $this->postJson($c['url'].'/preview', ['revision' => $revision, 'datos' => ['numero_oficio' => 'Borrador', 'calificaciones' => []]])->assertUnprocessable()->assertJsonValidationErrors('datos.fecha_informe');
+        $this->postJson($c['url'].'/preview', ['revision' => $revision, 'datos' => ['numero_oficio' => 'Borrador', 'calificaciones' => []]])->assertUnprocessable()->assertJsonValidationErrors('datos.periodo_origen')->assertJsonMissingValidationErrors(['datos.fecha_informe', 'datos.fecha_solicitud', 'datos.numero_oficio', 'datos.coordinador_tratamiento']);
     }
 
     public function test_original_word_templates_keep_legal_texts_and_dynamic_tables(): void

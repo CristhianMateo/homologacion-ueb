@@ -37,6 +37,7 @@ const navByRole: Record<UserRole, NavItem[]> = {
     { path: 'estudiantes', label: 'Estudiantes', icon: GraduationCap },
     { path: 'mallas', label: 'Mallas curriculares', icon: BookOpen },
     { path: 'homologacion', label: 'Homologación', icon: ClipboardCheck },
+    { path: 'registro-notas', label: 'Registro de Notas', icon: ClipboardCheck },
     { path: 'reconocimiento', label: 'Reconocimiento', icon: ClipboardCheck },
     {path:'decanato',label:'Informes y resoluciones',icon:FileText},
     {path:'notificaciones',label:'Notificaciones',icon:Bell},

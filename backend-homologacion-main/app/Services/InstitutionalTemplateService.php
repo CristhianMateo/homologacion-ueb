@@ -82,9 +82,7 @@ class InstitutionalTemplateService
 
     public function rows(Solicitud $s): array
     {
-        $comparisons = $s->isRecognition()
-            ? $s->comparacionesAsignaturas->sortBy(fn ($c) => is_numeric($c->asignaturaDestino?->nivel_ciclo) ? (int) $c->asignaturaDestino->nivel_ciclo : PHP_INT_MAX)
-            : $s->comparacionesAsignaturas;
+        $comparisons = $s->comparacionesAsignaturas->sortBy(fn ($c) => is_numeric($c->asignaturaDestino?->nivel_ciclo) ? (int) $c->asignaturaDestino->nivel_ciclo : PHP_INT_MAX);
 
         return $comparisons->values()->map(function ($c, $i) use ($s): array {
             $sources = $c->asignaturasOrigen->isNotEmpty() ? $c->asignaturasOrigen : collect([$c->asignaturaOrigen]);

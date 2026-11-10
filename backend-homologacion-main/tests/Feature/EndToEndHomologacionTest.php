@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Models\AntecedenteAcademico;
 use App\Models\Carrera;
 use App\Models\DocumentoRequeridoProceso;
+use App\Models\Facultad;
 use App\Models\Modalidad;
 use App\Models\Role;
 use App\Models\Solicitud;
+use App\Models\StudentRegister;
 use App\Models\TramiteProceso;
 use App\Models\User;
 use App\Notifications\AccountActivationNotification;
@@ -38,7 +40,11 @@ class EndToEndHomologacionTest extends TestCase
             'email' => 'coordinador.integral@ueb.edu.ec',
         ]))->assertCreated()->json('data.id');
 
-        $career = Carrera::query()->create(['nombre' => 'Ingeniería Integral']);
+        $faculty = Facultad::create(['nombre' => 'Facultad integral', 'activa' => true]);
+        $career = Carrera::query()->create(['nombre' => 'Ingeniería Integral', 'facultad_id' => $faculty->id]);
+        $secretary = User::factory()->create();
+        $secretary->assignRole('secretaria');
+        $secretary->carrerasSecretaria()->attach($career);
         $this->putJson("/api/v1/admin/coordinators/{$coordinatorId}/careers", ['carrera_ids' => [$career->id]])->assertOk();
         $process = TramiteProceso::query()->firstOrFail();
         DocumentoRequeridoProceso::query()->create([
@@ -74,6 +80,8 @@ class EndToEndHomologacionTest extends TestCase
             ->assertCreated()->json('data.id');
         $destinationSubjectId = $this->postJson("/api/v1/coordinator/curricula/{$destinationCurriculumId}/subjects", $this->subjectPayload('DES-101'))
             ->assertCreated()->json('data.id');
+        $register = StudentRegister::where('user_id', $studentId)->sole();
+        $this->putJson('/api/v1/coordinator/academic-grades/'.$register->id, ['malla_id' => $originCurriculumId, 'ciclo' => 1, 'version' => 0, 'notas' => [$originSubjectId => 8.5], 'completar' => true])->assertOk();
         $this->postJson("/api/v1/coordinator/solicitudes/{$solicitudId}/comparisons", [
             'asignaturas_origen_ids' => [$originSubjectId], 'asignatura_destino_id' => $destinationSubjectId,
             'porcentaje_coincidencia' => 100, 'observacion' => 'Contenidos revisados manualmente.',
@@ -83,7 +91,7 @@ class EndToEndHomologacionTest extends TestCase
         ])->assertCreated()->assertJsonPath('data.total_creditos_reconocidos', 4);
         Solicitud::findOrFail($solicitudId)->carrera->update(['nombre' => 'Administración de Empresas']);
         $this->publishOfficialReportViaHttp($solicitudId)->assertCreated();
-        $this->assertSame('informe_pendiente_firma', Solicitud::query()->findOrFail($solicitudId)->ultimoHistorialEstado->estadoSolicitud->nombre);
+        $this->assertSame('decanato_informe_pendiente_firma', Solicitud::query()->findOrFail($solicitudId)->ultimoHistorialEstado->estadoSolicitud->nombre);
         $this->asUser($student);
         $this->get("/api/v1/student/solicitudes/{$solicitudId}/informe/download", ['Accept' => 'application/json'])
             ->assertStatus(409);

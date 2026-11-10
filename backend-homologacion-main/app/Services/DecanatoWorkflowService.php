@@ -20,7 +20,7 @@ class DecanatoWorkflowService
 
     public function query(User $actor): Builder
     {
-        $q = DecanatoExpediente::query()->whereHas('solicitud.tramiteProceso.tipoTramite', fn ($t) => $t->where('nombre', 'homologacion'));
+        $q = DecanatoExpediente::query()->whereHas('solicitud.tramiteProceso.tipoTramite', fn ($t) => $t->whereIn('nombre', ['homologacion', 'reconocimiento']));
         if ($actor->hasRole('coordinador')) {
             return $q->whereHas('solicitud', fn ($s) => $s->where('coordinador_id', $actor->id));
         }
@@ -43,7 +43,11 @@ class DecanatoWorkflowService
         return DB::transaction(function () use ($coordinator, $solicitud) {
             $s = Solicitud::lockForUpdate()->findOrFail($solicitud->id);
             abort_unless($coordinator->hasRole('coordinador') && $s->coordinador_id === $coordinator->id, 403);
-            abort_if($s->isRecognition(), 409, 'Reconocimiento no utiliza Secretaría ni Decanato.');
+            if ($s->isRecognition() && ! $s->secretaria_id) {
+                $secretary = app(SecretaryService::class)->secretariesForCareers([$s->carrera_id])->orderBy('users.id')->lockForUpdate()->first();
+                abort_unless($secretary, 409, 'Asigne una Secretaría activa a la carrera antes de preparar el informe de reconocimiento.');
+                $s->update(['secretaria_id' => $secretary->id]);
+            }
             if ($existing = $s->decanatoExpediente()->first()) {
                 return $existing;
             }
@@ -163,6 +167,7 @@ class DecanatoWorkflowService
             $e = $this->owned($actor, $id, true);
             abort_unless($actor->hasRole('secretaria') && in_array($e->estado, ['informe_recibido', 'resolucion_borrador', 'resolucion_devuelta'], true), 409, 'La resolución no está disponible para edición.');
             abort_unless($e->consejo_resultado && $e->consejo_referencia, 409, 'Registre primero la decisión oficial del Consejo.');
+            $e->update(['secretaria_id' => $actor->id]);
             $version = (int) $e->documentos()->where('tipo', 'resolucion')->max('version') + 1;
             $template = isset($data['plantilla_id']) ? app(AcademicDocumentService::class)->templates($e->solicitud, 'resolucion')->findOrFail($data['plantilla_id']) : null;
             $doc = $e->documentos()->create(['plantilla_id' => $template?->id, 'tipo' => 'resolucion', 'version' => $version, 'autor_id' => $actor->id, 'contenido' => [...$data, 'resultado_oficial' => $e->consejo_resultado, 'consejo_fecha' => $e->consejo_fecha->toDateString(), 'consejo_referencia' => $e->consejo_referencia, 'plantilla_provisional' => $template === null, 'plantilla_version' => $template?->version]]);
@@ -191,13 +196,14 @@ class DecanatoWorkflowService
                 return $existing;
             }
             $template = app(AcademicDocumentService::class)->templates($e->solicitud, 'resolucion')->first();
+            $e->update(['secretaria_id' => $actor->id]);
             $version = (int) $e->documentos()->where('tipo', 'resolucion')->max('version') + 1;
             $outcome = $e->consejo_resultado ?? ($result->conclusion_general === 'rechazada' ? 'rechazado' : 'aprobado');
             $data = [
                 'numero' => 'RES-'.now('America/Guayaquil')->year.'-EXP-'.$id.'-V'.$version,
-                'antecedentes' => 'Solicitud de homologación de '.$e->solicitud->estudiante->nombres_completos.', identificación '.$e->solicitud->estudiante->cedula.', carrera de destino '.$e->solicitud->carrera->nombre.'. Informe técnico versión '.$report->version.' emitido por la Coordinación responsable.',
+                'antecedentes' => 'Solicitud de '.($e->solicitud->isRecognition() ? 'reconocimiento' : 'homologación').' de '.$e->solicitud->estudiante->nombres_completos.', identificación '.$e->solicitud->estudiante->cedula.', carrera de destino '.$e->solicitud->carrera->nombre.'. Informe técnico versión '.$report->version.' emitido por la Coordinación responsable.',
                 'fundamentos' => 'La resolución se sustenta en el informe técnico y las equivalencias registradas en el expediente. Resultado académico: '.$result->conclusion_general.'. Créditos reconocidos: '.$result->total_creditos_reconocidos.'. Cobertura: '.($result->porcentaje_cobertura ?? 0).'%.',
-                'disposiciones' => ($outcome === 'aprobado' ? 'Reconocer las asignaturas y créditos detallados en el informe técnico.' : ($outcome === 'rechazado' ? 'No conceder la homologación conforme al resultado documentado.' : 'Devolver el expediente para revisión conforme a la decisión registrada.')).' Remitir la resolución al Decano de la facultad para revisión y firma; posteriormente, a Secretaría y al Coordinador para finalizar el proceso.',
+                'disposiciones' => ($outcome === 'aprobado' ? 'Reconocer las asignaturas y créditos detallados en el informe técnico.' : ($outcome === 'rechazado' ? 'No conceder el trámite conforme al resultado documentado.' : 'Devolver el expediente para revisión conforme a la decisión registrada.')).' Remitir la resolución al Decano de la facultad para revisión y firma; posteriormente, a Secretaría y al Coordinador para finalizar el proceso.',
                 'generada_automaticamente' => true, 'informe_id' => $report->id, 'informe_sha256' => $report->sha256,
                 'resultado_academico' => $result->conclusion_general, 'resultado_oficial' => $outcome,
                 'fecha_generacion' => now('America/Guayaquil')->toDateString(),
@@ -317,7 +323,7 @@ class DecanatoWorkflowService
             $this->event($e, $actor, null, 'El Coordinador confirmó los documentos finales y dio por terminado el proceso.', 'terminado');
             if (! app(DemonstrationSignatureService::class)->caseHasDemo($id)) {
                 $outcome = $resolution->contenido['resultado_oficial'] ?? $e->consejo_resultado;
-                $e->solicitud->estudiante->notify(new SolicitudActivityNotification($id, 'resultado_oficial', 'Tu proceso de homologación ha terminado. Resultado: '.($outcome === 'rechazado' ? 'rechazo' : ($outcome === 'aprobado' ? 'aprobación' : 'devolución para revisión')).'. El informe técnico y la resolución están disponibles.', null, true));
+                $e->solicitud->estudiante->notify(new SolicitudActivityNotification($id, 'resultado_oficial', 'Tu proceso de '.($e->solicitud->isRecognition() ? 'reconocimiento' : 'homologación').' ha terminado. Resultado: '.($outcome === 'rechazado' ? 'rechazo' : ($outcome === 'aprobado' ? 'aprobación' : 'devolución para revisión')).'. El informe técnico y la resolución están disponibles.', null, true));
             }
         });
     }

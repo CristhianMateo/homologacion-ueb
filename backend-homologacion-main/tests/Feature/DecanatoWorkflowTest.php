@@ -11,6 +11,7 @@ use App\Models\TramiteProceso;
 use App\Models\User;
 use App\Notifications\SolicitudActivityNotification;
 use App\Services\DecanatoWorkflowService;
+use App\Services\DocumentSigningService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -45,7 +46,10 @@ class DecanatoWorkflowTest extends CoordinatorWorkflowTestCase
         $this->getJson($url)->assertOk()->assertJsonPath('data.estado', 'informe_enviado');
         $this->postJson($url.'/recibir-informe')->assertOk();
         $this->postJson($url.'/generar-resolucion')->assertOk();
+        $this->assertSame($colleague->id, $c['expediente']->fresh()->secretaria_id);
         $this->postJson($url.'/remitir-decano')->assertOk();
+        $resolution = $c['expediente']->documentos()->where('tipo', 'resolucion')->sole();
+        $this->assertSame($resolution->id, app(DocumentSigningService::class)->owned($c['dean'], $resolution->id, forRegisteredCertificate: true)->id);
         $c['career']->update(['activa' => false]);
         $this->getJson($url)->assertNotFound();
     }
@@ -91,6 +95,42 @@ class DecanatoWorkflowTest extends CoordinatorWorkflowTestCase
         $this->postJson($url)->assertCreated();
         $this->assertSame(1, $e->documentos()->count());
         $this->assertNull($c['solicitud']->fresh()->cerrado_at);
+    }
+
+    public function test_recognition_runs_through_secretary_dean_and_final_coordinator_receipt(): void
+    {
+        $c = $this->setupCase(false);
+        $recognition = TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'reconocimiento'))->firstOrFail();
+        $c['solicitud']->documentos()->delete();
+        $c['solicitud']->update(['tramite_proceso_id' => $recognition->id, 'secretaria_id' => null]);
+        $this->postJson('/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/technical-report')->assertCreated();
+        $e = $c['solicitud']->fresh()->decanatoExpediente;
+        $this->assertSame($c['secretary']->id, $e->secretaria_id);
+        $url = '/api/v1/decanato/solicitudes/'.$c['solicitud']->id;
+        $report = $e->documentos()->where('tipo', 'informe')->sole();
+        $this->postJson($url.'/remitir-informe')->assertConflict();
+        $this->signed($c['coordinator'], $report);
+        $this->postJson($url.'/remitir-informe')->assertOk();
+        $this->asUser($c['secretary']);
+        $this->getJson('/api/v1/decanato/expedientes')->assertOk()->assertJsonPath('data.0.solicitud_id', $c['solicitud']->id);
+        $this->postJson($url.'/recibir-informe')->assertOk();
+        $this->postJson($url.'/generar-resolucion')->assertOk();
+        $this->postJson($url.'/remitir-decano')->assertOk();
+        $this->asUser($c['dean']);
+        $this->postJson($url.'/devolver', ['motivo' => 'Corregir la resolución de reconocimiento'])->assertOk();
+        $this->asUser($c['secretary']);
+        $this->postJson($url.'/generar-resolucion')->assertOk();
+        $resolution = $e->documentos()->where('tipo', 'resolucion')->orderByDesc('version')->firstOrFail();
+        $resolution->update(['contenido' => [...$resolution->contenido, 'plantilla_provisional' => false]]);
+        $this->postJson($url.'/remitir-decano')->assertOk();
+        $this->signed($c['dean'], $resolution);
+        $this->postJson($url.'/remitir-final')->assertOk();
+        $this->asUser($c['coordinator']);
+        $this->postJson($url.'/recibir-final')->assertOk();
+        $this->assertSame('terminado', $c['solicitud']->fresh()->ultimoHistorialEstado->estadoSolicitud->nombre);
+        $this->assertNotNull($e->fresh()->coordinador_recibido_at);
+        $this->assertSame(0, $c['solicitud']->documentos()->count());
+        Notification::assertSentTo($c['student'], SolicitudActivityNotification::class);
     }
 
     private function setupCase(bool $prepare = true): array

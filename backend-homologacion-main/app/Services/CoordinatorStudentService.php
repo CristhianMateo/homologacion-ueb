@@ -6,6 +6,7 @@ use App\Models\AntecedenteAcademico;
 use App\Models\Carrera;
 use App\Models\CoordinadorCarrera;
 use App\Models\Role;
+use App\Models\StudentRegister;
 use App\Models\TramiteProceso;
 use App\Models\User;
 use Illuminate\Support\Arr;
@@ -77,6 +78,18 @@ class CoordinatorStudentService
                 $background->update($academicData);
             } else {
                 $student->antecedentesAcademicos()->create($academicData);
+            }
+
+            abort_if(StudentRegister::where('email', $student->email)->where('cedula', '!=', $student->cedula)->exists(), 409, 'El correo ya pertenece a otro estudiante del padrón.');
+            $register = StudentRegister::firstOrCreate(['cedula' => $student->cedula], [
+                'tipo_identificacion' => $student->tipo_identificacion, 'nombres' => $student->nombres ?? $student->nombres_completos, 'apellidos' => $student->apellidos ?? '',
+                'email' => $student->email, 'numero_celular' => $student->numero_celular,
+                'carrera_id' => $assignment->carrera_id, 'modalidad_id' => $data['modalidad_id'],
+                'user_id' => $student->id, 'importado_por_id' => $coordinator->id,
+                'ciclo_academico' => AntecedenteAcademico::cycleFromPeriod($data['periodo_cursado']),
+            ]);
+            if (! $register->user_id && $register->carrera_id === $assignment->carrera_id) {
+                $register->update(['user_id' => $student->id]);
             }
 
             if (! $id) {

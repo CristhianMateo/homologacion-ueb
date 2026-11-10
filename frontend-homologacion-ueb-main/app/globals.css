@@ -2072,3 +2072,10 @@ html[data-theme=dark] .secretary-shell .secretary-workspace .secretary-intake-di
   .secretary-cycle-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .secretary-cycle-grid .intake-cycle-card { padding:14px; }
 }
+
+.official-report-heading { padding: 1.25rem 1.5rem; border-left: 4px solid #2376dc; border-radius: 12px; background: var(--surface-subtle, #f1f6fd); margin-bottom: 1rem; }
+.official-report-kicker { font-size: .7rem; font-weight: 700; letter-spacing: .12em; color: #246ac4; }
+.official-report-heading h3 { margin: .4rem 0; font-size: 1.4rem; }
+.official-report-heading p { margin: 0; color: var(--muted-foreground, #526984); }
+.official-report-adjustments { margin: 1.25rem 0; }
+.official-report-adjustments[open] summary { margin-bottom: 1rem; }

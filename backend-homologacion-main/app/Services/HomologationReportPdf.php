@@ -13,7 +13,7 @@ class HomologationReportPdf
         $solicitud->loadMissing(['estudiante.antecedentesAcademicos', 'carrera.facultad', 'resultado.coordinador', 'resultado.mallaOrigen.modalidad', 'resultado.mallaDestino.modalidad', 'resultado.mallaDestino.asignaturas', 'comparacionesAsignaturas.asignaturasOrigen', 'comparacionesAsignaturas.asignaturaOrigen', 'comparacionesAsignaturas.asignaturaDestino']);
         $result = $solicitud->resultado;
         $background = $solicitud->estudiante->antecedentesAcademicos->sortByDesc('id')->first();
-        $comparisons = $solicitud->comparacionesAsignaturas->map(function ($comparison) use ($solicitud) {
+        $comparisons = $solicitud->comparacionesAsignaturas->sortBy(fn ($c) => is_numeric($c->asignaturaDestino?->nivel_ciclo) ? (int) $c->asignaturaDestino->nivel_ciclo : PHP_INT_MAX)->map(function ($comparison) use ($solicitud) {
             $sources = $comparison->asignaturasOrigen->isNotEmpty() ? $comparison->asignaturasOrigen : collect([$comparison->asignaturaOrigen]);
 
             return [

@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\CreatesInstitutionalTemplates;
 use Tests\Feature\Coordinator\CoordinatorWorkflowTestCase;
 
@@ -81,7 +82,9 @@ class DocumentSignatureTest extends CoordinatorWorkflowTestCase
         $this->getJson('/api/v1/student/solicitudes/'.$c['solicitud']->id.'/informe/download')->assertStatus(409);
     }
 
-    public function test_homologation_runs_both_real_signatures_and_final_remission(): void
+    #[TestWith(['homologacion'])]
+    #[TestWith(['reconocimiento'])]
+    public function test_institutional_process_runs_both_real_signatures_and_final_remission(string $procedure): void
     {
         $c = $this->scenario('revisado');
         Notification::fake();
@@ -94,11 +97,11 @@ class DocumentSignatureTest extends CoordinatorWorkflowTestCase
         $dean = User::factory()->create(['cedula' => 'DEANPASS001', 'tipo_identificacion' => 'pasaporte', 'password' => 'Account2026!']);
         $dean->assignRole('decano');
         $dean->facultadesDecano()->attach($faculty);
-        $process = TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->firstOrFail();
+        $process = TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', $procedure))->firstOrFail();
         $s = $c['solicitud'];
         $s->update(['tramite_proceso_id' => $process->id, 'secretaria_id' => $secretary->id, 'circuito_electronico' => true]);
         $s->resultado()->create(['coordinador_id' => $c['coordinator']->id, 'conclusion_general' => 'parcial', 'total_creditos_reconocidos' => 4]);
-        $template = $this->template($c, 'informe', 'homologacion');
+        $template = $this->template($c, 'informe', $procedure);
         $report = $this->postJson('/api/v1/coordinator/solicitudes/'.$s->id.'/academic-documents', ['tipo' => 'informe', 'plantilla_id' => $template->id, 'textos' => ['conclusiones' => 'Conclusión para Consejo'], 'confirmar' => true])->assertCreated()->json('data.id');
         $this->signDocument($c['coordinator']->refresh(), $report);
         $base = '/api/v1/decanato/solicitudes/'.$s->id;
@@ -106,7 +109,7 @@ class DocumentSignatureTest extends CoordinatorWorkflowTestCase
         $this->asUser($secretary);
         $this->postJson($base.'/recibir-informe')->assertOk();
         $this->postJson($base.'/consejo', ['resultado' => 'aprobado', 'fecha' => now()->toDateString(), 'referencia' => 'Consejo de prueba 001'])->assertOk();
-        $resolutionTemplate = $this->template($c, 'resolucion', 'homologacion');
+        $resolutionTemplate = $this->template($c, 'resolucion', $procedure);
         $this->postJson($base.'/borrador', ['plantilla_id' => $resolutionTemplate->id, 'numero' => 'RES-TEST-001', 'antecedentes' => 'Antecedentes de prueba', 'fundamentos' => 'Fundamentos de prueba', 'disposiciones' => 'Disposición de prueba'])->assertOk();
         $doc = $s->decanatoExpediente()->firstOrFail()->documentos()->where('tipo', 'resolucion')->firstOrFail();
         $this->postJson($base.'/remitir-decano', ['decano_id' => $dean->id])->assertOk();

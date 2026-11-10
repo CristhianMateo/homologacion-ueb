@@ -105,6 +105,9 @@ class WorkflowPracticeSeederTest extends TestCase
         $destination = MallaCurricular::where('tipo', 'institucional')->firstOrFail();
         $economics = $origin->asignaturas()->whereIn('codigo_asignatura', ['PF-ORI-103', 'PF-ORI-105'])->pluck('id')->all();
         $target = $destination->asignaturas()->where('codigo_asignatura', 'PF-DES-103')->firstOrFail();
+        foreach ($origin->asignaturas->groupBy('nivel_ciclo') as $cycle => $subjects) {
+            $this->putJson('/api/v1/coordinator/academic-grades/'.$records['RECO2026002']->id, ['malla_id' => $origin->id, 'ciclo' => (int) $cycle, 'version' => 0, 'notas' => $subjects->mapWithKeys(fn ($subject) => [$subject->id => 8.5])->all(), 'completar' => true])->assertOk();
+        }
         $this->postJson('/api/v1/coordinator/solicitudes/'.$rId.'/comparisons', ['asignaturas_origen_ids' => $economics, 'asignatura_destino_id' => $target->id, 'porcentaje_coincidencia' => 90])->assertCreated()->assertJsonPath('data.creditos_origen_total', 4);
         $this->postJson('/api/v1/coordinator/solicitudes/'.$rId.'/comparisons', ['asignaturas_origen_ids' => [$origin->asignaturas()->where('codigo_asignatura', 'PF-ORI-101')->value('id')], 'asignatura_destino_id' => $destination->asignaturas()->where('codigo_asignatura', 'PF-DES-101')->value('id'), 'porcentaje_coincidencia' => 100])->assertCreated();
     }
