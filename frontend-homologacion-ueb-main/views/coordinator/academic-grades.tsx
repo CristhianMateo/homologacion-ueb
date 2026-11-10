@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ArrowLeft, BookOpenCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpenCheck, GraduationCap, Users } from 'lucide-react'
+import { useCoordinatorCareer } from '@/components/app/coordinator-career'
+import { initials } from '@/lib/format'
 import { api } from '@/lib/api'
 import { Alert, Empty, Field, Loading, PageHeader, Pager, Panel, useAction, useAsync } from '@/components/app/ui'
 
@@ -12,24 +14,39 @@ type Sheet = {version:number; notas:Record<string,number>; completado_at:string|
 type Editor = {estudiante:Student; asignaturas:{id:number; nombre_asignatura:string; codigo_asignatura:string}[]; registro:Sheet|null; historial:{version:number; created_at:string; motivo:string|null}[]}
 
 export function AcademicGrades() {
-  const [career,setCareer]=useState(''), [cycle,setCycle]=useState(''), [curriculum,setCurriculum]=useState(''), [status,setStatus]=useState('pendientes'), [page,setPage]=useState(1), [search,setSearch]=useState(''), [student,setStudent]=useState<Student|null>(null)
+  const scope=useCoordinatorCareer()
+  const [cycle,setCycle]=useState(''), [curriculum,setCurriculum]=useState(''), [status,setStatus]=useState('pendientes'), [page,setPage]=useState(1), [search,setSearch]=useState(''), [student,setStudent]=useState<Student|null>(null)
   const catalog=useAsync(()=>api<{data:{carreras:Career[]}}>('/coordinator/student-register/catalog').then(r=>r.data),[])
-  const plans=useAsync(()=>career?api<{data:Curriculum[]}>('/coordinator/academic-grades/curricula',{query:{carrera_id:career}}).then(r=>r.data):Promise.resolve([]),[career])
-  const ready=!!career&&!!cycle&&!!curriculum
+  const career=scope?.careerId || (catalog.data?.carreras.length===1?String(catalog.data.carreras[0].id):'')
+  const chosenCareer=catalog.data?.carreras.find(c=>c.id===Number(career))
+  const plans=useAsync(()=>career?api<{data:Curriculum[]}>('/coordinator/academic-grades/curricula',{query:{carrera_id:career}}).then(r=>({career,items:r.data})):Promise.resolve(null),[career])
+  const currentPlans=plans.data?.career===career?plans.data.items:[]
+  const summary=useAsync(()=>career?api<{data:{total:number;ciclos:{ciclo:number;total:number}[]}}>('/coordinator/student-register/cycle-summary',{query:{carrera_id:career,search},fresh:true}).then(r=>({career,search,result:r.data})):Promise.resolve(null),[career,search])
+  const totals=summary.data?.career===career&&summary.data.search===search?summary.data.result:null
+  useEffect(()=>{setCycle('');setCurriculum('');setPage(1);setSearch('');setStudent(null)},[career])
+  useEffect(()=>{if(currentPlans.length===1)setCurriculum(String(currentPlans[0].id))},[plans.data,career])
+  const ready=!!career&&!!cycle
   const key=JSON.stringify([career,cycle,curriculum,status,page,search])
-  const list=useAsync(()=>ready?api<{data:Student[];current_page:number;last_page:number;total:number}>('/coordinator/academic-grades',{query:{carrera_id:career,ciclo:cycle,malla_id:curriculum,estado:status,page,search},fresh:true}).then(result=>({key,result})):Promise.resolve(null),[key,ready])
+  const list=useAsync(()=>ready?api<{data:Student[];current_page:number;last_page:number;total:number}>(curriculum?'/coordinator/academic-grades':'/coordinator/student-register',{query:{carrera_id:career,ciclo:cycle,malla_id:curriculum||undefined,estado:curriculum?status:undefined,page,search},fresh:true}).then(result=>({key,result})):Promise.resolve(null),[key,ready])
   const current=list.data?.key===key?list.data.result:null
-  function changeCareer(value:string){setCareer(value);setCycle('');setCurriculum('');setPage(1);setStudent(null)}
   if(student)return <GradeEditor student={student} curriculum={curriculum} cycle={cycle} onBack={()=>{setStudent(null);void list.reload()}} />
-  return <><PageHeader icon={BookOpenCheck} title="Registro de Notas" kicker="COORDINACIÓN" subtitle="Registra las calificaciones de la malla antigua. Se recuperarán automáticamente durante el reconocimiento." />
-    <Panel title="Calificaciones por carrera y ciclo"><Alert error={catalog.error??plans.error??list.error}/><div className="form-grid">
-      <Field label="Carrera"><select aria-label="Carrera para notas" value={career} onChange={e=>changeCareer(e.target.value)}><option value="">Selecciona una carrera</option>{catalog.data?.carreras.map(c=><option key={c.id} value={c.id}>{c.nombre}</option>)}</select></Field>
-      <Field label="Ciclo académico"><select aria-label="Ciclo para notas" disabled={!career} value={cycle} onChange={e=>{setCycle(e.target.value);setPage(1)}}><option value="">Selecciona un ciclo</option>{Array.from({length:catalog.data?.carreras.find(c=>c.id===Number(career))?.numero_ciclos??10},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}</select></Field>
-      <Field label="Malla curricular antigua"><select aria-label="Malla antigua para notas" disabled={!career||plans.loading||plans.refreshing} value={curriculum} onChange={e=>{setCurriculum(e.target.value);setPage(1)}}><option value="">Selecciona la malla anterior</option>{plans.data?.filter(m=>m.carrera.id===Number(career)).map(m=><option key={m.id} value={m.id}>{m.nombre}{m.estudiante?` · ${m.estudiante}`:''}</option>)}</select></Field>
-      <Field label="Buscar estudiante"><input type="search" value={search} maxLength={120} onChange={e=>{setSearch(e.target.value);setPage(1)}} placeholder="Nombre, apellido o identificación"/></Field>
-    </div><div className="form-actions">{['pendientes','completados'].map(value=><button type="button" className={`btn ${status===value?'btn-primary':'btn-outline'}`} aria-pressed={status===value} key={value} onClick={()=>{setStatus(value);setPage(1)}}>{value==='pendientes'?'Notas pendientes':'Registros completados'}</button>)}</div>
-    {!ready?<Empty>Selecciona carrera, ciclo y malla antigua para consultar los estudiantes.</Empty>:list.error?<Empty>No se pudo consultar el padrón. <button className="btn btn-outline" onClick={()=>void list.reload()}>Reintentar</button></Empty>:list.loading||list.refreshing||!current?<Loading/>:current.data.length?<div className="table-wrap"><table className="data-table"><thead><tr><th>Estudiante</th><th>Identificación</th><th>Paralelo</th><th>Registro</th></tr></thead><tbody>{current.data.map(s=><tr key={s.id}><td>{s.apellidos} {s.nombres}</td><td>{s.cedula}</td><td>{s.paralelo??'Sin paralelo'}</td><td><button className="btn btn-outline" onClick={()=>setStudent(s)}>{status==='completados'?'Consultar o corregir':'Registrar notas'}</button></td></tr>)}</tbody></table></div>:<Empty>{status==='pendientes'?'No hay estudiantes pendientes para esta selección.':'No hay registros completados para esta selección.'}</Empty>}
-    {current&&<Pager meta={current} onPage={setPage}/>}</Panel></>
+  return <><PageHeader icon={BookOpenCheck} title="Registro de Notas" kicker="COORDINACIÓN" subtitle="Elige un ciclo, encuentra al estudiante y registra sus calificaciones de la malla antigua." />
+    <Panel title="Calificaciones de tu carrera"><Alert error={catalog.error??plans.error??summary.error??list.error}/>
+      {catalog.loading?<Loading/>:!career?<Empty>Selecciona tu carrera de trabajo en el encabezado para consultar sus ciclos.</Empty>:<>
+      <div className="grade-directory-banner"><span className="grade-directory-icon"><GraduationCap size={26}/></span><div><span className="official-report-kicker">TU CARRERA ASIGNADA</span><h3>{chosenCareer?.nombre??scope?.careers.find(c=>String(c.id)===career)?.nombre}</h3></div><span className="grade-directory-total"><Users size={18}/>{totals?.total??'—'} estudiantes</span></div>
+      <div className="recognition-cycle-layout grade-cycle-layout">
+        <nav aria-label="Ciclos para registro de notas"><p className="recognition-cycle-nav-title">ELIGE UN CICLO</p>{Array.from({length:chosenCareer?.numero_ciclos??10},(_,i)=>String(i+1)).map(value=><button type="button" key={value} data-cycle={value} className={`recognition-cycle-button ${cycle===value?'is-selected':''}`} aria-pressed={cycle===value} onClick={()=>{setCycle(value);setPage(1)}}><span>Ciclo {value}</span><span className="recognition-cycle-count">{totals?totals.ciclos.find(c=>c.ciclo===Number(value))?.total??0:'—'}</span></button>)}</nav>
+        <div className="recognition-cycle-content">
+          {!cycle?<div className="grade-directory-welcome"><BookOpenCheck size={38}/><h3>Un ciclo, su lista de estudiantes</h3><p>Elige un ciclo para registrar o consultar notas.</p></div>:<>
+          <div className="recognition-students-head"><div><span className="official-report-kicker">REGISTRO ACADÉMICO</span><h3>Estudiantes del ciclo {cycle}</h3><p>{current?`${current.total} estudiantes en esta selección.`:'Consulta las calificaciones de este ciclo.'}</p></div></div>
+          <div className="grade-directory-filters"><Field label="Buscar estudiante"><input type="search" aria-label="Buscar estudiante para notas" value={search} maxLength={120} onChange={e=>{setSearch(e.target.value);setPage(1)}} placeholder="Nombre, apellido o identificación"/></Field><Field label="Malla curricular antigua"><select aria-label="Malla antigua para notas" disabled={plans.loading||plans.refreshing} value={curriculum} onChange={e=>{setCurriculum(e.target.value);setPage(1)}}><option value="">Elige la malla para registrar notas</option>{currentPlans.map(m=><option key={m.id} value={m.id}>{m.nombre}{m.estudiante?` · ${m.estudiante}`:''}</option>)}</select></Field></div>
+          {!curriculum&&<p className="grade-directory-hint">Elige la malla antigua para registrar notas.</p>}
+          {curriculum&&<div className="form-actions">{['pendientes','completados'].map(value=><button type="button" className={`btn ${status===value?'btn-primary':'btn-outline'}`} aria-pressed={status===value} key={value} onClick={()=>{setStatus(value);setPage(1)}}>{value==='pendientes'?'Notas pendientes':'Registros completados'}</button>)}</div>}
+          {list.error?<Empty>No se pudo consultar el padrón. <button className="btn btn-outline" onClick={()=>void list.reload()}>Reintentar</button></Empty>:list.loading||list.refreshing||!current?<Loading text="Cargando estudiantes del ciclo…"/>:current.data.length?<div className="table-wrap"><table className="data-table"><thead><tr><th>Estudiante</th><th>Identificación</th><th>Paralelo</th><th>Registro</th></tr></thead><tbody>{current.data.map(s=><tr key={s.id}><td><span className="table-person"><span className="table-person-avatar" aria-hidden="true">{initials(`${s.nombres} ${s.apellidos}`)}</span><strong>{s.apellidos} {s.nombres}</strong></span></td><td>{s.cedula}</td><td>{s.paralelo??'Sin paralelo'}</td><td><button className="btn btn-outline" disabled={!curriculum} onClick={()=>setStudent(s)}>{curriculum&&status==='completados'?'Consultar o corregir':'Registrar notas'}<ArrowRight size={14}/></button></td></tr>)}</tbody></table></div>:<Empty>{!curriculum?'No hay estudiantes registrados en este ciclo.':status==='pendientes'?'No hay estudiantes pendientes para esta selección.':'No hay registros completados para esta selección.'}</Empty>}
+          {current&&<Pager meta={current} onPage={setPage}/>}</>}
+        </div>
+      </div></>}
+    </Panel></>
 }
 
 function GradeEditor({student,curriculum,cycle,onBack}:{student:Student;curriculum:string;cycle:string;onBack:()=>void}) {

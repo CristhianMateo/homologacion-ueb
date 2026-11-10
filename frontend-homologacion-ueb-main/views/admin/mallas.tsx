@@ -59,7 +59,7 @@ function NewCurriculum({ catalog, onCancel }: { catalog: Catalog; onCancel: () =
     <Alert error={action.error} inlineFields />
     <form className="admin-curriculum-form" onSubmit={submit}>
       <div className="curriculum-form-section">
-        <div className="curriculum-section-heading"><span className={selection.modalidad_id ? 'is-complete' : ''}>{selection.modalidad_id ? <Check size={15} /> : '1'}</span><div><h4>Ubicación académica</h4><p>Selecciona la facultad, su carrera y la modalidad del plan.</p></div><small>* Campos obligatorios</small></div>
+        <div className="curriculum-section-heading"><span className={selection.modalidad_id ? 'is-complete' : ''}>{selection.modalidad_id ? <Check size={15} /> : '1'}</span><div><h4>Ubicación académica</h4></div><small>* Campos obligatorios</small></div>
         <div className="curriculum-academic-fields"><AcademicSelection catalog={catalog} value={selection} onChange={setSelection} required busy={action.busy} error={action.error} /></div>
       </div>
       <div className="curriculum-form-section curriculum-plan-section">
@@ -87,7 +87,7 @@ export function AdminCurricula() {
 
   const activeFilters = [selection.facultad_id, selection.carrera_id, selection.modalidad_id, search, status].filter(Boolean).length
   return <div className="curricula-workspace">
-    <PageHeader icon={BookOpen} kicker="ADMINISTRACIÓN ACADÉMICA" title="Mallas curriculares" subtitle="Administra los planes institucionales de todas las facultades, carreras y modalidades de la UEB." actions={!creating && <button className="btn btn-primary" disabled={!catalog.data || !!catalog.error} onClick={() => setCreating(true)}><Plus size={16} />Nueva malla</button>} />
+    <PageHeader icon={BookOpen} kicker="ADMINISTRACIÓN ACADÉMICA" title="Mallas curriculares" actions={!creating && <button className="btn btn-primary" disabled={!catalog.data || !!catalog.error} onClick={() => setCreating(true)}><Plus size={16} />Nueva malla</button>} />
     <Alert error={catalog.error} onRetry={catalog.reload} />
     {catalog.loading && !catalog.data && <Loading text="Cargando facultades, carreras y modalidades…" />}
     {creating && catalog.data && <NewCurriculum catalog={catalog.data} onCancel={() => setCreating(false)} />}

@@ -46,7 +46,7 @@ export function StudentNotificaciones({base='/student/notificaciones'}:{base?:st
 
   return (
     <>
-      <PageHeader icon={Bell} kicker="AVISOS" title="Notificaciones" subtitle={list.data ? `${list.data.sin_leer} sin leer` : undefined} />
+      <PageHeader icon={Bell} kicker="AVISOS" title="Notificaciones" subtitle={list.data?.sin_leer ? `${list.data.sin_leer} sin leer` : undefined} />
       <Panel title="Bandeja" actions={<><button className="btn btn-ghost" onClick={() => void list.reload()} disabled={list.refreshing}>Actualizar</button><label className="check-inline"><input type="checkbox" checked={soloPendientes} onChange={(e) => { setSoloPendientes(e.target.checked); setPage(1) }} /> Solo sin leer</label></>}>
         <Alert error={list.error ?? action.error} onRetry={list.reload} />
         {list.loading && !list.data ? <Loading /> : list.data?.data.length ? (
@@ -56,7 +56,7 @@ export function StudentNotificaciones({base='/student/notificaciones'}:{base?:st
               {!n.read_at && <button className="btn btn-ghost" onClick={() => marcar(n)}>Marcar leída</button>}
             </li>
           ))}</ul>
-        ) : <Empty>No tienes notificaciones.</Empty>}
+        ) : <Empty>{soloPendientes ? 'No tienes notificaciones sin leer.' : 'No tienes notificaciones.'}</Empty>}
         <Pager meta={list.data?.meta} onPage={setPage} />
       </Panel>
     </>

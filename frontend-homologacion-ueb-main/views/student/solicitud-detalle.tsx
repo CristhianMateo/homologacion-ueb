@@ -56,7 +56,7 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
           <StatusPill estado={s.estado_actual} />
         </>} />
       <Alert error={action.error} message={action.message} />
-      {s.estado_actual === 'terminado' && <div className="workflow-next student-completed" role="status"><Check size={24} aria-hidden="true" /><div><strong>Proceso terminado correctamente</strong><p>El Coordinador confirmó la recepción final. Puedes consultar el informe técnico y la resolución disponibles en este expediente.</p></div></div>}
+      {s.estado_actual === 'terminado' && <div className="workflow-next student-completed" role="status"><Check size={24} aria-hidden="true" /><div><strong>Proceso terminado correctamente</strong><p>Ya puedes consultar el informe técnico y la resolución.</p></div></div>}
 
       <div className="grid-2">
         <Panel title="Datos de la solicitud">
@@ -81,7 +81,7 @@ export function StudentSolicitudDetalle({ id }: { id: number }) {
       </div>
 
       {s.tramite?.tipo_tramite !== 'reconocimiento' && <Panel className="student-checklist" title="Mi checklist documental" actions={<span className="muted">Entrega y revisión presencial</span>}>
-        <div className="checklist-summary"><div className="checklist-score">{progress}%</div><div><strong>{validated} de {required.length} requisitos obligatorios validados</strong><p>Entrega tus documentos al coordinador. Aquí verás sus validaciones y los motivos de cualquier observación. Completar la documentación no equivale a aprobar la homologación.</p><progress aria-label="Progreso de documentos validados" value={progress} max={100}/></div></div>
+        <div className="checklist-summary"><div className="checklist-score">{progress}%</div><div><strong>{validated} de {required.length} requisitos obligatorios validados</strong><p>Entrega los documentos en Secretaría. Su recepción no implica aprobar el trámite.</p><progress aria-label="Progreso de documentos validados" value={progress} max={100}/></div></div>
         {docs.length === 0 ? <Empty>Esta solicitud no tiene requisitos configurados.</Empty> : (
           <div className="doc-list">{docs.map((d, index) => (
             <article key={d.id} className={`doc-item document-${d.estado ?? 'pendiente'}`}><span className="document-step">{index+1}</span>

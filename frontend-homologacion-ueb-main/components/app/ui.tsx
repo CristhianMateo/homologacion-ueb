@@ -182,7 +182,8 @@ export function StatusPill({ estado, label }: { estado?: string | null; label?: 
 }
 
 export function Pager({ meta, onPage }: { meta?: { current_page: number; last_page: number; total: number }; onPage: (page: number) => void }) {
-  if (!meta || meta.last_page <= 1) return meta ? <div className="pager"><span>{meta.total} registro(s)</span></div> : null
+  if (!meta || meta.total === 0) return null
+  if (meta.last_page <= 1) return <div className="pager"><span>{meta.total} registro(s)</span></div>
   return (
     <div className="pager">
       <span>{meta.total} registro(s) · página {meta.current_page} de {meta.last_page}</span>

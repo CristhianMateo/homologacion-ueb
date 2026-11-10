@@ -17,8 +17,10 @@ for (const role of ['estudiante','coordinador','secretaria','decano','administra
  test(`notificaciones ${role}: lectura privada, contador actualizado y refresco al volver`,{timeout:60000},async()=>{
   await withBrowser(mock(role),'notificaciones',async({until,evaluate})=>{
    await until("document.querySelector('.notice-list .btn') && document.querySelector('.notification').getAttribute('aria-label').includes('1 notificaciones')")
+   assert.equal(await evaluate("!!document.querySelector('.sidebar nav a[href=\"#/notificaciones\"]')"),false)
+   assert.equal(await evaluate("document.querySelector('.notification').getAttribute('href')"),'#/notificaciones')
    assert.equal(await evaluate("document.querySelector('.notification-count')?.textContent"),'1')
-   assert.equal(await evaluate("getComputedStyle(document.querySelector('.notification-count')).color"),'rgb(180, 35, 59)')
+   assert.equal(await evaluate("getComputedStyle(document.querySelector('.notification-count')).backgroundColor"),'rgb(220, 38, 38)')
    await evaluate("document.querySelector('.notice-list .btn').click()")
    await until("window.noticeRead && !document.querySelector('.notice-list .btn') && document.querySelector('.notification').getAttribute('aria-label')==='Notificaciones'")
    assert.equal(await evaluate("document.querySelector('.notification-count')"),null)

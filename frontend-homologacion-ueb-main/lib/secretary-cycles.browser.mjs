@@ -4,6 +4,14 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { withBrowser } from './browser-harness.mjs'
 
+async function chooseDestination({until,evaluate,fill}) {
+ if (!await evaluate("!!document.querySelector('select[name=facultad_id]')")) return
+ await until("document.querySelector('select[name=facultad_id] option[value=\"1\"]')")
+ await fill('select[name=facultad_id]','1')
+ await fill('select[name=carrera_id]','1')
+ await fill('select[name=modalidad_id]','1')
+}
+
 test('Secretaría abre primero los ciclos, cuenta estudiantes y separa los que no tienen ciclo',{timeout:45000},async()=>{
  await withBrowser(`
  window.__lists=[];window.__summaries=[];
@@ -16,6 +24,8 @@ test('Secretaría abre primero los ciclos, cuenta estudiantes y separa los que n
  if(path==='/secretary/students'){window.__lists.push(parsed.search);if(parsed.searchParams.has('ciclo'))filtered=filtered.filter(r=>r.ciclo_academico===Number(parsed.searchParams.get('ciclo')));if(parsed.searchParams.get('sin_ciclo')==='1')filtered=filtered.filter(r=>r.ciclo_academico===null);return Response.json({data:filtered,total:filtered.length,current_page:1,last_page:1})}
  return Response.json({data:[],sin_leer:0});};
  `,'estudiantes',async({until,evaluate,fill,send})=>{
+  await until("document.querySelector('select[aria-label=\"Carrera del estudiante\"] option[value=\"1\"]')")
+  await fill('select[aria-label="Carrera del estudiante"]','1')
   await until("document.querySelector('[data-cycle=none]')")
   await until("document.querySelector('[data-cycle=\"3\"]').getAttribute('aria-label')==='Ciclo 3: 1 estudiantes'")
   assert.equal(await evaluate('window.__lists.length'),0)
@@ -33,6 +43,7 @@ test('Secretaría abre primero los ciclos, cuenta estudiantes y separa los que n
   await until("document.querySelector('[data-cycle=none]').getAttribute('aria-label')==='Sin ciclo asignado: 0 estudiantes'")
   await evaluate("document.querySelector('[data-cycle=\"3\"]').click()")
   await until("document.querySelector('.intake-students-table')?.textContent.includes('CicloTres')")
+  await fill('select[aria-label="Carrera del estudiante\"]','')
   await fill('select[aria-label="Carrera del estudiante\"]','1')
   await until("document.querySelector('.intake-students-table')===null")
   assert.equal(await evaluate("document.querySelector('[data-cycle=\"9\"]')"),null)
@@ -46,13 +57,14 @@ test('CSV permite confirmar ciclos faltantes aunque todos los estudiantes ya exi
  window.__confirmed=false;
  const original=window.fetch.bind(window);window.fetch=async(url,options={})=>{const path=new URL(typeof url==='string'?url:url.url,location.origin).pathname.split('/api/v1')[1];if(!path)return original(url,options);
  if(path==='/me')return Response.json({user:{id:1,nombres_completos:'Administrador',roles:['administrador'],cuenta_activa:true}});
- if(path==='/admin/catalogs')return Response.json({data:{facultades:[],carreras:[{id:1,nombre:'Administración',activa:true}],modalidades:[]}});
+ if(path==='/admin/catalogs')return Response.json({data:{facultades:[{id:1,nombre:'Facultad',activa:true}],carreras:[{id:1,nombre:'Administración',activa:true,facultad_id:1,modalidades:[{id:1,nombre:'Presencial',activa:true}]}],modalidades:[]}});
  const batch={id:8,confirmado_at:null,filas:[{fila:2,estado:'existente',completar_ciclo:true,errores:[],datos:{nombres:'Ana',apellidos:'Prueba',cedula:'TEST1',email:'test@example.test',carrera:'Administración',ciclo_academico:2}}]};
  if(path==='/admin/student-imports/preview')return Response.json({data:batch},{status:201});
  if(path==='/admin/student-imports/8/confirm'){window.__confirmed=true;return Response.json({data:{...batch,confirmado_at:'2026-11-03T10:00:00Z',resultado:{creados:0,existentes:1,errores:0,ciclos_completados:1}}})}
  return Response.json({data:[],sin_leer:0});};
- `,'importar-estudiantes',async({until,evaluate,file,profile,send})=>{
+ `,'importar-estudiantes',async({until,evaluate,file,profile,send,fill})=>{
   await until("document.querySelector('input[type=file]')")
+  await chooseDestination({until,evaluate,fill})
   const csv=join(profile,'ciclos.csv');await writeFile(csv,'tipo_identificacion,cedula,nombres,apellidos,email,numero_celular,carrera,ciclo_academico\npasaporte,TEST1,Ana,Prueba,test@example.test,,Administración,2\n')
   await file('input[type=file]',csv)
   await evaluate("document.querySelector('input[type=file]').form.requestSubmit()")
@@ -71,13 +83,14 @@ test('CSV permite revisar y confirmar solo cambios de paralelo',{timeout:30000},
  window.__confirmed=false;
  const original=window.fetch.bind(window);window.fetch=async(url,options={})=>{const path=new URL(typeof url==='string'?url:url.url,location.origin).pathname.split('/api/v1')[1];if(!path)return original(url,options);
  if(path==='/me')return Response.json({user:{id:1,nombres_completos:'Administrador',roles:['administrador'],cuenta_activa:true}});
- if(path==='/admin/catalogs')return Response.json({data:{facultades:[],carreras:[{id:1,nombre:'Administración',activa:true}]}});
+ if(path==='/admin/catalogs')return Response.json({data:{facultades:[{id:1,nombre:'Facultad',activa:true}],carreras:[{id:1,nombre:'Administración',activa:true,facultad_id:1,modalidades:[{id:1,nombre:'Presencial',activa:true}]}]}});
  const batch={id:8,confirmado_at:null,filas:[{fila:2,estado:'existente',actualizar_paralelo:true,paralelo_actual:'A',errores:[],datos:{nombres:'Ana',apellidos:'Prueba',cedula:'TEST1',email:'test@example.test',carrera:'Administración',paralelo:'B'}}]};
  if(path==='/admin/student-imports/preview')return Response.json({data:batch},{status:201});
  if(path==='/admin/student-imports/8/confirm'){window.__confirmed=true;return Response.json({data:{...batch,confirmado_at:'2026-11-03T10:00:00Z',resultado:{creados:0,existentes:1,errores:0,paralelos_actualizados:1}}})}
  return Response.json({data:[],sin_leer:0});};
- `,'importar-estudiantes',async({until,evaluate,file,profile})=>{
+ `,'importar-estudiantes',async({until,evaluate,file,profile,fill})=>{
   await until("document.querySelector('input[type=file]')")
+  await chooseDestination({until,evaluate,fill})
   const csv=join(profile,'paralelos.csv');await writeFile(csv,'tipo_identificacion,cedula,nombres,apellidos,carrera,paralelo\npasaporte,TEST1,Ana,Prueba,Administración,B\n')
   await file('input[type=file]',csv)
   await evaluate("document.querySelector('input[type=file]').form.requestSubmit()")
@@ -99,9 +112,10 @@ test('la carga masiva revisa y confirma cambios de estudiantes existentes',{time
  if(path==='/coordinator/student-imports/preview'){window.__importMode=options.body.get('modo');return Response.json({data:batch},{status:201})}
  if(path==='/coordinator/student-imports/8/confirm'){window.__confirmed=true;return Response.json({data:{...batch,confirmado_at:'2026-11-03T10:00:00Z',resultado:{creados:0,existentes:1,errores:0,paralelos_actualizados:1}}})}
  return Response.json({data:[],sin_leer:0});};
- `,'estudiantes/importar',async({until,evaluate,file,profile})=>{
+ `,'estudiantes/importar',async({until,evaluate,file,profile,fill})=>{
   await until("document.querySelector('input[type=file]')")
   assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Actualizar solo paralelos')"),false)
+  await chooseDestination({until,evaluate,fill})
   const csv=join(profile,'paralelos.csv');await writeFile(csv,'tipo_identificacion,cedula,nombres,apellidos,carrera,paralelo\npasaporte,TEST1,Ana,Corregido,Administración,B\n')
   await file('input[type=file]',csv)
   await evaluate("document.querySelector('input[type=file]').form.requestSubmit()")
@@ -119,16 +133,17 @@ test('Carga flexible muestra instrucciones breves y exige aceptar advertencias a
  window.__warningAccepted=null;
  const original=window.fetch.bind(window);window.fetch=async(url,options={})=>{const path=new URL(typeof url==='string'?url:url.url,location.origin).pathname.split('/api/v1')[1];if(!path)return original(url,options);
  if(path==='/me')return Response.json({user:{id:1,nombres_completos:'Administrador',roles:['administrador'],cuenta_activa:true}});
- if(path==='/admin/catalogs')return Response.json({data:{facultades:[],carreras:[{id:1,nombre:'Administración',activa:true}]}});
+ if(path==='/admin/catalogs')return Response.json({data:{facultades:[{id:1,nombre:'Facultad',activa:true}],carreras:[{id:1,nombre:'Administración',activa:true,facultad_id:1,modalidades:[{id:1,nombre:'Presencial',activa:true}]}]}});
  const batch={id:9,confirmado_at:null,filas:[{fila:2,estado:'nuevo',errores:[],advertencias:['Correo no válido: se importará sin correo.'],datos:{nombres:'Ana',apellidos:'Prueba',cedula:'TEST1',email:null,carrera:'Administración',ciclo_academico:2}}]};
  if(path==='/admin/student-imports/preview')return Response.json({data:batch},{status:201});
  if(path==='/admin/student-imports/9/confirm'){window.__warningAccepted=JSON.parse(options.body).aceptar_advertencias;return Response.json({data:{...batch,confirmado_at:'2026-11-03T10:00:00Z',resultado:{creados:1,existentes:0,errores:0}}})}
  return Response.json({data:[],sin_leer:0});};
- `,'importar-estudiantes',async({until,evaluate,file,profile,send})=>{
+ `,'importar-estudiantes',async({until,evaluate,file,profile,send,fill})=>{
   await until("document.querySelector('input[type=file]')")
   assert.equal(await evaluate("document.querySelector('.csv-student-help').open"),false)
   assert.equal(await evaluate("document.querySelectorAll('.csv-student-steps li').length"),3)
   const screenshot=await send('Page.captureScreenshot',{format:'png'});await writeFile(join('../backend-homologacion-main/storage/framework/cache/carga-estudiantes-simplificada.png'),Buffer.from(screenshot.data,'base64'))
+  await chooseDestination({until,evaluate,fill})
   const csv=join(profile,'pendientes.csv');await writeFile(csv,'tipo_identificacion,cedula,nombres,apellidos,email,numero_celular,carrera\npasaporte,TEST1,Ana,Prueba,incorrecto,,Administración\n')
   await file('input[type=file]',csv);await evaluate("document.querySelector('input[type=file]').form.requestSubmit()")
   await until("document.querySelector('input[name=aceptar_advertencias]')")
@@ -151,6 +166,8 @@ test('Secretaría solicita el correo faltante al iniciar un trámite y lo envía
  if(path==='/secretary/solicitudes'&&options.method==='POST'){window.__intake=JSON.parse(options.body);return Response.json({data:{id:40}},{status:201})}
  return Response.json({data:[],sin_leer:0});};
  `,'estudiantes',async({until,evaluate,fill})=>{
+  await until("document.querySelector('select[aria-label=\"Carrera del estudiante\"] option[value=\"1\"]')")
+  await fill('select[aria-label="Carrera del estudiante"]','1')
   await until("document.querySelector('[data-cycle=none]')")
   await fill('select[aria-label="Ciclo del estudiante"]','2')
   await until("document.querySelector('.intake-students-table')")

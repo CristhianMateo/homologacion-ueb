@@ -931,7 +931,7 @@ body { font-family: "Manrope", "Segoe UI", sans-serif; }
 .dashboard-notification-link { display: grid; grid-template-columns: 1fr auto 15px; align-items: center; gap: 9px; margin-top: 15px; padding: 11px 12px; border: 1px solid #dce8f4; border-radius: 10px; color: #28577f; text-decoration: none; font-size: 11px; background: #f7fbff; }
 .dashboard-notification-link strong { min-width: 24px; padding: 4px 7px; border-radius: 20px; text-align: center; color: #1d65b1; background: #e6f1fc; }
 .dashboard-notification-link svg { color: #8ba5bd; }
-.notification .notification-count { position: absolute; top: -3px; right: -7px; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid #d94b69; border-radius: 999px; background: #fff0f3; color: #b4233b; box-shadow: 0 0 0 2px #fff; font-size: 10px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; pointer-events: none; }
+.notification .notification-count { position: absolute; top: -3px; right: -7px; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid #fff; border-radius: 999px; background: #dc2626; color: #fff; box-shadow: 0 0 0 2px #fff; font-size: 10px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; pointer-events: none; }
 @media (max-width: 950px) { .dashboard-grid { grid-template-columns: 1fr; } .dashboard-side { grid-template-columns: 1fr 1fr; } .dashboard-welcome-art { right: 4%; } }
 @media (max-width: 650px) { .dashboard-welcome { min-height: 220px; padding: 25px 22px; } .dashboard-welcome-art { right: -30px; opacity: .13; } .dashboard-welcome h2 { font-size: 25px; max-width: 75%; } .dashboard-welcome p:not(.section-kicker) { max-width: 76%; } .dashboard-side { grid-template-columns: 1fr; } .dashboard-section-head { padding: 16px; } .dashboard-section-head .outline-button { font-size: 10px; padding: 7px 9px; } }
 
@@ -2079,3 +2079,23 @@ html[data-theme=dark] .secretary-shell .secretary-workspace .secretary-intake-di
 .official-report-heading p { margin: 0; color: var(--muted-foreground, #526984); }
 .official-report-adjustments { margin: 1.25rem 0; }
 .official-report-adjustments[open] summary { margin-bottom: 1rem; }
+
+.grade-directory-banner { display:flex; align-items:center; gap:16px; padding:22px; border:1px solid #dce7f5; border-radius:16px; background:linear-gradient(110deg,#f0f6fe,#fff); margin-bottom:24px; }
+.grade-directory-banner h3 { margin:4px 0; font-size:1.15rem; }
+.grade-directory-banner p { margin:0; color:#607895; font-size:.85rem; }
+.grade-directory-icon { display:grid; place-items:center; padding:14px; border-radius:14px; color:#176bd0; background:#dfedff; }
+.grade-directory-total { display:flex; align-items:center; gap:8px; margin-left:auto; white-space:nowrap; color:#335c8b; font-size:.85rem; }
+.grade-directory-filters { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:18px 0; }
+.grade-directory-welcome { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:330px; text-align:center; padding:24px; color:#53749b; border:1px dashed #ccdef3; border-radius:16px; background:#f8fbff; }
+.grade-directory-welcome h3 { color:#183b65; margin:18px 0 8px; }
+.grade-directory-welcome p { max-width:330px; margin:0; }
+.grade-directory-hint { padding:12px 16px; border-radius:10px; background:#edf5ff; color:#335c8b; font-size:.85rem; }
+html[data-theme=dark] :is(.grade-directory-banner,.grade-directory-welcome,.grade-directory-hint) { background:#182b43; color:#c9def5; border-color:#486382; }
+html[data-theme=dark] :is(.grade-directory-banner p,.grade-directory-welcome h3,.grade-directory-total) { color:#c9def5; }
+@media(max-width:700px) { .grade-directory-banner { flex-wrap:wrap; padding:16px; } .grade-directory-total { margin-left:0; } .grade-directory-filters { grid-template-columns:1fr; } }
+
+.workspace-help { margin:1rem 0; padding:12px 16px; border:1px solid var(--border,#dce6f3); border-radius:12px; color:var(--muted-foreground,#526984); font-size:.85rem; }
+.workspace-help summary { cursor:pointer; font-weight:600; color:var(--foreground,#28466b); }
+.workspace-help p { margin:.75rem 0 0; }
+html[data-theme=dark] .workspace-help { color:#adc5df; border-color:#486382; }
+html[data-theme=dark] .workspace-help summary { color:#d6e6f9; }

@@ -12,6 +12,7 @@ test('registra notas, retira completados de pendientes y permite consultar corre
     window.fetch=async(url,options={})=>{
       const parsed=new URL(typeof url==='string'?url:url.url,location.origin), path=parsed.pathname.split('/api/v1')[1]; if(!path)return original(url,options);
       if(path==='/me')return Response.json({user:${JSON.stringify(account)}});
+      if(path==='/coordinator/student-register/cycle-summary')return Response.json({data:{total:1,ciclos:[{ciclo:1,total:1}]}});
       if(path==='/coordinator/student-register/catalog')return Response.json({data:{carreras:[{id:1,nombre:'Software',numero_ciclos:8}]}});
       if(path==='/coordinator/academic-grades/curricula')return Response.json({data:[{id:10,nombre:'Malla antigua',carrera:{id:1},tipo:'institucional',activa:true}],meta:{last_page:1}});
       if(path==='/coordinator/academic-grades/5'){
@@ -25,13 +26,13 @@ test('registra notas, retira completados de pendientes y permite consultar corre
       return Response.json({data:[],sin_leer:0});
     };
   `, 'registro-notas', async ({ until, evaluate, fill, send }) => {
-    await until("document.querySelector('select[aria-label=\"Carrera para notas\"]')");
-    await fill('select[aria-label="Carrera para notas"]', '1');
-    await fill('select[aria-label="Ciclo para notas"]', '1');
+    await until("document.querySelector('button[data-cycle=\"1\"]')");
+    assert.equal(await evaluate("!!document.querySelector('select[aria-label=\"Carrera para notas\"]')"), false);
+    await evaluate("document.querySelector('button[data-cycle=\"1\"]').click()");
     await until("document.querySelector('select[aria-label=\"Malla antigua para notas\"] option[value=\"10\"]')");
     await fill('select[aria-label="Malla antigua para notas"]', '10');
     await until("document.querySelector('tbody')?.textContent.includes('Perez Ana')");
-    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Registrar notas').click()");
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Registrar notas')).click()");
     await until("document.querySelector('input[aria-label=\"Nota de Programación\"]')");
     await fill('input[aria-label="Nota de Programación"]', '8.5');
     await fill('input[aria-label="Nota de Matemáticas"]', '9');
@@ -40,7 +41,7 @@ test('registra notas, retira completados de pendientes y permite consultar corre
     assert.deepEqual(await evaluate('window.__writes[0].notas'), {11:8.5,12:9});
     await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Registros completados').click()");
     await until("document.querySelector('tbody')?.textContent.includes('Perez Ana')");
-    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Consultar o corregir').click()");
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Consultar o corregir')).click()");
     await until("document.querySelector('textarea[required]')");
     assert.equal(await evaluate("document.querySelector('input[aria-label=\"Nota de Programación\"]').value"), '8.5');
     await send('Emulation.setDeviceMetricsOverride', { width:390,height:844,deviceScaleFactor:1,mobile:true });
@@ -81,4 +82,32 @@ test('reconocimiento recupera notas y confirma una equivalencia sin duplicar env
     assert.equal(await evaluate('window.__writes'),1);
     assert.deepEqual(await evaluate('window.__body.calificaciones_origen'),{11:8.5});
   });
+});
+
+
+test('abre estudiantes por ciclo antes de elegir entre varias mallas', { timeout:60000 }, async()=>{
+ await withBrowser(`
+ const original=window.fetch.bind(window);window.__queries=[];
+ window.fetch=async(url,options={})=>{
+  const parsed=new URL(typeof url==='string'?url:url.url,location.origin),path=parsed.pathname.split('/api/v1')[1];if(!path)return original(url,options);
+  if(path==='/me')return Response.json({user:${JSON.stringify(account)}});
+  if(path==='/coordinator/student-register/catalog')return Response.json({data:{carreras:[{id:1,nombre:'Software',numero_ciclos:8}]}});
+  if(path==='/coordinator/student-register/cycle-summary')return Response.json({data:{total:2,ciclos:[{ciclo:1,total:1},{ciclo:2,total:1}]}});
+  if(path==='/coordinator/academic-grades/curricula')return Response.json({data:[{id:10,nombre:'Malla 2020',carrera:{id:1}},{id:20,nombre:'Malla 2024',carrera:{id:1}}]});
+  if(path==='/coordinator/student-register'){const cycle=parsed.searchParams.get('ciclo');window.__queries.push(cycle);return Response.json({data:[{id:Number(cycle),nombres:'Alumno',apellidos:'Ciclo '+cycle,cedula:'ID'+cycle}],current_page:1,last_page:1,total:1});}
+  return Response.json({data:[],sin_leer:0});
+ };
+ `,'registro-notas',async({until,evaluate,send})=>{
+  await until("document.querySelector('button[data-cycle=\"1\"]')");
+  assert.equal(await evaluate("document.querySelectorAll('tbody tr').length"),0);
+  await evaluate("document.querySelector('button[data-cycle=\"1\"]').click()");
+  await until("document.querySelector('tbody')?.textContent.includes('Ciclo 1 Alumno')");
+  assert.equal(await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Registrar notas')).disabled"),true);
+  await evaluate("document.querySelector('button[data-cycle=\"2\"]').click()");
+  await until("document.querySelector('tbody')?.textContent.includes('Ciclo 2 Alumno')");
+  assert.equal(await evaluate("document.querySelector('button[data-cycle=\"2\"]').getAttribute('aria-pressed')"),'true');
+  assert.equal(await evaluate("window.__queries.includes('2')"),true);
+  await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);
+ });
 });

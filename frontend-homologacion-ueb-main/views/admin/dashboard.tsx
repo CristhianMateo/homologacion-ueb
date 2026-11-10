@@ -35,7 +35,7 @@ export function AdminDashboardView() {
   ]
   return <div className="admin-overview">
     <section className="admin-welcome" aria-labelledby="admin-title">
-      <div><h1 id="admin-title">Panel del Administrador</h1><p>Bienvenido al Sistema de Homologación o Reconocimiento de la UEB.</p></div>
+      <div><h1 id="admin-title">Panel del Administrador</h1></div>
       <div className="admin-date"><CalendarDays size={23} aria-hidden="true" /><div><span>Fecha</span><time dateTime={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Guayaquil' })}>{new Date().toLocaleDateString('es-EC', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Guayaquil' })}</time></div></div>
     </section>
     <Alert error={dashboard.error} onRetry={dashboard.reload} />
@@ -62,7 +62,7 @@ export function AdminStudentsView({ academic = false }: { academic?: boolean }) 
   const action = useAction()
   const catalog = useAsync(() => api<{data: RegisterCatalog}>('/admin/catalogs').then(result => result.data), [])
   return <>
-    <PageHeader icon={academic ? BookOpen : GraduationCap} kicker="ADMINISTRACIÓN" title={academic ? 'Información académica' : 'Gestión de estudiantes'} subtitle={academic ? 'Consulta la carrera y el ciclo académico de los estudiantes del padrón.' : 'Consulta el padrón y busca por identificación o apellidos completos o parciales.'} actions={!academic && <div className="admin-settings-links"><button type="button" className="btn btn-outline" disabled={action.busy} onClick={() => action.run(() => download('/admin/student-register/template', 'plantilla-estudiantes.csv'))}><Download size={16} />Descargar plantilla</button><a className="btn btn-primary" href={href('importar-estudiantes')}><Upload size={16} />Importar estudiantes</a></div>} />
+    <PageHeader icon={academic ? BookOpen : GraduationCap} kicker="ADMINISTRACIÓN" title={academic ? 'Información académica' : 'Gestión de estudiantes'} actions={!academic && <div className="admin-settings-links"><button type="button" className="btn btn-outline" disabled={action.busy} onClick={() => action.run(() => download('/admin/student-register/template', 'plantilla-estudiantes.csv'))}><Download size={16} />Descargar plantilla</button><a className="btn btn-primary" href={href('importar-estudiantes')}><Upload size={16} />Importar estudiantes</a></div>} />
     {!academic && <Alert error={action.error} message={action.message} />}
     {!academic && <div className="admin-settings-links"><a className="btn btn-outline" href={href('estudiantes/cuentas')}><Users size={16} />Consultar cuentas de estudiantes</a><a className="btn btn-outline" href={href('importaciones')}><FileText size={16} />Historial de importaciones</a></div>}
     {academic && <Panel title="Administración institucional"><p className="muted">Accede a las configuraciones administrativas existentes del sistema.</p><div className="admin-settings-links"><a className="btn btn-outline" href={href('catalogos')}>Facultades y carreras</a><a className="btn btn-outline" href={href('requisitos')}>Configuración de requisitos</a><a className="btn btn-outline" href={href('plantillas')}>Plantillas institucionales</a><a className="btn btn-outline" href={href('firma-electronica')}>Configuración de firma electrónica</a></div></Panel>}
@@ -74,5 +74,5 @@ export function AdminStudentsView({ academic = false }: { academic?: boolean }) 
 export function AdminImportHistory() {
   const [page, setPage] = useState(1)
   const list = useAsync(() => api<{ data: ImportSummary[]; current_page: number; last_page: number; total: number }>('/admin/student-imports', { query: { page } }), [page])
-  return <><PageHeader icon={FileText} kicker="ADMINISTRACIÓN" title="Historial de importaciones" subtitle="Lotes confirmados, estudiantes importados y registros rechazados. Los lotes históricos se identifican por su número." back="" actions={<a className="btn btn-primary" href={href('importar-estudiantes')}>Importar estudiantes</a>} /><Panel><Alert error={list.error} onRetry={list.reload} />{list.loading ? <Loading /> : list.data && <ImportTable rows={list.data.data} />}<Pager meta={list.data ?? undefined} onPage={setPage} /></Panel></>
+  return <><PageHeader icon={FileText} kicker="ADMINISTRACIÓN" title="Historial de importaciones" back="" actions={<a className="btn btn-primary" href={href('importar-estudiantes')}>Importar estudiantes</a>} /><Panel><Alert error={list.error} onRetry={list.reload} />{list.loading ? <Loading /> : list.data && <ImportTable rows={list.data.data} />}<Pager meta={list.data ?? undefined} onPage={setPage} /></Panel></>
 }

@@ -75,11 +75,11 @@ function UsuarioForm({ roles, user, onDone, onCancel }: { roles: Rol[]; user?: U
                 <div><strong>{c.nombre}</strong><span>{c.facultad ?? 'Sin facultad registrada'}</span><small>{c.modalidades.map(m => m.nombre).join(' · ') || 'Sin modalidades registradas'}</small>{!available && <small className="admin-unavailable-note">Carrera o facultad inactiva{retained ? ' · asociación existente' : ''}</small>}</div>{careerIds.includes(c.id) && <Check size={18} aria-hidden="true" />}
               </label>
             })}</div>
-            {!careerFaculty?<p className="field-hint">Selecciona una facultad para habilitar sus carreras. Las asignaciones ya seleccionadas se conservan al cambiar de facultad.</p>:!catalogs.data.carreras.some(c => c.facultad_id===Number(careerFaculty) && `${c.nombre} ${c.facultad ?? ''}`.toLocaleLowerCase().includes(careerSearch.toLocaleLowerCase())) && <Empty>No hay carreras para mostrar en esta facultad.</Empty>}
+            {!careerFaculty?<p className="field-hint">Elige una facultad. Las carreras ya seleccionadas se conservarán.</p>:!catalogs.data.carreras.some(c => c.facultad_id===Number(careerFaculty) && `${c.nombre} ${c.facultad ?? ''}`.toLocaleLowerCase().includes(careerSearch.toLocaleLowerCase())) && <Empty>No hay carreras para mostrar en esta facultad.</Empty>}
             <div className="admin-assignment-heading"><small>{careerIds.length} carrera{careerIds.length === 1 ? '' : 's'} seleccionada{careerIds.length === 1 ? '' : 's'}</small><a href={href('/catalogos')} className="btn btn-ghost"><GraduationCap size={15} /> Gestionar catálogos</a></div>
           </>}
         </div>}
-        {!user && <div className="admin-form-note"><Info size={19} aria-hidden="true" /><div><strong>Acceso inicial del usuario</strong><p>Recibirá un enlace temporal de un solo uso para establecer su contraseña. Si el envío falla, revisa la configuración de correo y reenvía la invitación.</p>{roles.find(r => String(r.id) === form.rol_id)?.nombre === 'coordinador' && <p>Las carreras seleccionadas se guardarán junto con la nueva cuenta.</p>}</div></div>}
+        {!user && <div className="admin-form-note"><Info size={19} aria-hidden="true" /><div><strong>Acceso inicial del usuario</strong><p>Recibirá por correo un enlace para crear su contraseña.</p></div></div>}
         <div className="form-actions"><button type="button" className="btn btn-outline" disabled={action.busy} onClick={onCancel}>Cancelar</button><button className="btn btn-primary" disabled={action.busy || ((isCoordinator || isSecretary) && (catalogs.loading || !!catalogs.error || !catalogs.data || (!user && !careerIds.length)))}>{action.busy ? 'Guardando…' : user ? 'Guardar cambios' : 'Crear usuario'}</button></div>
       </form>
     </Panel>
@@ -130,7 +130,7 @@ export function AdminUsuarios({ me, initialCreate = false }: { me: ApiUser; init
 
   return (
     <>
-      <PageHeader icon={Users} kicker="ADMINISTRACIÓN" title="Usuarios" subtitle="Crea cuentas, asigna roles y controla el acceso. No existe autorregistro." actions={!mode && <button className="btn btn-primary" onClick={() => setMode({ type: 'new' })}><Plus size={15} /> Nuevo usuario</button>} />
+      <PageHeader icon={Users} kicker="ADMINISTRACIÓN" title="Usuarios" actions={!mode && <button className="btn btn-primary" onClick={() => setMode({ type: 'new' })}><Plus size={15} /> Nuevo usuario</button>} />
       <Alert error={roles.error ?? action.error} message={action.message} />
       {warning && <div className="confirm-banner" role="status" aria-live="polite"><CircleAlert className="feedback-icon" size={20} aria-hidden="true" /><p>{warning}</p></div>}
       {resending && <div className="confirm-banner" role="alert"><p>¿Reenviar la solicitud para establecer contraseña a <strong>{resending.email}</strong>? Se invalidarán los enlaces y sesiones anteriores de esta cuenta. El usuario establecerá su contraseña mediante el nuevo enlace.</p><button className="btn btn-outline" disabled={action.busy} onClick={() => setResending(null)}>Cancelar</button><button className="btn btn-primary" disabled={action.busy} onClick={resendInvitation}>Confirmar reenvío</button></div>}
