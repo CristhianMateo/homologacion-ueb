@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Coordinator;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Coordinator\CompareCurriculaRequest;
 use App\Http\Requests\Api\Coordinator\StoreComparisonRequest;
+use App\Http\Requests\Api\Coordinator\StoreCycleComparisonsRequest;
 use App\Http\Requests\Api\Coordinator\UpdateComparisonRequest;
 use App\Http\Resources\Api\AnalysisResultResource;
 use App\Http\Resources\Api\ComparisonResource;
@@ -17,6 +18,14 @@ use Illuminate\Support\Facades\DB;
 
 class ComparisonController extends Controller
 {
+    public function storeCycle(StoreCycleComparisonsRequest $request, int $solicitud, CoordinatorAccessService $access, AcademicAnalysisService $analysis): JsonResponse
+    {
+        $record = $access->solicitud($request->user(), $solicitud);
+        $rows = $analysis->createCycleComparisons($request->user(), $record, $request->validated());
+
+        return response()->json(['data' => ComparisonResource::collection($rows), 'message' => 'Equivalencias del ciclo guardadas.'], 201);
+    }
+
     public function finalize(CompareCurriculaRequest $request, int $solicitud, CoordinatorAccessService $access, AcademicAnalysisService $analysis): JsonResponse
     {
         $record = $access->solicitud($request->user(), $solicitud);

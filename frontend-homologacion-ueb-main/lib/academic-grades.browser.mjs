@@ -71,7 +71,7 @@ test('reconocimiento recupera notas y confirma una equivalencia sin duplicar env
     };
   `, 'solicitudes/40', async ({until,evaluate}) => {
     await until("document.querySelector('.manual-comparison-form')");
-    await evaluate("document.querySelector('button[aria-label=\"90 % de similitud\"]').click()");
+    assert.equal(await evaluate("!!document.querySelector('.percentage-field')"),false);
     await evaluate("document.querySelector('.curriculum-subject-list input[type=checkbox]').click()");
     await evaluate("document.querySelector('.curriculum-subject-list input[type=radio]').click()");
     await until("document.querySelector('input[aria-label=\"Nota de origen de Origen\"]')?.value==='8.5'");
@@ -81,6 +81,8 @@ test('reconocimiento recupera notas y confirma una equivalencia sin duplicar env
     await until("document.querySelector('.correspondence-table')?.textContent.includes('Destino')");
     assert.equal(await evaluate('window.__writes'),1);
     assert.deepEqual(await evaluate('window.__body.calificaciones_origen'),{11:8.5});
+    assert.equal(await evaluate("Object.hasOwn(window.__body,'porcentaje_coincidencia')"),false);
+    assert.equal(await evaluate("document.querySelector('.correspondence-table').textContent.includes('Similitud')"),false);
   });
 });
 

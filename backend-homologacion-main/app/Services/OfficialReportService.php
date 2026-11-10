@@ -216,6 +216,9 @@ class OfficialReportService
             $archive->open($path);
             $xml = $archive->getFromName('word/document.xml');
             $xml = $this->summaryLists($xml);
+            if ($s->isRecognition()) {
+                $xml = $this->withoutSimilarityColumn($xml);
+            }
             if ($schema['referencia_pendiente_validacion']) {
                 $notice = '<w:p><w:pPr><w:spacing w:after="120"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="9C3500"/></w:rPr><w:t>REFERENCIA PENDIENTE DE VALIDACIÓN INSTITUCIONAL — modelo adaptado de Administración de Empresas.</w:t></w:r></w:p>';
                 $xml = str_replace('<w:body>', '<w:body>'.$notice, $xml);
@@ -361,6 +364,43 @@ class OfficialReportService
         }
 
         return [$values, $rows, $summary, $pendingRows];
+    }
+
+    private function withoutSimilarityColumn(string $xml): string
+    {
+        $document = new \DOMDocument;
+        $document->loadXML($xml, LIBXML_NONET);
+        $xpath = new \DOMXPath($document);
+        $namespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+        $xpath->registerNamespace('w', $namespace);
+        $headers = iterator_to_array($xpath->query('//w:tc[normalize-space(.)="Similitud %" or normalize-space(.)="Similitud (%)"]'));
+        foreach ($headers as $header) {
+            $table = $xpath->query('ancestor::w:tbl[1]', $header)->item(0);
+            $column = 0;
+            foreach ($xpath->query('preceding-sibling::w:tc', $header) as $cell) {
+                $column += (int) ($xpath->evaluate('string(w:tcPr/w:gridSpan/@w:val)', $cell) ?: 1);
+            }
+            foreach ($xpath->query('./w:tr', $table) as $row) {
+                $position = 0;
+                foreach (iterator_to_array($xpath->query('./w:tc', $row)) as $cell) {
+                    $span = $xpath->query('./w:tcPr/w:gridSpan', $cell)->item(0);
+                    $width = $span ? (int) $span->getAttributeNS($namespace, 'val') : 1;
+                    if ($position <= $column && $column < $position + $width) {
+                        if ($width > 1) {
+                            $span->setAttributeNS($namespace, 'w:val', (string) ($width - 1));
+                        } else {
+                            $row->removeChild($cell);
+                        }
+                        break;
+                    }
+                    $position += $width;
+                }
+            }
+            $grid = $xpath->query('./w:tblGrid/w:gridCol', $table)->item($column);
+            $grid?->parentNode->removeChild($grid);
+        }
+
+        return $document->saveXML();
     }
 
     private function summaryLists(string $xml): string

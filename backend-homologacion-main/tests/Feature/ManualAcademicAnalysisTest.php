@@ -37,7 +37,7 @@ class ManualAcademicAnalysisTest extends CoordinatorWorkflowTestCase
         $this->assertEquals(8.88, $context['solicitud']->fresh()->resultado->criterios_aplicados['asignaturas'][0]['calificacion_destino']);
     }
 
-    public function test_both_procedures_accept_80_and_custom_values_but_reject_lower_percentages(): void
+    public function test_only_homologation_uses_similarity_thresholds(): void
     {
         $this->scenario();
         foreach (['homologacion', 'reconocimiento'] as $procedure) {
@@ -48,7 +48,7 @@ class ManualAcademicAnalysisTest extends CoordinatorWorkflowTestCase
                 $this->assertTrue($request->acceptsSimilarity($percentage));
             }
             foreach ([75, 79.99, 100.01] as $percentage) {
-                $this->assertFalse($request->acceptsSimilarity($percentage));
+                $this->assertSame($procedure === 'reconocimiento', $request->acceptsSimilarity($percentage));
             }
         }
     }
@@ -95,6 +95,7 @@ class ManualAcademicAnalysisTest extends CoordinatorWorkflowTestCase
         [, , $first, $second, $target] = $this->pair($c);
         $body = ['asignaturas_origen_ids' => [$first->id, $second->id], 'asignatura_destino_id' => $target->id];
         $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/comparisons';
+        $this->postJson($url, $body)->assertUnprocessable()->assertJsonValidationErrors('porcentaje_coincidencia');
         $this->postJson($url, [...$body, 'porcentaje_coincidencia' => 79.99])->assertUnprocessable();
         $id = $this->postJson($url, [...$body, 'porcentaje_coincidencia' => 80])->assertCreated()->json('data.id');
         $this->assertSame(4, $c['solicitud']->fresh()->resultado->total_creditos_reconocidos);
@@ -105,6 +106,7 @@ class ManualAcademicAnalysisTest extends CoordinatorWorkflowTestCase
     public function test_legacy_low_similarity_cannot_be_used_to_finalize_the_analysis(): void
     {
         $c = $this->scenario();
+        $c['solicitud']->update(['tramite_proceso_id' => TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->firstOrFail()->id]);
         $document = $c['solicitud']->documentos()->firstOrFail();
         $this->patchJson('/api/v1/coordinator/documents/'.$document->id.'/review', ['estado' => 'aprobado'])->assertOk();
         [$origin, $destination, $first, $second, $target] = $this->pair($c);
@@ -121,6 +123,7 @@ class ManualAcademicAnalysisTest extends CoordinatorWorkflowTestCase
     public function test_similarity_minimum_is_80_inclusive_on_create_and_update(): void
     {
         $c = $this->scenario('en_proceso');
+        $c['solicitud']->update(['tramite_proceso_id' => TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'homologacion'))->firstOrFail()->id]);
         [, , $first, $second, $target] = $this->pair($c);
         $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/comparisons';
         $body = ['asignaturas_origen_ids' => [$first->id, $second->id], 'asignatura_destino_id' => $target->id];

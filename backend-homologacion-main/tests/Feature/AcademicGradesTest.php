@@ -77,11 +77,13 @@ class AcademicGradesTest extends CoordinatorWorkflowTestCase
         $destination = MallaCurricular::create(['nombre' => 'Nueva', 'tipo' => 'institucional', 'carrera_id' => $c['career']->id, 'creador_id' => $c['coordinator']->id, 'activa' => true]);
         $target = $destination->asignaturas()->create(['codigo_asignatura' => 'D1', 'nombre_asignatura' => 'Destino', 'numero_creditos' => 4, 'nivel_ciclo' => '1']);
         $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/comparisons';
-        $body = ['asignaturas_origen_ids' => [$c['first']->id, $c['second']->id], 'asignatura_destino_id' => $target->id, 'porcentaje_coincidencia' => 90, 'calificaciones_origen' => [$c['first']->id => 1, $c['second']->id => 1]];
+        $body = ['asignaturas_origen_ids' => [$c['first']->id, $c['second']->id], 'asignatura_destino_id' => $target->id, 'calificaciones_origen' => [$c['first']->id => 1, $c['second']->id => 1]];
         $this->postJson($url, $body)->assertUnprocessable();
         $this->putJson($c['url'], $c['body'])->assertOk();
-        $id = $this->postJson($url, $body)->assertCreated()->assertJsonPath('data.calificacion_destino', '8.75')->json('data.id');
+        $id = $this->postJson($url, $body)->assertCreated()->assertJsonPath('data.calificacion_destino', '8.75')->assertJsonPath('data.porcentaje_coincidencia', null)->json('data.id');
         $this->postJson($url, $body)->assertConflict();
+        $this->putJson('/api/v1/coordinator/comparisons/'.$id, $body)->assertOk()->assertJsonPath('data.porcentaje_coincidencia', null);
+        $this->assertSame(4, $c['solicitud']->fresh()->resultado->total_creditos_reconocidos);
         $changed = [...$c['body'], 'version' => 1, 'motivo' => 'Acta corregida', 'notas' => [$c['first']->id => 10, $c['second']->id => 9]];
         $this->putJson($c['url'], $changed)->assertOk();
         $this->assertDatabaseHas('comparaciones_asignatura', ['id' => $id, 'calificacion_destino' => 9.5]);

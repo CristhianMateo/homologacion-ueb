@@ -272,6 +272,7 @@ Route::prefix('v1')->group(function (): void {
 
             Route::get('/solicitudes/{solicitud}/comparisons', [CoordinatorComparisonController::class, 'index'])->whereNumber('solicitud')->name('solicitudes.comparisons.index');
             Route::post('/solicitudes/{solicitud}/compare-curricula', [CoordinatorComparisonController::class, 'finalize'])->whereNumber('solicitud')->middleware('throttle:10,1')->name('solicitudes.comparisons.finalize');
+            Route::post('/solicitudes/{solicitud}/comparisons/cycle', [CoordinatorComparisonController::class, 'storeCycle'])->whereNumber('solicitud')->middleware('throttle:10,1');
             Route::post('/solicitudes/{solicitud}/comparisons', [CoordinatorComparisonController::class, 'store'])->whereNumber('solicitud')->name('solicitudes.comparisons.store');
             Route::put('/comparisons/{comparacion}', [CoordinatorComparisonController::class, 'update'])->whereNumber('comparacion')->name('comparisons.update');
             Route::delete('/comparisons/{comparacion}', [CoordinatorComparisonController::class, 'destroy'])->whereNumber('comparacion')->name('comparisons.destroy');

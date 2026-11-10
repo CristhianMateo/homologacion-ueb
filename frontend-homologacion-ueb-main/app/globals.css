@@ -2099,3 +2099,14 @@ html[data-theme=dark] :is(.grade-directory-banner p,.grade-directory-welcome h3,
 .workspace-help p { margin:.75rem 0 0; }
 html[data-theme=dark] .workspace-help { color:#adc5df; border-color:#486382; }
 html[data-theme=dark] .workspace-help summary { color:#d6e6f9; }
+
+/* Equivalencias por ciclo */
+.cycle-table td small { display:block; margin-top:2px; }
+.cycle-table input[type=number], .cycle-table select { max-width:100%; }
+.cycle-status-ok { color:#28663f; }
+.cycle-status-review { color:#8a5a00; }
+.cycle-status-pending { color:#9b4d37; }
+.cycle-status-draft { color:inherit; }
+html[data-theme=dark] .cycle-status-ok { color:var(--night-green); }
+html[data-theme=dark] .cycle-status-review { color:#ffd98a; }
+html[data-theme=dark] .cycle-status-pending { color:#ffc3cc; }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\Coordinator;
 
+use App\Services\CoordinatorAccessService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -23,6 +24,8 @@ class StoreComparisonRequest extends FormRequest
      */
     public function rules(): array
     {
+        $recognition = app(CoordinatorAccessService::class)->solicitud($this->user(), (int) $this->route('solicitud'))->isRecognition();
+
         return [
             'modalidad_comparacion' => ['prohibited'],
             'comparison_mode' => ['prohibited'],
@@ -30,7 +33,7 @@ class StoreComparisonRequest extends FormRequest
             'asignaturas_origen_ids' => ['required_without:asignatura_origen_id', 'array', 'min:1', 'max:2'],
             'asignaturas_origen_ids.*' => ['required', 'integer', 'distinct', 'exists:asignaturas_creditos,id'],
             'asignatura_destino_id' => ['required', 'integer', 'different:asignatura_origen_id', 'exists:asignaturas_creditos,id'],
-            'porcentaje_coincidencia' => ['required', 'numeric', 'between:80,100'],
+            'porcentaje_coincidencia' => $recognition ? ['exclude'] : ['required', 'numeric', 'between:80,100'],
             'observacion' => ['nullable', 'string', 'max:2000'],
             'calificacion_origen' => ['nullable', 'numeric', 'between:0,10'],
             'calificacion_destino' => ['nullable', 'numeric', 'between:0,10'],

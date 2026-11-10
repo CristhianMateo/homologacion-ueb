@@ -38,6 +38,7 @@ for(const theme of ['light','dark'])test(`comparacion ${theme}: conserva materia
   await fill('select[aria-label="Ciclo de destino"]','8')
   await fill('input[aria-label="Buscar materias de destino"]','Sin coincidencias')
   assert.equal(await evaluate("document.querySelector('input[name=comparison-destination]:checked').value"),'21')
+  assert.equal(await evaluate("!!(document.querySelector('.curriculum-side').compareDocumentPosition(document.querySelector('.percentage-field')) & Node.DOCUMENT_POSITION_FOLLOWING)"),true)
   await evaluate("document.querySelector('button[aria-label=\"90 % de similitud\"]').click()")
   assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.percentage-options button')).map(button=>button.textContent.trim())"),['80 %','85 %','90 %','95 %','100 %','Otro valor'])
   assert.equal(await evaluate("document.querySelector('button[aria-label=\"90 % de similitud\"]').getAttribute('aria-pressed')"),'true')

@@ -137,7 +137,7 @@ class OfficialReportTest extends CoordinatorWorkflowTestCase
         foreach (['CONCLUSIONES Y RECOMENDACIONES', 'Los derechos de los estudiantes', 'plataforma EVEA', 'Adj:', 'Resolución del CES', 'Materia pendiente'] as $text) {
             $this->assertStringContainsString($text, html_entity_decode(strip_tags($xml), ENT_QUOTES, 'UTF-8'));
         }
-        $this->assertStringContainsString('Similitud %', $plain);
+        $this->assertStringNotContainsString('Similitud', $plain);
         $this->assertStringNotContainsString('Angie', $xml);
         $this->assertStringNotContainsString('${', $xml);
     }
