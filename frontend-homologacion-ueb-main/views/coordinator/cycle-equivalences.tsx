@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { ArrowRight, Award } from 'lucide-react'
 
 export type CycleSubject = { id: number; codigo_asignatura: string; nombre_asignatura: string; numero_creditos: number; nivel_ciclo?: number | string }
 export type CycleRow = { originId: number; targetId: number | null; kind: 'codigo' | 'nombre' | 'parcial' | 'manual' | 'ninguna'; grade: string; similarity: string; confirmed: boolean }
@@ -70,17 +71,17 @@ export function CycleEquivalences({ sources, destinations, usedOrigins, usedTarg
   const targetById = (id: number | null) => destinations.find(a => a.id === id)
 
   const prepare = () => {
-    setRows(proposeCycle(originList, targetList).map(row => ({ ...row, grade: registeredNotes ? (registryGrades[row.originId] ?? '') : '' })))
+    setRows(proposeCycle(originList, targetList))
   }
   const update = (originId: number, patch: Partial<CycleRow>) => setRows(current => current?.map(row => row.originId === originId ? { ...row, ...patch } : row) ?? null)
-  const gradeOf = (row: CycleRow) => registeredNotes ? (registryGrades[row.originId] ?? '') : row.grade
+  const gradeOf = (row: CycleRow) => registeredNotes && registryGrades[row.originId] !== undefined ? registryGrades[row.originId] : row.grade
 
   const problem = (row: CycleRow): string | null => {
     const target = targetById(row.targetId), origin = originById(row.originId)
     if (!target || !origin) return null
     if (Number(origin.numero_creditos) < Number(target.numero_creditos)) return 'Créditos de origen insuficientes: resuélvela individualmente (por ejemplo, dos a una).'
     const grade = gradeOf(row)
-    if (grade === '' || Number(grade) < 0 || Number(grade) > 10) return registeredNotes ? 'Falta la nota en el Registro de Notas.' : 'Escribe una nota de 0 a 10.'
+    if (grade === '' || Number(grade) < 0 || Number(grade) > 10) return 'Escribe la nota de origen (0 a 10).'
     if (!recognition) {
       const value = Number(row.similarity)
       if (row.similarity === '' || value > 100 || (criterion.inclusivo ? value < criterion.minimo : value <= criterion.minimo)) return `Indica una similitud ${criterion.inclusivo ? 'mínima de' : 'mayor a'} ${criterion.minimo} % (máximo 100 %).`
@@ -104,7 +105,7 @@ export function CycleEquivalences({ sources, destinations, usedOrigins, usedTarg
       ciclo_origen: originCycle, ciclo_destino: destinationCycle,
       equivalencias: confirmedRows.map(row => ({
         asignatura_origen_id: row.originId, asignatura_destino_id: row.targetId as number,
-        ...(registeredNotes ? {} : { calificacion_origen: Number(row.grade) }),
+        ...(registeredNotes && registryGrades[row.originId] !== undefined ? {} : { calificacion_origen: Number(row.grade) }),
         ...(recognition ? {} : { porcentaje_coincidencia: Number(row.similarity) }),
       })),
     })
@@ -121,21 +122,32 @@ export function CycleEquivalences({ sources, destinations, usedOrigins, usedTarg
     {rows && <>
       <p className="field-hint" role="status">{rows.filter(r => r.targetId).length} de {rows.length} materia(s) con propuesta · {confirmedRows.length} confirmada(s) · {pendingCount} por resolver. Las pendientes se resuelven individualmente, incluso con «Dos a una».</p>
       {!recognition && <label className="field"><span>Completar la similitud vacía (%)</span><input type="number" aria-label="Similitud para filas sin porcentaje" min={criterion.minimo} max={100} step="0.01" placeholder={`Mínimo ${criterion.minimo}`} value={bulkSimilarity} onChange={e => setBulkSimilarity(e.target.value)} onBlur={() => { if (bulkSimilarity !== '') setRows(current => current?.map(row => row.targetId && row.similarity === '' ? { ...row, similarity: bulkSimilarity } : row) ?? null) }} /></label>}
-      <div className="table-wrap"><table className="data-table cycle-table" aria-label="Equivalencias propuestas del ciclo">
-        <thead><tr><th><input type="checkbox" aria-label="Seleccionar todas las equivalencias válidas" checked={validRows.length > 0 && validRows.every(r => r.confirmed)} disabled={busy || !validRows.length} onChange={e => setRows(current => current?.map(row => row.targetId && !problem(row) ? { ...row, confirmed: e.target.checked } : e.target.checked ? row : { ...row, confirmed: false }) ?? null)} /></th><th>Materia antigua</th><th>Materia nueva</th><th>Nota</th>{!recognition && <th>Similitud (%)</th>}<th>Estado</th></tr></thead>
-        <tbody>{rows.map(row => {
-          const origin = originById(row.originId), status = statusOf(row), issue = problem(row)
-          const taken = new Set(rows.filter(r => r.originId !== row.originId && r.targetId).map(r => r.targetId))
-          return <tr key={row.originId}>
-            <td><input type="checkbox" aria-label={`Confirmar equivalencia de ${origin?.nombre_asignatura}`} checked={row.confirmed} disabled={busy || !row.targetId || !!issue} onChange={e => update(row.originId, { confirmed: e.target.checked })} /></td>
-            <td><strong>{origin?.nombre_asignatura}</strong><small>{origin?.codigo_asignatura} · {origin?.numero_creditos} créditos</small></td>
-            <td><select aria-label={`Materia nueva para ${origin?.nombre_asignatura}`} disabled={busy} value={row.targetId ?? ''} onChange={e => update(row.originId, { targetId: e.target.value ? Number(e.target.value) : null, kind: e.target.value ? 'manual' : 'ninguna', confirmed: false })}><option value="">Sin correspondencia</option>{targetList.filter(t => !taken.has(t.id)).map(t => <option key={t.id} value={t.id}>{t.codigo_asignatura} · {t.nombre_asignatura} ({t.numero_creditos} cr.)</option>)}</select></td>
-            <td>{row.targetId ? <input type="number" aria-label={`Nota de ${origin?.nombre_asignatura}`} readOnly={registeredNotes} min="0" max="10" step="0.01" placeholder="0 a 10" value={gradeOf(row)} onChange={e => update(row.originId, { grade: e.target.value, confirmed: false })} /> : '—'}</td>
-            {!recognition && <td>{row.targetId ? <input type="number" aria-label={`Similitud de ${origin?.nombre_asignatura}`} min={criterion.minimo} max="100" step="0.01" value={row.similarity} onChange={e => update(row.originId, { similarity: e.target.value, confirmed: false })} /> : '—'}</td>}
-            <td><strong className={`cycle-status cycle-status-${status.tone}`}>{status.label}</strong>{row.targetId && issue && <small role="alert">{issue}</small>}</td>
-          </tr>
-        })}</tbody>
-      </table></div>
+      <label className="cycle-select-all"><input type="checkbox" aria-label="Seleccionar todas las equivalencias válidas" checked={validRows.length > 0 && validRows.every(r => r.confirmed)} disabled={busy || !validRows.length} onChange={e => setRows(current => current?.map(row => row.targetId && !problem(row) ? { ...row, confirmed: e.target.checked } : e.target.checked ? row : { ...row, confirmed: false }) ?? null)} /><span>Seleccionar todas las equivalencias válidas ({validRows.length})</span></label>
+      <ul className="cycle-list" aria-label="Equivalencias propuestas del ciclo">{rows.map(row => {
+        const origin = originById(row.originId), target = targetById(row.targetId), status = statusOf(row), issue = problem(row)
+        const taken = new Set(rows.filter(r => r.originId !== row.originId && r.targetId).map(r => r.targetId))
+        const registered = registeredNotes && registryGrades[row.originId] !== undefined
+        const grade = gradeOf(row)
+        const gradeOk = grade !== '' && Number(grade) >= 0 && Number(grade) <= 10
+        return <li key={row.originId} className={`cycle-card cycle-card-${status.tone}`}>
+          <div className="cycle-card-check"><input type="checkbox" aria-label={`Confirmar equivalencia de ${origin?.nombre_asignatura}`} checked={row.confirmed} disabled={busy || !row.targetId || !!issue} onChange={e => update(row.originId, { confirmed: e.target.checked })} /></div>
+          <div className="cycle-card-side">
+            <span className="cycle-card-label">Malla antigua · Ciclo {origin?.nivel_ciclo}</span>
+            <strong>{origin?.nombre_asignatura}</strong>
+            <small>{origin?.codigo_asignatura} · {origin?.numero_creditos} créditos</small>
+            {row.targetId ? <label className="cycle-grade"><span>Nota de origen</span><input type="number" aria-label={`Nota de ${origin?.nombre_asignatura}`} readOnly={registered} min="0" max="10" step="0.01" placeholder="0 a 10" value={grade} onChange={e => update(row.originId, { grade: e.target.value, confirmed: false })} />{registered ? <small>Registrada antes del proceso</small> : registeredNotes ? <small>Sin nota registrada: escríbela aquí</small> : null}</label> : null}
+          </div>
+          <div className="cycle-card-arrow" aria-hidden="true"><ArrowRight size={22} /></div>
+          <div className="cycle-card-side">
+            <span className="cycle-card-label">Malla nueva · Ciclo {destinationCycle}</span>
+            <select aria-label={`Materia nueva para ${origin?.nombre_asignatura}`} disabled={busy} value={row.targetId ?? ''} onChange={e => update(row.originId, { targetId: e.target.value ? Number(e.target.value) : null, kind: e.target.value ? 'manual' : 'ninguna', confirmed: false })}><option value="">Sin correspondencia</option>{targetList.filter(t => !taken.has(t.id)).map(t => <option key={t.id} value={t.id}>{t.codigo_asignatura} · {t.nombre_asignatura} ({t.numero_creditos} cr.)</option>)}</select>
+            {target && <small>{target.codigo_asignatura} · {target.numero_creditos} créditos</small>}
+            {target && <span className="destination-grade-badge" role="status"><Award size={15} aria-hidden="true" />Nota para la malla nueva: {gradeOk ? Number(grade).toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}</span>}
+            {!recognition && row.targetId ? <label className="cycle-grade"><span>Similitud (%)</span><input type="number" aria-label={`Similitud de ${origin?.nombre_asignatura}`} min={criterion.minimo} max="100" step="0.01" value={row.similarity} onChange={e => update(row.originId, { similarity: e.target.value, confirmed: false })} /></label> : null}
+          </div>
+          <div className="cycle-card-status"><strong className={`cycle-status cycle-status-${status.tone}`}>{status.label}</strong>{row.targetId && issue && <small role="alert">{issue}</small>}</div>
+        </li>
+      })}</ul>
       {unmatchedTargets.length > 0 && <p className="field-hint">Materias nuevas sin correspondencia (pendientes): {unmatchedTargets.map(t => `${t.codigo_asignatura} · ${t.nombre_asignatura}`).join('; ')}.</p>}
       <div className="form-actions"><button type="button" className="btn btn-primary" disabled={busy || !confirmedRows.length} onClick={() => void save()}>{busy ? 'Guardando…' : `Guardar ${confirmedRows.length} equivalencia(s) confirmada(s)`}</button></div>
     </>}

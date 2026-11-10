@@ -78,7 +78,7 @@ class AcademicGradesTest extends CoordinatorWorkflowTestCase
         $target = $destination->asignaturas()->create(['codigo_asignatura' => 'D1', 'nombre_asignatura' => 'Destino', 'numero_creditos' => 4, 'nivel_ciclo' => '1']);
         $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/comparisons';
         $body = ['asignaturas_origen_ids' => [$c['first']->id, $c['second']->id], 'asignatura_destino_id' => $target->id, 'calificaciones_origen' => [$c['first']->id => 1, $c['second']->id => 1]];
-        $this->postJson($url, $body)->assertUnprocessable();
+        $this->postJson($url, ['asignaturas_origen_ids' => $body['asignaturas_origen_ids'], 'asignatura_destino_id' => $target->id])->assertUnprocessable()->assertJsonValidationErrors('calificaciones_origen');
         $this->putJson($c['url'], $c['body'])->assertOk();
         $id = $this->postJson($url, $body)->assertCreated()->assertJsonPath('data.calificacion_destino', '8.75')->assertJsonPath('data.porcentaje_coincidencia', null)->json('data.id');
         $this->postJson($url, $body)->assertConflict();
@@ -90,5 +90,19 @@ class AcademicGradesTest extends CoordinatorWorkflowTestCase
         $this->setState($c['solicitud'], 'revisado', $c['coordinator']);
         $this->putJson($c['url'], [...$changed, 'version' => 2, 'notas' => [$c['first']->id => 8, $c['second']->id => 8]])->assertOk();
         $this->assertDatabaseHas('comparaciones_asignatura', ['id' => $id, 'calificacion_destino' => 9.5]);
+    }
+
+    public function test_recognition_accepts_manual_grade_only_when_the_subject_has_no_registered_grade(): void
+    {
+        $c = $this->gradeCase();
+        $process = TramiteProceso::whereHas('tipoTramite', fn ($q) => $q->where('nombre', 'reconocimiento'))->firstOrFail();
+        $c['student']->antecedentesAcademicos()->create(['procedencia' => 'interna', 'universidad_origen' => AntecedenteAcademico::UEB_NAME, 'carrera_origen' => $c['career']->nombre, 'carrera_origen_id' => $c['career']->id, 'tipo_institucion' => 'publica', 'periodo_cursado' => '2024']);
+        $c['solicitud']->update(['tramite_proceso_id' => $process->id, 'circuito_electronico' => true, 'procedencia_origen' => 'interna', 'carrera_origen' => $c['career']->nombre]);
+        $destination = MallaCurricular::create(['nombre' => 'Nueva', 'tipo' => 'institucional', 'carrera_id' => $c['career']->id, 'creador_id' => $c['coordinator']->id, 'activa' => true]);
+        $target = $destination->asignaturas()->create(['codigo_asignatura' => 'D1', 'nombre_asignatura' => 'Destino', 'numero_creditos' => 4, 'nivel_ciclo' => '1']);
+        $url = '/api/v1/coordinator/solicitudes/'.$c['solicitud']->id.'/comparisons';
+
+        $this->postJson($url, ['asignaturas_origen_ids' => [$c['first']->id, $c['second']->id], 'asignatura_destino_id' => $target->id, 'calificaciones_origen' => [$c['first']->id => 8.33, $c['second']->id => 9]])
+            ->assertCreated()->assertJsonPath('data.calificacion_destino', '8.67');
     }
 }

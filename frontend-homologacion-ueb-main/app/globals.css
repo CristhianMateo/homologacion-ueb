@@ -2110,3 +2110,22 @@ html[data-theme=dark] .workspace-help summary { color:#d6e6f9; }
 html[data-theme=dark] .cycle-status-ok { color:var(--night-green); }
 html[data-theme=dark] .cycle-status-review { color:#ffd98a; }
 html[data-theme=dark] .cycle-status-pending { color:#ffc3cc; }
+
+/* Notas y tarjetas de equivalencia */
+.comparison-grades { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); margin-top:14px; }
+.comparison-grades .subject-grade { display:flex; flex-direction:column; gap:4px; }
+.comparison-grades .subject-grade input { max-width:140px; }
+.destination-grade-summary { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 14px; border-radius:12px; background:rgba(40,102,63,.1); color:#28663f; }
+.destination-grade-summary small { flex-basis:100%; }
+.cycle-select-all { display:flex; align-items:center; gap:10px; margin:10px 0; font-weight:600; }
+.cycle-list { list-style:none; margin:0; padding:0; display:grid; gap:12px; }
+.cycle-card { display:grid; grid-template-columns:auto 1fr auto 1fr minmax(150px,200px); align-items:start; gap:14px; padding:14px 16px; border:1px solid rgba(15,50,100,.18); border-left-width:5px; border-radius:14px; background:#fff; }
+.cycle-card-ok { border-left-color:#28663f; } .cycle-card-review { border-left-color:#c58b00; } .cycle-card-pending { border-left-color:#9b4d37; } .cycle-card-draft { border-left-color:#2563b0; }
+.cycle-card-side { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.cycle-card-label { font-size:.78rem; text-transform:uppercase; letter-spacing:.04em; opacity:.7; }
+.cycle-card-arrow { align-self:center; opacity:.6; }
+.cycle-card-status { display:flex; flex-direction:column; gap:4px; }
+.cycle-grade { display:flex; flex-direction:column; gap:3px; } .cycle-grade input { max-width:140px; }
+@media (max-width:900px) { .cycle-card { grid-template-columns:auto 1fr; } .cycle-card-arrow { display:none; } .cycle-card-side, .cycle-card-status { grid-column:2; } }
+html[data-theme=dark] .cycle-card { background:rgba(255,255,255,.04); border-color:rgba(255,255,255,.16); }
+html[data-theme=dark] .destination-grade-summary { background:rgba(120,220,160,.12); color:var(--night-green); }

@@ -229,7 +229,7 @@ class AcademicAnalysisService
         }
         foreach ($request->comparacionesAsignaturas()->with(['asignaturaOrigen', 'asignaturasOrigen'])->get() as $comparison) {
             $sources = $comparison->asignaturasOrigen->isNotEmpty() ? $comparison->asignaturasOrigen : collect([$comparison->asignaturaOrigen]);
-            [$grades, $mean] = $this->originGrades([], $sources, $request);
+            [$grades, $mean] = $this->originGrades(['calificaciones_origen' => $comparison->calificaciones_origen ?? []], $sources, $request);
             $comparison->update(['calificaciones_origen' => $grades, 'calificacion_origen' => $mean, 'calificacion_destino' => $mean]);
         }
     }
@@ -243,12 +243,19 @@ class AcademicAnalysisService
         if ($request?->isRecognition() && $request->circuito_electronico) {
             $record = StudentRegister::where('user_id', $request->estudiante_id)->where('carrera_id', $request->carrera_id)->first();
             $notes = $record ? app(AcademicGradesService::class)->notes($record, $origins->first()->malla_curricular_id) : [];
+            $provided = $data['calificaciones_origen'] ?? [];
+            $merged = [];
             foreach ($origins as $source) {
-                if (! array_key_exists($source->id, $notes)) {
-                    throw ValidationException::withMessages(['calificaciones_origen' => 'Complete el Registro de Notas de cada asignatura seleccionada antes de reconocerla.']);
+                // La nota registrada antes del proceso prevalece; si no existe, se usa la ingresada en este momento.
+                if (array_key_exists($source->id, $notes)) {
+                    $merged[$source->id] = $notes[$source->id];
+                } elseif (isset($provided[$source->id]) && $provided[$source->id] !== '') {
+                    $merged[$source->id] = $provided[$source->id];
+                } else {
+                    throw ValidationException::withMessages(['calificaciones_origen' => 'Registre la nota de cada asignatura de origen o complétela en el Registro de Notas.']);
                 }
             }
-            $data['calificaciones_origen'] = $origins->mapWithKeys(fn ($source) => [$source->id => $notes[$source->id]])->all();
+            $data['calificaciones_origen'] = $merged;
         }
         if (! array_key_exists('calificaciones_origen', $data)) {
             return [null, null];
@@ -264,7 +271,10 @@ class AcademicAnalysisService
 
         $normalized = [];
         foreach ($origins as $origin) {
-            $normalized[(string) $origin->id] = (float) $grades[$origin->id];
+            if ($grades[$origin->id] === null || $grades[$origin->id] === '') {
+                throw ValidationException::withMessages(['calificaciones_origen' => 'Registre una nota para cada materia de origen seleccionada.']);
+            }
+            $normalized[(string) $origin->id] = round((float) $grades[$origin->id], 2);
         }
 
         return [$normalized, round(array_sum($normalized) / count($normalized), 2)];
